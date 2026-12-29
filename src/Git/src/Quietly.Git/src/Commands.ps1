@@ -19,7 +19,7 @@ Executes one Git operation with explicit business parsing, never generic raw cap
     .PARAMETER Delimiter
     Optional line ending that frames text records: LF or CRLF.
     .PARAMETER RecordByte
-    Optional byte on which Core cuts both streams into exact records of at most 1 MiB, for Bytes streams.
+    Optional byte on which Core cuts both streams into exact records, each read whole, for Bytes streams.
     .PARAMETER SuccessExitCodes
     Documented successful exit conditions.
     .PARAMETER StdOutEncoding
@@ -36,9 +36,10 @@ Executes one Git operation with explicit business parsing, never generic raw cap
     foreach($key in $Runtime.Request.Environment.Keys){$options.Environment[$key]=$Runtime.Request.Environment[$key]}
     if($Role -ne 'Business'){$options.Environment.GIT_OPTIONAL_LOCKS='0';$options.Environment.GIT_NO_LAZY_FETCH='1'}
     if($PSBoundParameters.ContainsKey('Delimiter')){$options.RecordDelimiter=$Delimiter}
-    # Core frames the byte records. Their size limit is the module's own, whatever the caller or the configuration says.
-    if($PSBoundParameters.ContainsKey('RecordByte')){$options.RecordByte=[int]$RecordByte;$options.MaxRecordBytes=1048576}
-    if($Role -eq 'Business'){foreach($key in @('InputText','InputBytes','InputPath','Interaction','Transport','TerminalSize','CancellationFile','CancellationToken','ReadBlockBytes','DrainTimeoutSeconds')){if($Runtime.Request.ContainsKey($key)){$options[$key]=$Runtime.Request[$key]}}}
+    # Core frames the byte records and reads each one whole: the module sets no limit on what Git writes.
+    if($PSBoundParameters.ContainsKey('RecordByte')){$options.RecordByte=[int]$RecordByte}
+    # MaxRecordBytes is the caller's own guard on a record; it holds for the command the caller asked for, not for what the module observes.
+    if($Role -eq 'Business'){foreach($key in @('InputText','InputBytes','InputPath','Interaction','Transport','TerminalSize','CancellationFile','CancellationToken','ReadBlockBytes','DrainTimeoutSeconds','MaxRecordBytes')){if($Runtime.Request.ContainsKey($key)){$options[$key]=$Runtime.Request[$key]}}}
     if($PSBoundParameters.ContainsKey('InputBytes')){$options.InputBytes=$InputBytes}
     $command=@{Arguments=$Arguments;Options=$options}
     if($Prepare){return $command}
@@ -47,7 +48,7 @@ Executes one Git operation with explicit business parsing, never generic raw cap
 function Read-QuietGitScalar {
     <#
 .SYNOPSIS
-Reads one bounded scalar observation; it is not a capture of the command's output.
+Reads one scalar observation whole, for a command that answers with one value.
     .PARAMETER Runtime
     Parent handler runtime.
     .PARAMETER Arguments
@@ -56,7 +57,7 @@ Reads one bounded scalar observation; it is not a capture of the command's outpu
     Documented non-error exit conditions.
     #>
     param($Runtime,[string[]]$Arguments,[int[]]$Codes=@(0))
-    Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){if($r.Data.Length+$e.Text.Length -gt 4096){throw 'ScalarObservationTooLarge'};[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString().TrimEnd("`r","`n")}
+    Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString().TrimEnd("`r","`n")}
 }
 function Invoke-QuietGitCommand {
     <#

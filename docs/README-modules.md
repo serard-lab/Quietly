@@ -35,6 +35,7 @@ $result.OnFailure({
 
 - Keep unsupported variants and version/platform gaps explicit; a missing contract must fail instead of falling back to a guess.
 - Keep a handler's parsers caller-local: retain only the business values the result needs.
+- Read whole, answer small. A handler sets no limit on what its tool writes. It may summarize what it hands back, and lists everything when `$runtime.NoBudget` says that the caller lifted the [output budgets](README-streaming.md#output-budgets).
 - Leave the caller its options. Core applies `-Listeners`, `-LogFile`, `-Redact` and the delivery options to a call a handler serves, and a handler never masks or logs anything itself: see [caller options on a handler-served call](README-streaming.md#caller-options-on-a-handler-served-call).
 - Put independent assertions, generated properties, malformed-input fuzzing and mutation catalogues in the companion test project. See [the test authoring example](../docs/README-add-companion-tests.md) and [qualification](README-qualification.md).
 

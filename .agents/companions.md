@@ -48,6 +48,13 @@ Register-QuietHandler -Id 'Quietly.Vagrant.Up' -Definition @{
 - A parser that meets a marker where it expects an identifier or a number fails with its own code. Never accept a marker as a valid value.
 - A probe complete callback returns what the tool said. Core masks a kept version for a redacted call and does not keep a version that a redaction masked.
 
+## Input and output budgets
+
+- What the tool writes is input. A companion reads it whole and sets no size limit on a record or on an observation. The version probe is the one exception.
+- `-MaxRecordBytes` is the caller's guard. A handler passes it to the command the caller asked for, never to its own observations.
+- What a handler hands back is output. A summary it builds (a digest, a capped list) lists everything when `$Runtime.NoBudget` is true: see [output budgets](../docs/README-streaming.md#output-budgets).
+- A handler never bounds `Data` to fit a delivery. Core bounds the delivery, and `-NoBudget` lifts that.
+
 ## Git specifics
 
 - `metadata/Git.HandlerCatalogue.json` maps each command to its executor. `Git.Contracts.json` names the contract, the output schema (`git.ls-files.v1`) and the qualification of each query. They are read as inert data.

@@ -80,7 +80,7 @@ try {
 
 ## Options of the caller and redaction
 
-The options of `quiet` keep their meaning in front of `git`. Core applies `-Listeners`, `-CollectEvents`, `-Context`, `-LogFile`, `-Redact` and the delivery options, as on any call. The handlers pass `-TimeoutSeconds` and `-Environment` to every Git process they start. The command itself also receives `-DrainTimeoutSeconds`, `-ReadBlockBytes`, `-InputText`, `-InputBytes`, `-InputPath`, `-Interaction`, `-Transport`, `-TerminalSize`, `-CancellationFile` and `-CancellationToken`. The handlers choose framing, stream modes, record limits and success exit codes themselves. `-Recall` and `-SaveRecall` capture nothing of a handler's calls. [Caller options on a handler-served call](../../../../docs/README-streaming.md#caller-options-on-a-handler-served-call)
+The options of `quiet` keep their meaning in front of `git`. Core applies `-Listeners`, `-CollectEvents`, `-Context`, `-LogFile`, `-Redact` and the delivery options, as on any call. The handlers pass `-TimeoutSeconds` and `-Environment` to every Git process they start. The command itself also receives `-DrainTimeoutSeconds`, `-ReadBlockBytes`, `-InputText`, `-InputBytes`, `-InputPath`, `-Interaction`, `-Transport`, `-TerminalSize`, `-CancellationFile`, `-CancellationToken` and `-MaxRecordBytes`. The handlers choose framing, stream modes and success exit codes themselves, and set no limit on what Git writes. `-Recall` and `-SaveRecall` capture nothing of a handler's calls. [Caller options on a handler-served call](../../../../docs/README-streaming.md#caller-options-on-a-handler-served-call)
 
 Under `-Redact`, Core masks the output of every Git process before a parser of this module reads it. The result then holds markers where Git printed a registered value.
 
@@ -104,7 +104,10 @@ $log.Data.Commits | ForEach-Object { $_.Author.Name }    # '[REDACTED:author]' f
 - The version check accepts stable Git `>= 2.40.0` and `< 2.57.0`, including Git for Windows builds.
 - `Get-QuietGitCoverage` reports the inventory, implemented handlers and qualification status separately. The [generated command reference](../../../../docs/README-git-command-reference.md) links native forms to their result fields and limitations. Commands or forms without a matching handler require explicit callbacks.
 - Handlers for mutations observe local state around one native operation. Their reports describe the changes they can observe.
-- A record is at most 1 MiB, on both streams. A longer one fails the analysis with `DecodeOrFramingFailed` (`GitRecordTooLarge`). The diagnostics of a NUL-separated form, such as `status`, are one record: more than 1 MiB of them fails the call the same way.
+- What Git writes is read whole. No handler limits the length of a record, of a scalar answer or of an observation, on either stream: a commit message of several megabytes is one field, and memory follows the longest record. Only the version probe keeps its strict check of one short line (`VersionProbeTooLarge`).
+- `-MaxRecordBytes` is the caller's guard on one record of the command it asked for. A longer record then fails the analysis with `DecodeOrFramingFailed` (`GitRecordTooLarge`); it does not apply to what a handler observes on its own.
+- What a handler hands back has budgets. `status` keeps every change in `Data.Entries` and summarizes them in `Data.Digest`: the list when at most 20 files changed, otherwise the 10 hottest paths. A JSON or YAML delivery then applies the [output budgets](../../../../docs/README-streaming.md#output-budgets) of Core.
+- `-NoBudget` lifts both. `quiet -AsJson -NoBudget git status` lists every change in `Digest.Listed` and delivers every entry, whatever their number. Use it on purpose: a repository with 11,000 changed files delivers 11,000 entries.
 
 [Create a handler based on Git](../../../../docs/README-create-git-handler.md) shows how to register and assert one form.
 

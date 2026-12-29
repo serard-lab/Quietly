@@ -19,9 +19,9 @@ function Test-QuietGitVersionAtLeast {
 function Invoke-QuietGitProbeLines {
     <#
     .SYNOPSIS
-    Runs one read-only Git observation and returns its bounded stdout lines, exit code and bounded stderr.
+    Runs one read-only Git observation and returns its stdout lines, exit code and its stderr.
     .DESCRIPTION
-    Stdout is limited to 64 KiB and stderr to 8 KiB. Exit codes listed in Codes keep the child invocation
+    Both streams are read whole; stderr only classifies a failure. Exit codes listed in Codes keep the child invocation
     successful, so an expected discovery failure (exit 128 outside a repository) is classified instead of
     failing the parent handler.
     .PARAMETER Runtime
@@ -32,15 +32,14 @@ function Invoke-QuietGitProbeLines {
     Documented non-error exit codes.
     #>
     param($Runtime,[string[]]$Arguments,[int[]]$Codes=@(0))
-    $data=@{Out=(New-QuietGitDiagnosticCollector -Limit 65536);Err=(New-QuietGitDiagnosticCollector)}
+    $data=@{Out=[IO.MemoryStream]::new();Err=(New-QuietGitDiagnosticCollector)}
     $add=Get-Command Add-QuietGitDiagnosticBytes
     $r=Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -StdOutEncoding Bytes -StdErrEncoding Bytes -Data $data -OnOutput {
         param($e,$r)
-        if($e.Stream -eq 'stdout'){& $add $r.Data.Out $e.Bytes}elseif($e.Stream -eq 'stderr'){& $add $r.Data.Err $e.Bytes}
+        if($e.Stream -eq 'stdout'){if($null -ne $e.Bytes){$r.Data.Out.Write($e.Bytes,0,$e.Bytes.Length)}}elseif($e.Stream -eq 'stderr'){& $add $r.Data.Err $e.Bytes}
     }.GetNewClosure() -OnComplete {param($r)$r.Data}
     if($r.Outcome -ne 'Success'){throw ('GitObservationFailed: '+$Arguments[$Arguments.Count-1]+' '+$r.Outcome)}
-    if($data.Out.Truncated){throw 'GitObservationTooLarge'}
-    $lines=@((Read-QuietGitDiagnosticText $data.Out) -split "`n"|ForEach-Object {$_.TrimEnd("`r")})
+    $lines=@([Text.Encoding]::UTF8.GetString($data.Out.ToArray()) -split "`n"|ForEach-Object {$_.TrimEnd("`r")})
     if($lines.Count -and $lines[$lines.Count-1] -ceq ''){$lines=@($lines|Select-Object -First ($lines.Count-1))}
     return @{ExitCode=$r.Execution.Native.ExitCode;Lines=$lines;Stderr=(Read-QuietGitDiagnosticText $data.Err)}
 }

@@ -148,6 +148,59 @@ internal static class DeliveryCmdletCases
             return Task.CompletedTask;
         });
 
+        await run("delivery without a budget hands every item, every character and every node over, in JSON and in YAML", () =>
+        {
+            // Well over each default: 20 items, 2048 characters of one text, 256 of an error, 512 nodes, 4096 YAML nodes and 4096 bytes.
+            object[] items = Enumerable.Range(0, 5000).Select(index => (object)index).ToArray();
+            string longText = new string('t', 3000), longError = new string('e', 400);
+            // The second argument of the script is the message of the one error the result holds.
+            string withError = NewResult.Replace("Error=@();", "Error=@([pscustomobject]@{Code='C';Message=$args[0]});", StringComparison.Ordinal);
+            object result = Script(runspace, withError, new Dictionary<string, object> { ["Items"] = items, ["Text"] = longText }, longError).Single();
+            foreach (string command in new[] { "Out-QuietResult $r -NoBudget -Tokenizer off", "ConvertTo-QuietJson $r -NoBudget -Tokenizer off" })
+            {
+                string text = (string)Script(runspace, "param($r) " + command, result).Single().BaseObject;
+                using var parsed = System.Text.Json.JsonDocument.Parse(text);
+                var data = parsed.RootElement.GetProperty("Data");
+                Require(data.GetProperty("Items").GetArrayLength() == 5000 && data.GetProperty("Items")[4999].GetInt32() == 4999, command + " cut the items");
+                Require(data.GetProperty("Text").GetString() == longText && parsed.RootElement.GetProperty("Error")[0].GetProperty("Message").GetString() == longError, command + " cut a text");
+                var truncation = parsed.RootElement.GetProperty("Truncation");
+                Require(!truncation.GetProperty("Applied").GetBoolean() && truncation.GetProperty("Omitted").GetInt64() == 0 && truncation.GetProperty("OmittedExact").GetBoolean(), command + " reported a truncation");
+                Require(Encoding.UTF8.GetByteCount(text) > 4096, command + " stayed within the default byte budget");
+            }
+            string yaml = (string)Script(runspace, "param($r) ConvertTo-QuietYaml $r -NoBudget -Tokenizer off", result).Single().BaseObject;
+            Require(yaml.Contains(", 4999]", StringComparison.Ordinal) && yaml.Contains(longText, StringComparison.Ordinal) && yaml.Contains(longError, StringComparison.Ordinal) && yaml.Contains("Truncation: {Applied: false, Omitted: 0, OmittedExact: true}", StringComparison.Ordinal),
+                "A YAML delivery without a budget was cut: " + yaml[..Math.Min(200, yaml.Length)].Replace("\n", "\\n"));
+            // The same result with budgets as wide as a caller can set them: the node bound still cuts, which only -NoBudget lifts.
+            string bounded = (string)Script(runspace, "param($r) Out-QuietResult $r -MaxItems 5000 -MaxOutputBytes 1000000 -Tokenizer off", result).Single().BaseObject;
+            using var cut = System.Text.Json.JsonDocument.Parse(bounded);
+            Require(cut.RootElement.GetProperty("Truncation").GetProperty("Applied").GetBoolean() && cut.RootElement.GetProperty("Data").GetProperty("Items")[4999].GetString() == "[StructureLimit]", "The node bound of a bounded delivery moved");
+            // A small result with the same texts: the budgets of one text and of one error message cut them.
+            object small = Script(runspace, withError, new Dictionary<string, object> { ["Text"] = longText }, longError).Single();
+            using var shortened = System.Text.Json.JsonDocument.Parse((string)Script(runspace, "param($r) Out-QuietResult $r -MaxOutputBytes 1000000 -Tokenizer off", small).Single().BaseObject);
+            Require(shortened.RootElement.GetProperty("Data").GetProperty("Text").GetString() == new string('t', 2048) + "…"
+                && shortened.RootElement.GetProperty("Error")[0].GetProperty("Message").GetString() == new string('e', 256) + "…", "The text budgets of a bounded delivery moved");
+            Expect(runspace, "YamlStructureLimit", "param($r) ConvertTo-QuietYaml $r -MaxItems 5000 -MaxOutputBytes 1000000 -Tokenizer off", result);
+            // A projection callback is told, and receives budgets that cut nothing.
+            object projected = Script(runspace, NewResult.Replace("Request=@{}", "Request=@{Projection={param($data,$limits) @{Told=$limits.NoBudget;Items=$limits.MaxItems;Bytes=$limits.MaxOutputBytes}}}", StringComparison.Ordinal), 1).Single();
+            string told = (string)Script(runspace, "param($r) Out-QuietResult $r -NoBudget -Tokenizer off", projected).Single().BaseObject;
+            Require(told.Contains("\"Told\":true", StringComparison.Ordinal) && told.Contains("\"Items\":2147483647", StringComparison.Ordinal) && told.Contains("\"Bytes\":2147483647", StringComparison.Ordinal), "A projection was not told of the lifted budgets: " + told);
+            string untold = (string)Script(runspace, "param($r) Out-QuietResult $r -Tokenizer off", projected).Single().BaseObject;
+            Require(untold.Contains("\"Told\":false", StringComparison.Ordinal) && untold.Contains("\"Items\":20", StringComparison.Ordinal) && untold.Contains("\"Bytes\":4096", StringComparison.Ordinal), "A projection lost its budgets: " + untold);
+            return Task.CompletedTask;
+        });
+
+        await run("delivery refuses a budget that is both set and lifted, and keeps one that a false switch leaves alone", () =>
+        {
+            object result = Result(runspace, new Dictionary<string, object> { ["Items"] = Enumerable.Range(0, 30).Select(index => (object)index).ToArray() });
+            foreach (string budget in new[] { "-MaxItems 5", "-MaxOutputBytes 300", "-MaxItems 5 -MaxOutputBytes 300" })
+                foreach (string command in new[] { "Out-QuietResult", "ConvertTo-QuietJson", "ConvertTo-QuietYaml" })
+                    Expect(runspace, "NoBudgetConflict: -NoBudget lifts -MaxItems and -MaxOutputBytes. Set the budgets or lift them, not both.", $"param($r) {command} $r -NoBudget {budget}", result);
+            string kept = (string)Script(runspace, "param($r) Out-QuietResult $r -NoBudget:$false -MaxItems 5 -MaxOutputBytes 65536 -Tokenizer off", result).Single().BaseObject;
+            using var parsed = System.Text.Json.JsonDocument.Parse(kept);
+            Require(parsed.RootElement.GetProperty("Data").GetProperty("Items").GetArrayLength() == 5 && parsed.RootElement.GetProperty("Truncation").GetProperty("Omitted").GetInt64() == 25, "A switch set to false lifted the budget");
+            return Task.CompletedTask;
+        });
+
         await run("delivery emits YAML with the same identity and flags only", () =>
         {
             object result = Result(runspace, new Dictionary<string, object> { ["Name"] = "value" });

@@ -126,6 +126,7 @@
   <Folder Name="/Git/test/" />
   <Folder Name="/Git/test/Quietly.Git.Tests/">
     <File Path="src/Git/test/Quietly.Git.Tests/Attribution.Tests.ps1" />
+    <File Path="src/Git/test/Quietly.Git.Tests/Budgets.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/GitCommandReference.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/GitMutationScheduling.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/IndexOperations.Tests.ps1" />

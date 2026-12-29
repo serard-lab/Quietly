@@ -4,7 +4,9 @@
 
 How `quiet` consumes native output and how callbacks turn it into business data. Related: [Recall](README-recall.md), [Measurements](README-measurements.md), [Core module README](../src/Core/src/Quietly/README.md).
 
-Without an explicit capture option, stdout/stderr are read once, counted, dispatched through bounded transient buffers and released. No cumulative raw capture, output spool or content history is created. Native queues are bounded to 16 blocks of 16 KiB per invocation. Incremental decoding, in UTF-8 unless you [choose another encoding](#choose-the-encoding-of-each-stream), and [record framing](#frame-records) run in C#; unfinished records are bounded by `MaxRecordBytes`. Invalid or incomplete text and oversized records fail explicitly.
+Without an explicit capture option, stdout/stderr are read once, counted, dispatched through bounded transient buffers and released. No cumulative raw capture, output spool or content history is created. Native queues are bounded to 16 blocks of 16 KiB per invocation. Incremental decoding, in UTF-8 unless you [choose another encoding](#choose-the-encoding-of-each-stream), and [record framing](#frame-records) run in C#. Invalid or incomplete text fails explicitly.
+
+What a tool writes is the input of `quiet`, and `quiet` does not limit it: every record is read whole, and the bounded queues only slow the tool down. The budgets are on the other side, on what `quiet` hands back: see [Output budgets](#output-budgets).
 
 `-OnOutput`, `-OnStdOut` and `-OnStdErr` receive `(event, runtime)`. Each event goes to `-OnOutput` first and then to its matching stream callback when supplied. PTY delivers merged `terminal` events through `-OnOutput`. The callbacks share the same decoding and framing. Store required business information in `runtime.Data` and use `[void]` to discard method return values.
 
@@ -26,7 +28,7 @@ With `-OnStdOut` or `-OnStdErr` and no framing option, each text event holds one
 
 Text without a line ending, such as a prompt that waits for an answer, reaches `-OnStdOut` only when the output ends. To react to it earlier, for example with `$runtime.Exit(0)`, use `-OnOutput` alone.
 
-Byte streams are never cut into lines. A line longer than `MaxRecordBytes` fails the analysis with `RecordTooLarge`, as any other record does. A Recall replay follows the same rule.
+Byte streams are never cut into lines. A line is as long as the tool writes it, unless you set `-MaxRecordBytes`: a longer line then fails the analysis with `RecordTooLarge`, as any other record does. A Recall replay follows the same rule.
 
 ## Choose the encoding of each stream
 
@@ -122,7 +124,8 @@ $paths = quiet -AsObject -RecordByte 0 -Data ([Collections.Generic.List[string]]
 - **The names are the only values.** `-RecordDelimiter` accepts `LF` and `CRLF`, in any letter case. Any other value, a literal line feed included, fails with `InvalidRecordDelimiter` before a process starts; an empty one fails with `EmptyRecordDelimiter`. `-RecordByte` accepts a whole number from 0 to 255, else `InvalidRecordByte`.
 - **Line endings frame text only.** On a `Bytes` stream `-RecordDelimiter` changes nothing; `-RecordByte` is what cuts it. A byte above 127 is no text character on its own, so it needs `-StdOutEncoding Bytes` and `-StdErrEncoding Bytes` (`RecordByteRequiresBytesMode`).
 - **Records never depend on how the tool flushed.** The same output cut into other native blocks gives the same records. Output that does not end with a terminator gives a last record at the end of the stream.
-- **A record is bounded.** An unfinished record larger than `-MaxRecordBytes` fails the analysis with `DecodeOrFramingFailed`; the process is still drained.
+- **A record is read whole.** No limit applies by default: a record is as long as the tool writes it, and only the unfinished record is held in memory, so memory follows the longest record. One buffer holds at most 2 GiB.
+- **`-MaxRecordBytes` is a guard you set on purpose.** With it, an unfinished record that grows larger fails the analysis with `DecodeOrFramingFailed` (`RecordTooLarge` for text, `GitRecordTooLarge` for bytes); the process is still drained. `streams.maxRecordBytes` sets the same guard for every call.
 
 ## Log output to a file
 
@@ -236,7 +239,7 @@ A registered `ProbeFactory` returns `Arguments` and `Options` for version detect
 
 A companion that needs an intermediate result can pass `@{ Arguments = $arguments; Options = $options }` to `$runtime.InvokeCompanionCommand(...)`. A factory can use it for discovery before returning the main command, and `Finish` can use it for follow-up commands selected from the main result. The call uses the resolved executable and defaults to the parent working directory and environment. The companion supplies the stream or completion scriptblocks. Core returns the complete local child result, including `Data`, `Execution` and `Completeness`. Each child contributes its sources and failures to the same parent invocation.
 
-Collection, retention, decoding, business analysis and delivery are separate responsibilities. `-AsObject` returns a local envelope without enumerating, serializing or transferring `Data` to the engine. Inspect `Outcome`, `Execution`, `Completeness` and errors alongside the business data. JSON/YAML delivery applies item, structural and encoded-byte budgets; a delivery projection can select only the information needed by the consumer.
+Collection, retention, decoding, business analysis and delivery are separate responsibilities. `-AsObject` returns a local envelope without enumerating, serializing or transferring `Data` to the engine. Inspect `Outcome`, `Execution`, `Completeness` and errors alongside the business data. JSON/YAML delivery applies item, structural and encoded-byte budgets, which `-NoBudget` lifts: see [Output budgets](#output-budgets). A delivery projection can select only the information needed by the consumer.
 
 Nested native calls from callbacks have their own results and retain visible failures. Children inherit the measurement context, but do not implicitly inherit Recall retention or recording. After an analyzer failure, native drainage continues and `OnComplete` can finalize partial business data.
 
@@ -257,12 +260,13 @@ $log.Redaction.Replacements
 | The option | What Core does on a handler-served call |
 | --- | --- |
 | `-AsObject`, `-AsJson`, `-AsYaml`, `-Projection`, `-MaxItems`, `-MaxOutputBytes` | Applies it to the caller's result |
+| `-NoBudget` | Applies it to the caller's result, and tells the handler and its calls through `$runtime.NoBudget`: see [Output budgets](#output-budgets) |
 | `-Context`, `-Listeners`, `-CollectEvents` | Applies it to the caller's call. A call of the handler inherits the context. It has no listener: the handler emits on the caller's runtime to be heard |
 | `-HandlerId`, `-HandlerArguments` | Uses them to select the handler and to brief it |
 | `-Redact` | Applies it to every call of the tree: the version probe, the calls of the handler and the calls nested in them |
 | `-LogFile` | Writes the records of the handler's `Business` calls, as the handler frames them. A probe or an observation is not logged |
 | The executable, `-Environment`, `-WorkingDirectory` | Hands them to every call of the handler. A plan that names a directory or an environment of its own replaces the caller's for that call |
-| `-TimeoutSeconds`, `-DrainTimeoutSeconds`, `-SuccessExitCodes`, `-MaxRecordBytes`, `-ReadBlockBytes`, `-StdOutEncoding`, `-StdErrEncoding`, `-RecordDelimiter`, `-RecordByte`, `-InputText`, `-InputBytes`, `-InputPath`, `-Interaction`, `-Transport`, `-TerminalSize`, `-CancellationFile`, `-CancellationToken` | Leaves them to the handler, which reads them in `$runtime.Request` and passes on those that suit its calls. Its README says which |
+| `-TimeoutSeconds`, `-DrainTimeoutSeconds`, `-SuccessExitCodes`, `-MaxRecordBytes`, `-ReadBlockBytes`, `-Encoding`, `-StdOutEncoding`, `-StdErrEncoding`, `-RecordDelimiter`, `-RecordByte`, `-InputText`, `-InputBytes`, `-InputPath`, `-Interaction`, `-Transport`, `-TerminalSize`, `-CancellationFile`, `-CancellationToken` | Leaves them to the handler, which reads them in `$runtime.Request` and passes on those that suit its calls. Its README says which |
 | `-UI`, `-MaxLines`, `-Timer`, `-KeyPress`, `-Watch` | Keeps them on the caller's call. The handler draws on the caller's runtime, and each watch cycle asks the handler again |
 | `-OnOutput`, `-OnStdOut`, `-OnStdErr`, `-OnComplete` | Takes the direct path: the caller's callbacks read the tool, and no handler is asked |
 | `-Recall`, `-SaveRecall` | Serves nothing. The call succeeds with an empty capture whose `SourceComplete` is false: the calls of the handler are not captured. Capture a tool with callbacks of your own |
@@ -393,6 +397,35 @@ The first action evaluates the rules. Subsequent actions use that decision until
 
 The [agent failure table](../docs/agents/AGENTS.md) lists what to do for each non-success observation.
 
+## Output budgets
+
+`quiet` has two sides. What a tool writes is its input: it is read whole, whatever its size. What `quiet` hands back is its output, and only the output has budgets. A handler turns a large input into a small answer; the budgets bound that answer, never what the handler reads.
+
+| The budget | Default | What it bounds |
+| --- | --- | --- |
+| `-MaxItems`, `delivery.maxItems` | 20 | The entries shown of each list and each map of a JSON or YAML delivery. `Truncation.Omitted` counts the rest |
+| `-MaxOutputBytes`, `delivery.maxOutputBytes` | 4096 | The UTF-8 size of the delivery. A larger one is replaced by a reduced document without `Data`, whose `Truncation.Reason` is `OutputBudget` |
+| One text | 2048 characters in `Data` and `Events`, 256 in `Error` | A longer text ends with `…` |
+| The structure | 512 values | A larger structure ends with `[StructureLimit]`. A YAML document over 4096 values fails with `YamlStructureLimit` |
+| The projection of a handler | Its README says | What a handler summarizes, such as the digest of `git status` |
+
+The local object of `-AsObject` is never cut: the budgets apply when a result is formatted as JSON or YAML.
+
+`-NoBudget` lifts all of them for one call. Use it when the answer is large on purpose, for example to list every changed file of a repository that holds thousands.
+
+```powershell
+# Requires the Git companion and a Git working tree.
+quiet -AsJson git status              # at most 4096 bytes: a status of many changes is reduced, `Truncation` says so
+quiet -AsJson -NoBudget git status    # every changed file, whatever their number
+```
+
+- `-NoBudget` is one switch for the whole call. With `-MaxItems` or `-MaxOutputBytes` it is refused with `NoBudgetConflict`: a budget is set or lifted, not both.
+- `$runtime.NoBudget` tells a handler the caller's choice. It is true in the call and in the calls the handler makes for it. A handler that summarizes lists everything instead. A call nested in a callback is another call, with a choice of its own.
+- A `-Projection` receives the choice as `NoBudget` in its second argument, next to `MaxItems` and `MaxOutputBytes`.
+- `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` and `Out-QuietResult` accept `-NoBudget` for a result that is already there.
+- The guard on nesting stays: a structure deeper than the delivery can show still ends with `[StructureLimit]`.
+- Lifting the budgets is a choice about size. A delivery of several megabytes costs the reader as many tokens.
+
 ## Callback pitfalls
 
 `-Listeners` accepts one scriptblock or an array of scriptblocks. Call `$runtime.Emit($kind, $data)` from
@@ -427,7 +460,7 @@ supplies both event emission and per-machine presentation.
 - **Options precede the executable.** `quiet -AsObject -C label git status`: Quietly options first, native arguments after, verbatim. For an exact argument vector use `-FilePath` and `-ArgumentList`.
 - **Emit nothing from `-OnOutput`.** Incidental pipeline output is an error. Discard method return values with `[void]`.
 - **Return at most one value from each `-OnComplete` block.** Use the unary comma (`,$array`) to return an array as a single value.
-- **Know how records are cut.** `-OnStdOut` and `-OnStdErr` [read lines](#read-lines). `-OnOutput` alone receives chunks: set `-RecordDelimiter LF` for line-oriented tools, or `-RecordByte` for another separator: see [Frame records](#frame-records). Unfinished records are bounded by `MaxRecordBytes`.
+- **Know how records are cut.** `-OnStdOut` and `-OnStdErr` [read lines](#read-lines). `-OnOutput` alone receives chunks: set `-RecordDelimiter LF` for line-oriented tools, or `-RecordByte` for another separator: see [Frame records](#frame-records).
 - **Register a secret before it is read.** [`-Redact`](#redact-output) masks a value from its registration on: register on the `command` event what is known in advance.
 - **Fail on unknown records.** Throw instead of guessing; an analyzer failure is reported through `Completeness.Analysis`.
 - **Callbacks must cooperate with cancellation.** A timeout stops the native process, but cannot forcibly interrupt a blocked PowerShell callback.

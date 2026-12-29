@@ -15,7 +15,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     // allocates nothing. Keep "new string[]": a mutated element is no constant, and "[...]" would then not compile.
 
     /// <summary>Boolean facade switches; a trailing colon form carries an explicit value.</summary>
-    internal static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress" };
+    internal static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress", "NoBudget" };
 
     /// <summary>Facade options that consume the following argument.</summary>
     internal static ReadOnlySpan<string> Values => new string[]
@@ -45,7 +45,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     private static ReadOnlySpan<string> ReplayAllowed => new string[]
     {
         "RecallId", "RecallRoot", "AsObject", "AsJson", "AsYaml", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "Encoding", "StdOutEncoding", "StdErrEncoding",
-        "RecordDelimiter", "RecordByte", "MaxRecordBytes", "Projection", "AllowPartial", "MaxItems", "MaxOutputBytes", "Tokenizer",
+        "RecordDelimiter", "RecordByte", "MaxRecordBytes", "Projection", "AllowPartial", "MaxItems", "MaxOutputBytes", "Tokenizer", "NoBudget",
     };
 
     /// <summary>Options forwarded to the offline replay.</summary>
@@ -191,6 +191,8 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
                     throw new InvalidOperationException("QuietScriptUnsupportedOption: " + key);
             exportRequest = (Hashtable)request.Clone();
         }
+        // Read before the defaults fill both budgets in: only a budget the caller wrote conflicts with lifting them.
+        if (DeliveryCmdlet.LiftsBudget(request) && (request.ContainsKey("MaxItems") || request.ContainsKey("MaxOutputBytes"))) throw new InvalidOperationException(DeliveryCmdlet.NoBudgetConflict);
         IDictionary configuration = ConfigurationService.Snapshot(currentDirectory).Values;
                 var defaults = new Hashtable
         {

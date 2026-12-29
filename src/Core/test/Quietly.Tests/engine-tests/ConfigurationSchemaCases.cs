@@ -55,6 +55,9 @@ internal static class ConfigurationSchemaCases
                 var rule = ConfigurationSchema.Find(key)!;
                 Require(rule.Min == min && rule.Max == max && rule.Type == (integer ? "integer" : "number"), $"Range or type changed: {key}");
             }
+            // What quiet reads is not limited by default; what it delivers is.
+            Require(Equals(ConfigurationSchema.Find("streams.maxRecordBytes")!.Default, int.MaxValue), "A record is limited by default");
+            Require(Equals(ConfigurationSchema.Find("delivery.maxOutputBytes")!.Default, 4096) && Equals(ConfigurationSchema.Find("delivery.maxItems")!.Default, 20), "A delivery budget changed");
             Require(new ConfigurationSnapshot().Path == "", "A snapshot without a file has no path");
             var view = ConfigurationService.BuildView(new System.Collections.Specialized.OrderedDictionary { ["delivery.maxItems"] = 5 });
             Require(view.Properties.First() is { Name: "schemaVersion", Value: 1 } && view.Properties["delivery"].Value is System.Management.Automation.PSObject delivery && delivery.Properties["maxItems"].Value is 5, "The configuration view lost its version or a section");
@@ -138,7 +141,7 @@ internal static class ConfigurationSchemaCases
             string[] lines = template[..^1].Split('\n');
             Require(lines.Length == 1 + ConfigurationSchema.Sections.Count + 19, "Template line count changed");
             Require(lines.Where(line => !line.StartsWith(' ') && line.EndsWith(':')).Select(line => line[..^1]).SequenceEqual(ConfigurationSchema.Sections), "Template sections out of order");
-            foreach (string expected in new[] { "  maxOutputBytes: 4096", "  timeoutSeconds: 600.0", "  drainTimeoutSeconds: 30.0", "  enabled: true", "  hosting: \"Auto\"", "  maxBytes: \"16MiB\"", "  root: null", "  maxEvents: 10000", "  ipcTimeoutSeconds: 30.0" })
+            foreach (string expected in new[] { "  maxOutputBytes: 4096", "  maxRecordBytes: 2147483647","  timeoutSeconds: 600.0", "  drainTimeoutSeconds: 30.0", "  enabled: true", "  hosting: \"Auto\"", "  maxBytes: \"16MiB\"", "  root: null", "  maxEvents: 10000", "  ipcTimeoutSeconds: 30.0" })
                 Require(lines.Contains(expected), "Template line missing: " + expected);
             Require(lines.Any(line => line.StartsWith("  database: \"", StringComparison.Ordinal) && line.EndsWith("gains.sqlite\"", StringComparison.Ordinal)), "Database default missing");
             return Task.CompletedTask;

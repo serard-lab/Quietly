@@ -84,6 +84,12 @@ internal static class CoreMigrationCases
                 try { Yaml(deep); throw new InvalidOperationException("A YAML structure over its bounds was rendered"); }
                 catch (InvalidDataException error) when (error.Message == "YamlStructureLimit") { }
             }
+            // The caller chooses the node bound: a delivery without a budget gives the largest one.
+            string Limited(object? value, int limit) => BoundedYaml.Render(value, moduleRoot, 0, item => JsonSerializer.Serialize(item), limit);
+            Require(BoundedYaml.DefaultNodeLimit == 4096 && Limited(new object[] { 1, 2 }, 3) == "- 1\n- 2", "A document at its node bound was refused: " + Limited(new object[] { 1, 2 }, 3));
+            try { Limited(new object[] { 1, 2, 3 }, 3); throw new InvalidOperationException("A document over a chosen node bound was rendered"); }
+            catch (InvalidDataException error) when (error.Message == "YamlStructureLimit") { }
+            Require(Limited(Enumerable.Repeat<object>(1, 5000).ToArray(), int.MaxValue).Split('\n').Length == 5000, "A document without a node bound was cut");
             try { Yaml(new object()); throw new InvalidOperationException("An object was rendered"); }
             catch (InvalidDataException error) when (error.Message == "UnsupportedYamlValue") { }
             return Task.CompletedTask;

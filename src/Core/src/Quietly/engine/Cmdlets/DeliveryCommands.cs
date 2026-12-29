@@ -163,23 +163,26 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
     /// <param name="yaml">True when YAML is requested.</param>
     /// <param name="yamlDocumentStart">True to include a YAML document marker for a stream of results.</param>
     /// <param name="measureDelivery">False for a dashboard preview clipped by the viewport.</param>
+    /// <param name="noBudget">True to deliver everything: no item, byte, text or node budget applies, whatever the two overrides say.</param>
     internal string Deliver(object result, int? maxItemsOverride, int? maxBytesOverride, string? tokenizerOverride, bool yaml,
-        bool yamlDocumentStart = false, bool measureDelivery = true)
+        bool yamlDocumentStart = false, bool measureDelivery = true, bool noBudget = false)
     {
         var values = ConfigurationService.Snapshot(CurrentDirectory).Values;
-        int maxItems = maxItemsOverride ?? Convert.ToInt32(values["delivery.maxItems"], CultureInfo.InvariantCulture);
-        int maxBytes = maxBytesOverride ?? Convert.ToInt32(values["delivery.maxOutputBytes"], CultureInfo.InvariantCulture);
+        int maxItems = noBudget ? int.MaxValue : maxItemsOverride ?? Convert.ToInt32(values["delivery.maxItems"], CultureInfo.InvariantCulture);
+        int maxBytes = noBudget ? int.MaxValue : maxBytesOverride ?? Convert.ToInt32(values["delivery.maxOutputBytes"], CultureInfo.InvariantCulture);
         string tokenizer = tokenizerOverride ?? InvariantText.Of(values["tokenization.tokenizer"]);
         if (maxBytes < 256 || maxItems < 0) throw new InvalidOperationException("InvalidDeliveryBudget");
+        // One text of the data and one of an error have budgets of their own, which a delivery without a budget lifts too.
+        int textBudget = noBudget ? int.MaxValue : Math.Min(2048, maxBytes), errorBudget = noBudget ? int.MaxValue : 256;
         var watch = Stopwatch.StartNew();
-        var state = new ProjectionState();
+        var state = new ProjectionState { Unbounded = noBudget };
         var internals = (IDictionary)Members.Get(result, "Internal")!;
         object? business = Members.Get(result, "Data");
         if (Members.Get(internals["Request"], "Projection") is ScriptBlock projection)
-            business = Collapse(projection.Invoke(business, new Hashtable { ["MaxItems"] = maxItems, ["MaxOutputBytes"] = maxBytes }));
-        object? view = QuietProjection.Project(business, state, maxItems, Math.Min(2048, maxBytes));
-        object? safeError = QuietProjection.Project(Members.Get(result, "Error"), state, maxItems, 256);
-        object? safeEvents = QuietProjection.Project(Members.Get(result, "Events"), state, maxItems, Math.Min(2048, maxBytes));
+            business = Collapse(projection.Invoke(business, new Hashtable { ["MaxItems"] = maxItems, ["MaxOutputBytes"] = maxBytes, ["NoBudget"] = noBudget }));
+        object? view = QuietProjection.Project(business, state, maxItems, textBudget);
+        object? safeError = QuietProjection.Project(Members.Get(result, "Error"), state, maxItems, errorBudget);
+        object? safeEvents = QuietProjection.Project(Members.Get(result, "Events"), state, maxItems, textBudget);
         object? completeness = Members.Get(result, "Completeness");
         var document = new OrderedDictionary
         {
@@ -191,7 +194,7 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
         if (LanguagePrimitives.IsTrue(Members.Get(internals["Request"], "CollectEvents"))) document["Events"] = safeEvents;
         bool truncated = state.Omitted > 0;
         string text;
-        string Yaml(object value) => (yamlDocumentStart ? "---\n" : "") + RenderYaml(value);
+        string Yaml(object value) => (yamlDocumentStart ? "---\n" : "") + RenderYaml(value, noBudget);
         if (yaml) { document["Completeness"] = Flags(completeness); text = Yaml(document); }
         else text = JsonText.Compress(document, 48);
         int size = Utf8.GetByteCount(text);
@@ -330,12 +333,21 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
     private static OrderedDictionary Flags(object? completeness) =>
         new() { ["Source"] = Members.Get(completeness, "Source"), ["Analysis"] = Members.Get(completeness, "Analysis") };
 
-    /// <summary>Emits YAML for a normalized bounded document.</summary>
-    private string RenderYaml(object document)
+    /// <summary>Emits YAML for a normalized document.</summary>
+    /// <param name="document">Projected document.</param>
+    /// <param name="noBudget">True when the document may hold any number of nodes.</param>
+    private string RenderYaml(object document, bool noBudget)
     {
         ResourceVerifier.Verify(QuietSession.Root, "resources/yaml/YamlDotNet.dll");
-        return BoundedYaml.Render(document, QuietSession.Root, 0, scalar => JsonText.Compress(scalar, 4));
+        return BoundedYaml.Render(document, QuietSession.Root, 0, scalar => JsonText.Compress(scalar, 4), noBudget ? int.MaxValue : BoundedYaml.DefaultNodeLimit);
     }
+
+    /// <summary>Tells whether a call lifts its output budgets.</summary>
+    /// <param name="request">Options of the call.</param>
+    internal static bool LiftsBudget(Hashtable request) => request.ContainsKey("NoBudget") && LanguagePrimitives.IsTrue(request["NoBudget"]);
+
+    /// <summary>Message of a call that both sets and lifts a budget.</summary>
+    internal const string NoBudgetConflict = "NoBudgetConflict: -NoBudget lifts -MaxItems and -MaxOutputBytes. Set the budgets or lift them, not both.";
 }
 
 /// <summary>Cmdlet surface of the delivery pipeline: one result, budgets and encoding overrides.</summary>
@@ -353,6 +365,10 @@ public abstract class ResultDeliveryCmdlet : DeliveryCmdlet
     [Parameter(Position = 2)]
     public int MaxOutputBytes { get; set; }
 
+    /// <summary>Delivers everything: lifts the item, byte, text and node budgets of this delivery.</summary>
+    [Parameter]
+    public SwitchParameter NoBudget { get; set; }
+
     // Stryker disable once String : only a bound value is read, so this default is never used
     /// <summary>Encoding override; defaults to the effective configuration.</summary>
     [Parameter(Position = 3)]
@@ -368,8 +384,9 @@ public abstract class ResultDeliveryCmdlet : DeliveryCmdlet
         try
         {
             var bound = MyInvocation.BoundParameters;
+            if (NoBudget && (bound.ContainsKey(nameof(MaxItems)) || bound.ContainsKey(nameof(MaxOutputBytes)))) throw new InvalidOperationException(NoBudgetConflict);
             WriteObject(Deliver(InputObject, bound.ContainsKey(nameof(MaxItems)) ? MaxItems : null, bound.ContainsKey(nameof(MaxOutputBytes)) ? MaxOutputBytes : null,
-                bound.ContainsKey(nameof(Tokenizer)) ? Tokenizer : null, Yaml));
+                bound.ContainsKey(nameof(Tokenizer)) ? Tokenizer : null, Yaml, noBudget: NoBudget));
         }
         catch (Exception error) when (error is not PipelineStoppedException and not PipelineClosedException) { FailWith(error); }
     }

@@ -97,8 +97,9 @@ function Invoke-QuietGitRecords {
 .SYNOPSIS
 Invokes a Git command with an explicit streaming business record parser.
 .DESCRIPTION
-The call asks Core for byte records (RecordByte) of at most 1 MiB each, whatever the caller's limit: a longer record, on
-stdout or on stderr, fails the analysis with GitRecordTooLarge. A stream that holds no record byte is one record.
+The call asks Core for byte records (RecordByte), each read whole: the module sets no limit on a record. A stream that
+holds no record byte is one record. Only the caller's own -MaxRecordBytes, on the command it asked for, fails a longer
+record with GitRecordTooLarge.
     .PARAMETER Runtime
     Parent runtime.
     .PARAMETER Arguments
@@ -116,7 +117,7 @@ stdout or on stderr, fails the analysis with GitRecordTooLarge. A stream that ho
     .PARAMETER Codes
     Documented successful exit conditions.
     .PARAMETER Diagnostics
-    Optional caller-owned collector from New-QuietGitDiagnosticCollector; receives bounded stderr bytes.
+    Optional caller-owned collector from New-QuietGitDiagnosticCollector; receives the stderr bytes.
     .PARAMETER InputBytes
     Companion-owned stdin bytes for the native record command.
     #>
@@ -162,17 +163,17 @@ Preserves explicitly requested formatting as lossless business records, without 
 function New-QuietGitDiagnosticCollector {
     <#
     .SYNOPSIS
-    Creates a bounded stderr collector; it keeps native diagnostics for classification, never business output.
-    .PARAMETER Limit
-    Maximum retained bytes; later bytes are counted and marked as truncated.
+    Creates a stderr collector; it keeps native diagnostics for classification, never business output.
+    .DESCRIPTION
+    What Git writes to stderr is read whole, like its output: a diagnostic that comes late is classified like the first.
     #>
-    param([ValidateRange(1,1048576)][int]$Limit=8192)
-    return @{Stream=[IO.MemoryStream]::new();Limit=$Limit;Truncated=$false;Bytes=0L}
+    param()
+    return @{Stream=[IO.MemoryStream]::new()}
 }
 function Add-QuietGitDiagnosticBytes {
     <#
     .SYNOPSIS
-    Appends stderr bytes to a collector up to its limit.
+    Appends stderr bytes to a collector.
     .PARAMETER Collector
     Collector from New-QuietGitDiagnosticCollector.
     .PARAMETER Bytes
@@ -180,11 +181,7 @@ function Add-QuietGitDiagnosticBytes {
     #>
     param([hashtable]$Collector,[byte[]]$Bytes)
     if($null -eq $Bytes -or !$Bytes.Length){return}
-    $Collector.Bytes+=$Bytes.Length
-    $room=$Collector.Limit-[int]$Collector.Stream.Length
-    if($room -le 0){$Collector.Truncated=$true;return}
-    $count=[Math]::Min($room,$Bytes.Length);$Collector.Stream.Write($Bytes,0,$count)
-    if($count -lt $Bytes.Length){$Collector.Truncated=$true}
+    $Collector.Stream.Write($Bytes,0,$Bytes.Length)
 }
 function Read-QuietGitDiagnosticText {
     <#

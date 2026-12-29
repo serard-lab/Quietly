@@ -9,6 +9,7 @@ foreach($library in @('TestCaseMetadata','TestCaseScheduling')){
 . ([IO.Path]::Combine($PSScriptRoot,'PathQueries.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Attribution.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Redaction.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'Budgets.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Queries.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'RepositoryCommands.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Status.Tests.ps1'))
@@ -142,6 +143,8 @@ Tests independently prepared repositories, hook counts and local bare push targe
     foreach($entry in $attributionCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
     $redactionCases=Get-QuietGitRedactionCases -RootDirectory $root -Environment $environment
     foreach($entry in $redactionCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
+    $budgetCases=Get-QuietGitBudgetCases -RootDirectory $root -Environment $environment
+    foreach($entry in $budgetCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
     if($env:QUIETLY_GIT_PATH_QUERY_MUTATION -eq '1'){$cases['pathquery parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue PathQuery}}
     $pathCases=Get-QuietGitPathQueryCases -RootDirectory $root -Environment $environment -WorkspaceRoot $WorkspaceRoot
     foreach($entry in $pathCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
@@ -255,6 +258,8 @@ Tests independently prepared repositories, hook counts and local bare push targe
         'attribution reflog selectors messages predicates and explicit formats execute once'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'redaction masks a file name and an author in status log diff and blame before a Git parser reads them'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'redaction refuses an exact copy of a blob and a mask inside an object ID fails the parse'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
+        'a Git record over 1 MiB is read whole and only the guard of the caller refuses one'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
+        'a status of many changes is summarized under the output budgets and listed whole when the caller lifts them'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'queries ls-files preserves selected paths stages and requested formatting'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'queries refs retain local fields quiet predicates and explicit remote advertisements'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'queries object IDs preserve requested input and revision parent relationships'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}

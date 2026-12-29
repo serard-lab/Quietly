@@ -86,7 +86,7 @@ try {
 
 To pass a setting to this handler, add `-HandlerArguments @{ Label = 'Git' }` before `-FilePath` and read `$runtime.HandlerArguments.Label` in `Execute`. A nested `quiet` call receives its own value only when you supply one. See [handler arguments](README-streaming.md#pass-a-value-to-handlers-and-callbacks).
 
-A caller can put `-Listeners`, `-LogFile`, `-Redact` and other options in front of a call this handler serves. Core applies them without any code in the handler: under `-Redact` the nested call above reads lines that Core already masked. Pass on from `$runtime.Request` the options that suit the tool, such as `-TimeoutSeconds`, and refuse under `$runtime.IsRedacted` a form that would copy native bytes to a file of your own. See [caller options on a handler-served call](README-streaming.md#caller-options-on-a-handler-served-call).
+A caller can put `-Listeners`, `-LogFile`, `-Redact` and other options in front of a call this handler serves. Core applies them without any code in the handler: under `-Redact` the nested call above reads lines that Core already masked. Pass on from `$runtime.Request` the options that suit the tool, such as `-TimeoutSeconds`, and refuse under `$runtime.IsRedacted` a form that would copy native bytes to a file of your own. Read the tool whole: a handler sets no limit on what the tool writes. If the handler summarizes its answer, list everything when `$runtime.NoBudget` is true: the caller lifted the [output budgets](README-streaming.md#output-budgets). See [caller options on a handler-served call](README-streaming.md#caller-options-on-a-handler-served-call).
 
 ## Load the handler from a standalone module
 

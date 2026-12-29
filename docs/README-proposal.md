@@ -117,9 +117,10 @@ $r.OnFailure({ throw 'IncompleteResult' }).Data
 - **The envelope separates concerns.** `Outcome` reports the invocation outcome; `Data` is your business value; `Error` contains structured errors.
   `Execution` describes native execution and effects. `Completeness.Source` and `.Analysis` distinguish drainage from successful analysis.
   These fields do not certify the semantic correctness of your parser or make a native mutation transactional.
-- **Execution and delivery have different budgets.** Native queues/read blocks and unfinished records are bounded; `-MaxRecordBytes` bounds framing.
+- **What is read has no budget; what is delivered has one.** The output of a tool is the input of `quiet`: it is read whole, one record at a time, whatever the length of a record.
+  Native queues and read blocks are bounded, which slows a tool down and never cuts its output. `-MaxRecordBytes` is a guard on the memory of one record that a caller sets on purpose; there is none by default.
   `-MaxItems` and `-MaxOutputBytes` bound delivered views, not arbitrary objects retained by your callback or memory used by the native process.
-  Current defaults include 1 MiB unfinished records, 20 items per container and 4096 UTF-8 delivery bytes; YAML can override them.
+  Their defaults are 20 items per container and 4096 UTF-8 delivery bytes; YAML can override them and `-NoBudget` lifts them for one call.
 
 `-AsObject` returns the local envelope without serializing Data. `-AsJson` and `-AsYaml` produce bounded deliveries directly.
 `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` and `Out-QuietResult` deliver an existing result without rerunning the executable.

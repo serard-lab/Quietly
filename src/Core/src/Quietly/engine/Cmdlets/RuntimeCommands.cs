@@ -107,6 +107,9 @@ public sealed partial class QuietRuntime
     public HashSet<long> IgnoredSequences { get; } = [];
     /// <summary>Observers invoked synchronously by <see cref="Emit"/>, in order; empty unless the caller passed -Listeners.</summary>
     public ScriptBlock[] Listeners { get; internal set; } = [];
+    /// <summary>True when the caller lifted the output budgets with -NoBudget: a handler then projects nothing away, and lists what it would summarize.</summary>
+    /// <remarks>True in the call that carries the option and in the calls a handler makes to serve it.</remarks>
+    public bool NoBudget { get; internal set; }
     /// <summary>True only when this invocation explicitly requests in-memory business-event collection.</summary>
     public bool CollectEvents { get; internal set; }
     /// <summary>Type/Data events explicitly collected by -CollectEvents; otherwise remains empty.</summary>
@@ -325,6 +328,8 @@ public abstract class RuntimeCmdlet : EngineCmdlet
         };
         if (request.ContainsKey("Data")) runtime.Data = request["Data"];
         runtime.CollectEvents = request.ContainsKey("CollectEvents") && LanguagePrimitives.IsTrue(request["CollectEvents"]);
+        // A handler serves its caller: the calls it makes answer under the budget choice of that caller.
+        runtime.NoBudget = DeliveryCmdlet.LiftsBudget(request) || parent is { Handler: not null, NoBudget: true };
         runtime.Listeners = request.ContainsKey("Listeners") ? QuietRuntime.NormalizeListeners(request["Listeners"]) : [];
         runtime.Exchange = BuildExchange();
         runtime.JoinRedaction(parent);

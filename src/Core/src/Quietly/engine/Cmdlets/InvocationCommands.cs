@@ -322,7 +322,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
     {
         if (delivery == InvocationDelivery.Object) return result;
         return Deliver(result, Convert.ToInt32(QuietRuntime.Unwrap(request["MaxItems"]), CultureInfo.InvariantCulture), Convert.ToInt32(QuietRuntime.Unwrap(request["MaxOutputBytes"]), CultureInfo.InvariantCulture),
-            Text(request["Tokenizer"]), delivery == InvocationDelivery.Yaml, yamlDocumentStart);
+            Text(request["Tokenizer"]), delivery == InvocationDelivery.Yaml, yamlDocumentStart, noBudget: LiftsBudget(request));
     }
 
     /// <summary>Saves counters without serializing or enumerating Result.Data.</summary>

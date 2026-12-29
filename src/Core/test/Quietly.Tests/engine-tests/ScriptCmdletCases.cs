@@ -128,12 +128,12 @@ internal static class ScriptCmdletCases
             try
             {
                 var request = Request(Path.Combine(directory, "names.ps1"));
-                request["AsObject"] = false; request["AsJson"] = true; request["AsYaml"] = false; request["UI"] = true; request["CollectEvents"] = true; request["MeasurePhases"] = false;
+                request["AsObject"] = false; request["AsJson"] = true; request["AsYaml"] = false; request["UI"] = true; request["CollectEvents"] = true; request["MeasurePhases"] = false; request["NoBudget"] = true;
                 request["WorkingDirectory"] = directory; request["Context"] = "ctx";
                 foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "DataFactory", "StateFactory", "Interaction", "Redact" }) request[callback] = ScriptBlock.Create("'" + callback + "'");
                 request["OnComplete"] = ScriptBlock.Create("1\r\n2\r3");
                 string source = ScriptDefinitionBuilder.Build(request, directory, out _);
-                foreach (string line in new[] { "-AsObject:False", "-AsJson:True", "-AsYaml:False", "-UI:True", "-CollectEvents:True", "-MeasurePhases:False" })
+                foreach (string line in new[] { "-AsObject:False", "-AsJson:True", "-AsYaml:False", "-UI:True", "-CollectEvents:True", "-MeasurePhases:False", "-NoBudget:True" })
                     Require(source.Contains("$quietArguments.Add('" + line + "')", StringComparison.Ordinal), "A switch was not written: " + line);
                 foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "DataFactory", "StateFactory", "Interaction", "Redact" })
                     Require(source.Contains("$quietArguments.Add('-" + callback + "')\n$quietArguments.Add(({\n'" + callback + "'\n}))", StringComparison.Ordinal), "A callback was not copied: " + callback);

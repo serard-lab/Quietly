@@ -62,6 +62,34 @@ function Test-QuietHandlerOptions {
         $json=(quiet -AsJson -HandlerId $id -HandlerArguments @{Arguments=$lines;Forward=@()} $Dotnet) -join "`n"
         if(!$json.Contains('Text:alpha',[StringComparison]::Ordinal)){throw "The JSON delivery of a handler-served call: $json"}
 
+        # Lifted by the caller and applied by Core: the output budgets. The handler and the call it makes read the choice,
+        # and the delivery hands over every item and every character of what the handler returned.
+        Assert-QuietEqual ([string]$seen.Caller.NoBudget+'|'+[string]$seen.Inner.NoBudget) 'False|False' 'A call that lifts no budget told its handler that it does'
+        $long='w'*3000
+        $many=(-join @(1..600|ForEach-Object {'line-{0:d4}{1}' -f $_,"`n"}))+$long+"`n"
+        $fed=@{Arguments=@($Fixture,'copy');Forward=@('InputText')}
+        $whole=& $serve $fed.Arguments $fed.Forward @('-InputText',$many,'-NoBudget')
+        Assert-QuietEqual $whole.Outcome Success
+        Assert-QuietEqual ([string]$seen.Caller.NoBudget+'|'+[string]$seen.Inner.NoBudget) 'True|True' 'What a handler and its call read of -NoBudget'
+        Assert-QuietEqual @($whole.Data).Count 601 'What the handler read of 601 lines'
+        foreach($format in 'AsJson','AsYaml'){
+            $delivery=@(('-'+$format),'-HandlerId',$id,'-HandlerArguments',$fed,'-InputText',$many)
+            $cut=(quiet @delivery $Dotnet) -join "`n"
+            if(!$cut.Contains('line-0001',[StringComparison]::Ordinal) -or $cut.Contains('line-0600',[StringComparison]::Ordinal) -or $cut.Contains($long,[StringComparison]::Ordinal)){throw "A -$format delivery under its budgets handed over what they bound: $($cut.Length) characters."}
+            $all=(quiet @delivery -NoBudget $Dotnet) -join "`n"
+            $missing=@(1..600|Where-Object {!$all.Contains(('Text:line-{0:d4}' -f $_),[StringComparison]::Ordinal)})
+            if($missing.Count -or !$all.Contains('Text:'+$long,[StringComparison]::Ordinal)){throw "A -$format delivery without a budget lost $($missing.Count) of 600 lines, or cut the long one."}
+            # A budget is set or lifted, never both.
+            foreach($budget in 'MaxItems','MaxOutputBytes'){
+                $refused=try{$null=quiet @delivery ('-'+$budget) 64 -NoBudget $Dotnet;'accepted'}catch{$_.Exception.Message}
+                Assert-QuietEqual $refused 'NoBudgetConflict: -NoBudget lifts -MaxItems and -MaxOutputBytes. Set the budgets or lift them, not both.' "-NoBudget with -$budget"
+            }
+        }
+        # The same choice exists after the call, on the result a caller kept.
+        $later=ConvertTo-QuietJson $whole -NoBudget
+        if(!$later.Contains('Text:line-0600',[StringComparison]::Ordinal) -or !$later.Contains('Text:'+$long,[StringComparison]::Ordinal)){throw 'ConvertTo-QuietJson -NoBudget cut a result.'}
+        if((ConvertTo-QuietJson $whole).Contains('Text:line-0600',[StringComparison]::Ordinal)){throw 'ConvertTo-QuietJson handed over an item beyond its budget.'}
+
         # Handed by Core to every call of the handler: the executable, the environment and, unless the handler names another, the working directory.
         $place=[IO.Path]::Combine($root,'place')
         [void][IO.Directory]::CreateDirectory($place)

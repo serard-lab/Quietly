@@ -11,7 +11,7 @@ internal static class CallObjectCases
     private const int Seed = 20261229;
 
     // Written literally: the names, their order and their kind must not be read from the implementation.
-    private static readonly string[] Switches = ["AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress"];
+    private static readonly string[] Switches = ["AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress", "NoBudget"];
     private static readonly string[] Blocks = ["OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Listeners"];
     private static readonly string[] Values =
     [

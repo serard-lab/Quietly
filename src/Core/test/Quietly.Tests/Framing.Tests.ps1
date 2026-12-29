@@ -71,6 +71,15 @@ function Test-QuietRecordFraming {
     & $same @(& $read $utf8.GetBytes(($wide+"`r`n")*3) @{RecordDelimiter='LF';MaxRecordBytes=64}) @($wide,$wide,$wide) 'A record at the limit was refused for its line ending'
     $over=quiet -AsObject -RecordDelimiter LF -MaxRecordBytes 64 -InputBytes $utf8.GetBytes($wide+"x`r`n") -OnOutput {param($event,$runtime)} -FilePath $Dotnet -ArgumentList @($Fixture,'copy')
     if($over.Outcome -ne 'Failed' -or $over.Completeness.Analysis -or $over.Execution.Native.StdoutBytesRead -ne 67){throw 'A record over the limit was accepted or its output was not drained.'}
+    # That limit was the caller's guard. There is none by default: a record is read whole, as text or as bytes, well over the megabyte.
+    foreach($framing in @{RecordDelimiter='LF'},@{RecordByte=0;StdOutEncoding='Bytes';StdErrEncoding='Bytes'}){
+        $whole=quiet -AsObject @framing -Data ([Collections.Generic.List[long]]::new()) -OnOutput {
+            param($event,$runtime)
+            if($event.Stream -ceq 'stdout'){$runtime.Data.Add($(if($event.Kind -ceq 'Bytes'){$event.Bytes.LongLength}else{$event.Text.Length}))}
+        } -OnComplete {param($runtime) ,$runtime.Data.ToArray()} -FilePath $Dotnet -ArgumentList @($Fixture,'emit','3000000')
+        Assert-QuietEqual $whole.Outcome Success ('A long record without a guard: '+(($whole.Error|ForEach-Object {$_.Message}) -join '; '))
+        Assert-QuietEqual (@($whole.Data) -join ',') '3000000' 'A record of 3 MB was cut or refused without a guard'
+    }
     # The writes of a tool cut a line ending anywhere: the fixture flushes one to seven bytes at a time.
     foreach($writes in 1..6){
         $fragmented=quiet -AsObject -RecordDelimiter LF -Data ([Collections.Generic.List[string]]::new()) -OnOutput $collect -OnComplete {param($runtime) ,$runtime.Data.ToArray()} -FilePath $Dotnet -ArgumentList @($Fixture,'chunks',[string]($seed+$writes),"one`r`ntwo`r`n`r`nthree`r`n")

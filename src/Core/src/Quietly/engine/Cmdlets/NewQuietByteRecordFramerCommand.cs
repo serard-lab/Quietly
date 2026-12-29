@@ -10,8 +10,8 @@ public sealed class NewQuietByteRecordFramerCommand : PSCmdlet
     /// <summary>Exact record delimiter byte.</summary>
     [Parameter] public byte Delimiter { get; set; } = 10;
 
-    /// <summary>Maximum retained unfinished record size.</summary>
-    [Parameter] [ValidateRange(1, int.MaxValue)] public int MaxRecordBytes { get; set; } = 1048576;
+    /// <summary>Guard on the size of one record; none unless the caller sets one.</summary>
+    [Parameter] [ValidateRange(1, int.MaxValue)] public int MaxRecordBytes { get; set; } = RequestLimits.NoRecordLimit;
 
     /// <inheritdoc />
     protected override void EndProcessing() => WriteObject(new ByteRecordFramer(Delimiter, MaxRecordBytes));

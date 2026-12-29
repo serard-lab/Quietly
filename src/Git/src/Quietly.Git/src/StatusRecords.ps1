@@ -88,13 +88,14 @@ function Complete-QuietGitStatus {
     if($r.Outcome -ne 'Success'){throw ('GitStatusObservationFailed: '+$r.Outcome)}
     $result=$r.Data;$result.ElapsedMilliseconds=[long]$watch.ElapsedMilliseconds
     $warnings=@([Quietly.Git.GitDiagnostics]::Warnings($stderr))
-    if($collector.Truncated){$warnings+=@(@{Code='GitDiagnosticsTruncated';Severity='Warning';Path=$null;Hint='Only the first 8 KiB of native diagnostics were classified.';Excerpt=$null})}
     $result.Diagnostics=$warnings
     $incomplete=@($warnings|Where-Object {[Quietly.Git.GitDiagnostics]::MakesAnswerIncomplete($_.Code)}).Count -gt 0
     $result.AnswerComplete=$r.Completeness.Source -and $r.Completeness.Analysis -and !$incomplete
     $result.Operations=Read-QuietGitOperationState $Runtime $Prefix $probe $result.Counts.Conflicted
     $result.Profile=Read-QuietGitRepositoryProfile $Runtime $Prefix $probe $result.Counts.Changed $result.ElapsedMilliseconds $scope.UntrackedFiles ($null -ne $result.Upstream -and !$result.UpstreamGone)
-    $result.Digest=[Quietly.Git.GitStatusDigest]::Build($result.Entries)
+    # The digest is a projection of the entries, and an output budget of the module. A caller that lifted the budgets
+    # gets every change listed, whatever their number, where the default folds more than twenty into hot paths.
+    $result.Digest=if($Runtime.NoBudget){[Quietly.Git.GitStatusDigest]::Build($result.Entries,[int]::MaxValue)}else{[Quietly.Git.GitStatusDigest]::Build($result.Entries)}
     if($verbose -gt 0){$patch=@{Name='diff';Arguments=@('--cached');Original=@('diff','--cached')};$bound=Get-GitArgumentToken -Request $patch -Version $Runtime.State.DetectedVersion;$result.StagedPatch=Invoke-QuietGitDiff $Runtime $patch $bound $Prefix}
     if($verbose -gt 1){$patch=@{Name='diff';Arguments=@();Original=@('diff')};$bound=Get-GitArgumentToken -Request $patch -Version $Runtime.State.DetectedVersion;$result.UnstagedPatch=Invoke-QuietGitDiff $Runtime $patch $bound $Prefix}
     Write-QuietGitStatusPresentation $Runtime $result

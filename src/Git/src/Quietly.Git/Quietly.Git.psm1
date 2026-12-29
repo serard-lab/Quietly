@@ -3,7 +3,9 @@ Set-StrictMode -Version Latest
 # A named line ending (LF, CRLF) needs the Core that ships Quietly.TextFraming: an older one would split on the two letters.
 # IsRedacted tells a handler that Core masks what it reads: an exact copy of a blob is refused then.
 # The same Core frames the byte records of a plan (RecordByte), which this module no longer cuts itself.
-if (-not [Quietly.Cmdlets.QuietRuntime].GetMethod('InvokeCompanionCommand') -or -not ('Quietly.TextFraming' -as [type]) -or -not [Quietly.Cmdlets.QuietRuntime].GetProperty('IsRedacted')) {
+# NoBudget tells a handler that the caller lifted the output budgets: status then lists every change. The Core that has it
+# also reads a record whole, which this module relies on since it sets no record limit of its own.
+if (-not [Quietly.Cmdlets.QuietRuntime].GetMethod('InvokeCompanionCommand') -or -not ('Quietly.TextFraming' -as [type]) -or -not [Quietly.Cmdlets.QuietRuntime].GetProperty('IsRedacted') -or -not [Quietly.Cmdlets.QuietRuntime].GetProperty('NoBudget')) {
     throw 'QuietCompanionCommandContractRequired: update Quietly before importing the Git companion.'
 }
 $script:GitRoot=$PSScriptRoot

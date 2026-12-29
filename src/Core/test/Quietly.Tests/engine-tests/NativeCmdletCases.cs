@@ -611,6 +611,32 @@ internal static class NativeCmdletCases
                 return Task.CompletedTask;
             });
 
+            await run("a handler and the calls it makes know that the caller lifted the output budgets, and a call nested in a callback does not", () =>
+            {
+                DeliveryCmdletCases.Script(runspace, "param($command) $global:quietChild = $command; Register-QuietHandler 'probe-budget' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
+                    + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};CallbackFactory={param($rt) [void]$global:quietNative.Add('served:' + $rt.NoBudget); "
+                    + "@{Arguments=@($global:quietStub);Options=@{SuccessExitCodes=@(7);OnStdOut={param($e,$r) [void]$global:quietNative.Add('made:' + $r.NoBudget)}}}}}", [StubCommand("echo")]);
+                try
+                {
+                    foreach (var (option, expected) in new[] { (";NoBudget=$true", "True"), ("", "False"), (";NoBudget=$false", "False") })
+                    {
+                        Reset(runspace);
+                        PSObject served = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='probe-budget'" + option + "}", EngineCaseHost.FileName).Single();
+                        List<string> seen = Collected(runspace);
+                        Require(Text(served, "Outcome") == "Success" && seen[0] == "served:" + expected && seen.Contains("made:" + expected) && !seen.Contains("made:" + (expected == "True" ? "False" : "True")),
+                            "A handler under <" + option + ">: " + Dump(served) + " " + string.Join("|", seen));
+                    }
+                    // A call that a callback makes is another call, with a caller of its own: it lifts nothing unless it says so.
+                    Reset(runspace);
+                    PSObject direct = Native(runspace, "echo", "'-NoBudget','-SuccessExitCodes',@(7),'-OnStdOut',{param($e,$r) [void]$global:quietNative.Add('direct:' + $r.NoBudget)},"
+                        + "'-OnComplete',{ $c = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-OnStdOut',{param($e,$r) [void]$global:quietNative.Add('nested:' + $r.NoBudget)},'--') + $global:quietChild); $null = Invoke-QuietCall $c }");
+                    List<string> calls = Collected(runspace);
+                    Require(Text(direct, "Outcome") == "Success" && calls.Contains("direct:True") && calls.Contains("nested:False") && !calls.Contains("nested:True"), "A call nested under lifted budgets: " + Dump(direct) + " " + string.Join("|", calls));
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-budget; $global:quietChild = $null"); }
+                return Task.CompletedTask;
+            });
+
             await run("a version that a redaction masked serves its call only, a kept version is masked the same way, and a redacted call keeps a version it left whole", () =>
             {
                 // The versions kept by an earlier run of this case would spare the probes it counts.
