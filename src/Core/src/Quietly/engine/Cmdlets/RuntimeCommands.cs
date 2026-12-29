@@ -85,6 +85,10 @@ public sealed partial class QuietRuntime
     public RecallJournalWriter? RecallWriter { get; set; }
     /// <summary>True once a durable recall write failed.</summary>
     public bool RecallSaveFailed { get; set; }
+    /// <summary>Destination of -LogFile: opened by this call, or the caller's while a handler serves it through this call.</summary>
+    internal RecordLog? Log { get; set; }
+    /// <summary>True once this call reported that its log could not be written.</summary>
+    public bool LogFailed { get; private set; }
     /// <summary>True when the runtime replays retained bytes instead of running a process.</summary>
     public bool IsRecall { get; internal init; }
     /// <summary>Retained event being replayed.</summary>
@@ -317,12 +321,18 @@ public abstract class RuntimeCmdlet : EngineCmdlet
         runtime.CollectEvents = request.ContainsKey("CollectEvents") && LanguagePrimitives.IsTrue(request["CollectEvents"]);
         runtime.Listeners = request.ContainsKey("Listeners") ? QuietRuntime.NormalizeListeners(request["Listeners"]) : [];
         runtime.Exchange = BuildExchange();
+        // The log of a call a handler serves receives the handler's business calls, not its probes and observations.
+        // A call nested in a callback is another call: it logs only where it names a file itself.
+        if (request.ContainsKey("LogFile")) runtime.Log = RecordLog.Open(InvariantText.Of(QuietRuntime.Unwrap(request["LogFile"])));
+        else if (parent?.Handler is not null && InvariantText.Of(QuietRuntime.Unwrap(request["Role"])) == "Business") runtime.Log = parent.Log;
         string? name = request.ContainsKey("RecallName") ? Convert.ToString(QuietRuntime.Unwrap(request["RecallName"]), CultureInfo.InvariantCulture) : null;
         if (request.ContainsKey("SaveRecall") && LanguagePrimitives.IsTrue(request["SaveRecall"]))
         {
             // A missing root reads as null, which converts to the empty text that selects the configured root.
             string root = RecallCommandSupport.ResolveRoot(Convert.ToString(QuietRuntime.Unwrap(request["RecallRoot"]), CultureInfo.InvariantCulture)!, CurrentDirectory);
-            runtime.RecallWriter = RecallStore.CreateAsync(root, name, RecallSettings(request), runtime.ArgvString).GetAwaiter().GetResult();
+            try { runtime.RecallWriter = RecallStore.CreateAsync(root, name, RecallSettings(request), runtime.ArgvString).GetAwaiter().GetResult(); }
+            // No call will run to close the log this one opened.
+            catch (Exception) when (request.ContainsKey("LogFile")) { runtime.Log?.Dispose(); throw; }
         }
         if (request.ContainsKey("RecallOptions"))
             runtime.RecallCollector = new RecallCollector((RecallOptions)LanguagePrimitives.ConvertTo(request["RecallOptions"], typeof(RecallOptions)), runtime.RecallWriter?.RecallId, name);

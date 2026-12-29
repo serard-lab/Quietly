@@ -338,6 +338,98 @@ internal static class NativeCmdletCases
                 return Task.CompletedTask;
             });
 
+            await run("a log file runs a call nothing else reads, is appended to and released, and a bad destination stops the call before its tool starts", () =>
+            {
+                string log = Path.Combine(directory, "plain.log");
+                PSObject alone = Native(runspace, "echo", "'-LogFile',$args[1],'-InputText','first','-SuccessExitCodes',@(7)", log);
+                string first = File.ReadAllText(log);
+                Require(Text(alone, "Outcome") == "Success" && first.Contains("\"Input\":\"first\"", StringComparison.Ordinal) && first.Contains("err", StringComparison.Ordinal), "A logged call without a callback: " + Dump(alone) + " " + first);
+                // The log holds what the callbacks receive, in the same order, after what an earlier call left.
+                Reset(runspace);
+                PSObject again = Native(runspace, "echo", "'-LogFile',$args[1],'-InputText','second','-SuccessExitCodes',@(7),'-OnOutput',{param($e) [void]$global:quietNative.Add($e.Text)}", log);
+                string both = File.ReadAllText(log);
+                Require(Text(again, "Outcome") == "Success" && both.StartsWith(first, StringComparison.Ordinal) && both[first.Length..] == string.Concat(Collected(runspace)) && both.Contains("\"Input\":\"second\"", StringComparison.Ordinal),
+                    "An appended log: " + Dump(again) + " " + both);
+                using (new FileStream(log, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                // Handler arguments without a handler still never fall back to a direct call.
+                PSObject orphan = DeliveryCmdletCases.Script(runspace, "param($path, $log) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerArguments=@{V=1};LogFile=$log}", EngineCaseHost.FileName, Path.Combine(directory, "orphan.log")).Single();
+                Require(Text(orphan, "Outcome") == "Unsupported" && Dump(orphan).Contains("HandlerNotFound", StringComparison.Ordinal), "Orphan handler arguments with a log: " + Dump(orphan));
+
+                void Refused(string code, string options, params object[] extra)
+                {
+                    Reset(runspace);
+                    try { Native(runspace, "echo", options + ",'-SuccessExitCodes',@(7),'-OnComplete',{ [void]$global:quietNative.Add('ran') }", extra); }
+                    catch (Exception error) when (ConfigurationService.Innermost(error).Message.StartsWith(code, StringComparison.Ordinal))
+                    {
+                        Require(Collected(runspace).Count == 0, code + " was reported after the call ran");
+                        return;
+                    }
+                    throw new InvalidOperationException(options + " did not fail with " + code);
+                }
+                Refused("InvalidLogFile: name a file.", "'-LogFile',$args[1]", directory);
+                Refused("LogFileParentMissing", "'-LogFile',$args[1]", Path.Combine(directory, "absent", "my.log"));
+                using (new FileStream(log, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) Refused("LogFileWriteFailed: ", "'-LogFile',$args[1]", log);
+                // A recall that cannot be created stops the call after its log was opened: the file is let go.
+                string blocked = Path.Combine(directory, "blocked-root");
+                File.WriteAllText(blocked, "a file where the recall root would be");
+                string unused = Path.Combine(directory, "unused.log");
+                Reset(runspace);
+                try { Native(runspace, "echo", "'-SaveRecall','-RecallRoot',$args[1],'-LogFile',$args[2],'-OnComplete',{ [void]$global:quietNative.Add('ran') }", blocked, unused); throw new InvalidOperationException("A recall was created under a file"); }
+                catch (Exception error) when (error is not InvalidOperationException { Message: "A recall was created under a file" }) { }
+                Require(Collected(runspace).Count == 0, "A call without its recall ran");
+                using (new FileStream(unused, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                return Task.CompletedTask;
+            });
+
+            await run("a log that can no longer be written fails the call once, and the tool is still read to its end", () =>
+            {
+                RecordLog? opened = null;
+                // The callback replaces the open log by one whose every append fails, as a full disk would.
+                Action<QuietRuntime> fill = runtime => { opened ??= runtime.Log; runtime.Log = new RecordLog(new LogProbe { WriteError = new IOException("disk full"), FlushError = new IOException("disk full") }); };
+                DeliveryCmdletCases.Script(runspace, "param($fill) $global:quietFill = $fill", fill);
+                try
+                {
+                    Reset(runspace);
+                    PSObject failed = Native(runspace, "echo", "'-LogFile',$args[1],'-InputText','x','-SuccessExitCodes',@(7),'-OnOutput',{param($e, $r) $global:quietFill.Invoke($r); [void]$global:quietNative.Add($e.Stream)}", Path.Combine(directory, "full.log"));
+                    Require(Text(failed, "Outcome") == "Failed" && Text(failed, "ExitCode") == "7" && Phases(failed) == "LogFileWriteFailed/LogFile" && Dump(failed).Contains("LogFileWriteFailed:disk full", StringComparison.Ordinal),
+                        "A log that filled up: " + Dump(failed) + " " + Phases(failed));
+                    Require(Collected(runspace).Contains("stdout") && Collected(runspace).Contains("stderr"), "A failed log stopped the callbacks: " + string.Join("|", Collected(runspace)));
+                }
+                finally
+                {
+                    opened?.Dispose();
+                    DeliveryCmdletCases.Script(runspace, "$global:quietFill = $null");
+                }
+                return Task.CompletedTask;
+            });
+
+            await run("a handler's business calls write to the caller's log; its other calls and a call nested in a callback do not", () =>
+            {
+                DeliveryCmdletCases.Script(runspace, "param($command) $global:quietChild = $command; Register-QuietHandler 'probe-log' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
+                    + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) foreach ($call in @(@('first','Business'),@('watched','Observation'),@('second','Business'))) { "
+                    + "$null = $rt.InvokeCompanionCommand(@{Arguments=@($global:quietStub) + $call[0];Options=@{Role=$call[1];SuccessExitCodes=@(7);OnStdOut={}}}) }; 'served'}}", [StubCommand("echo")]);
+                try
+                {
+                    string served = Path.Combine(directory, "handler.log");
+                    PSObject result = DeliveryCmdletCases.Script(runspace, "param($path, $log) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='probe-log';LogFile=$log}", EngineCaseHost.FileName, served).Single();
+                    string text = File.ReadAllText(served);
+                    Require(Text(result, "Outcome") == "Success" && Text(result, "Data") == "served", "A handler-served call with a log: " + Dump(result));
+                    Require(text.Contains("\"Arguments\":[\"first\"]", StringComparison.Ordinal) && text.Contains("\"Arguments\":[\"second\"]", StringComparison.Ordinal) && !text.Contains("\"Arguments\":[\"watched\"]", StringComparison.Ordinal),
+                        "The log of a handler-served call: " + text);
+                    Require(text.IndexOf("[\"first\"]", StringComparison.Ordinal) < text.IndexOf("[\"second\"]", StringComparison.Ordinal), "The business calls were logged out of order");
+                    using (new FileStream(served, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-log"); }
+                // A call made from a callback is another call: it writes to no log but its own.
+                string outer = Path.Combine(directory, "outer.log");
+                PSObject nesting = Native(runspace, "echo", "'-LogFile',$args[1],'-InputText','outer','-SuccessExitCodes',@(7),'-OnComplete',{ "
+                    + "$c = Read-QuietArguments -Arguments (@('-AsObject','-InputText','inner','-SuccessExitCodes',@(7),'-OnStdOut',{},'--') + $global:quietChild); $null = Invoke-QuietCall $c }", outer);
+                string kept = File.ReadAllText(outer);
+                Require(Text(nesting, "Outcome") == "Success" && kept.Contains("\"Input\":\"outer\"", StringComparison.Ordinal) && !kept.Contains("\"Input\":\"inner\"", StringComparison.Ordinal), "The log of a call with a nested call: " + Dump(nesting) + " " + kept);
+                DeliveryCmdletCases.Script(runspace, "$global:quietChild = $null");
+                return Task.CompletedTask;
+            });
+
             await run("version probes run through a factory and refuse a malformed, failing or silent probe", () =>
             {
                 (string Factory, string Expected)[] probes =

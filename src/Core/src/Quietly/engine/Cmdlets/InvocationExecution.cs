@@ -82,6 +82,7 @@ public sealed partial class InvokeQuietCallCommand
                 }
             }
             if (runtime.RecallSaveFailed && outcome == "Success") outcome = "Failed";
+            if (runtime.LogFailed && outcome == "Success") outcome = "Failed";
             if (!runtime.AnalysisComplete && outcome == "Success") outcome = "Failed";
             var issues = runtime.Children.Where(child => !string.Equals(Text(Members.Get(child, "Outcome")), "Success", StringComparison.OrdinalIgnoreCase)).ToList();
             if (issues.Count > 0 && outcome == "Success") outcome = Text(Members.Get(issues[0], "Outcome"));
@@ -151,6 +152,8 @@ public sealed partial class InvokeQuietCallCommand
         finally
         {
             if (runtime.RecallWriter is { } disposable) disposable.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            // Only the call that named the file closes it: a handler's business call writes to its caller's log.
+            if (request.ContainsKey("LogFile")) runtime.Log?.Dispose();
             QuietCallState.Pop();
             if (runtime.StartState != "NotStarted")
             {

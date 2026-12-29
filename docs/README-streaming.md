@@ -12,7 +12,7 @@ Without an explicit capture option, stdout/stderr are read once, counted, dispat
 
 `$runtime.IsRecall` is a read-only Boolean. It is true during offline replay and false during a live invocation, including one that records with `-Recall` or `-SaveRecall`.
 
-Without explicit callbacks, command execution requires a documented compatible registered handler. Unsupported commands are rejected before business execution. `-SaveRecall` also permits direct recording without a parser when `-HandlerArguments` is absent.
+Without explicit callbacks, command execution requires a documented compatible registered handler. Unsupported commands are rejected before business execution. `-SaveRecall` and [`-LogFile`](#log-output-to-a-file) also permit direct execution without a parser when `-HandlerArguments` is absent.
 
 ## Read lines
 
@@ -122,6 +122,32 @@ $paths = quiet -AsObject -RecordByte 0 -Data ([Collections.Generic.List[string]]
 - **Line endings frame text only.** On a `Bytes` stream `-RecordDelimiter` changes nothing; `-RecordByte` is what cuts it. A byte above 127 is no text character on its own, so it needs `-StdOutEncoding Bytes` and `-StdErrEncoding Bytes` (`RecordByteRequiresBytesMode`).
 - **Records never depend on how the tool flushed.** The same output cut into other native blocks gives the same records. Output that does not end with a terminator gives a last record at the end of the stream.
 - **A record is bounded.** An unfinished record larger than `-MaxRecordBytes` fails the analysis with `DecodeOrFramingFailed`; the process is still drained.
+
+## Log output to a file
+
+`-LogFile <path>` appends to a file, as bytes, what the callbacks of the call receive. The result stays small and the whole output stays readable afterwards.
+
+```powershell
+# The result carries a count; the file carries every line of the build.
+$build = quiet -AsObject -LogFile ./build.log -RecordDelimiter LF -Data @{ Warnings = 0 } -OnOutput {
+    param($event, $runtime)
+    if ($event.Text -match ': warning ') { $runtime.Data.Warnings++ }
+} -OnComplete { param($runtime) $runtime.Data } dotnet build
+
+# A log needs no callback and no handler.
+$restore = quiet -AsObject -LogFile ./restore.log dotnet restore
+```
+
+- **The file holds the bytes the tool wrote.** A framed record is written as UTF-8 with the terminator the tool used: a line feed, a carriage return and a line feed, or the record byte. A last record that nothing ended gets no terminator. Without framing, each decoded chunk or raw block is written as it was read. Standard output and standard error, or the merged terminal stream, follow each other in the order Core read them. Nothing is added: no time, no stream name.
+- **Nothing else of the call changes.** `-LogFile` implies no framing and no stream mode, and the callbacks receive what they receive without it.
+- **The file is appended to.** It is created when missing, a later call writes after an earlier one, and each cycle of a [Watch](../src/Core/src/Quietly/README.md#watch-a-command) adds its output. The file is handed to the operating system after every native block, so it can be read while the call runs. Give each concurrent call its own file: Windows refuses a second writer, other systems do not.
+- **A relative path starts from the caller's location**, not from `-WorkingDirectory`. A [reusable script](#reusable-scripts) keeps the path as written and reads it from the location of whoever runs the script.
+- **A destination that cannot be used stops the call before any process starts.** `InvalidLogFile`: the value is blank or names a directory. `LogFileParentMissing`: the directory does not exist; it is never created. `LogFileLinkRejected`: the path or one of its ancestors is a symbolic link or a junction. `LogFileWriteFailed`: the file cannot be opened.
+- **A write that fails during the call fails the call.** `Error` receives one `LogFileWriteFailed` (phase `LogFile`), nothing more is written and the outcome becomes `Failed`. The tool is still read to its end and the callbacks still run.
+- **The log stops with the analysis.** A record is written before the callbacks receive it. Once a callback has thrown, or a record could not be decoded or framed, nothing more is dispatched and nothing more is written: `Completeness.Analysis` is false and the file is partial.
+- **A call that a handler serves logs the handler's business calls.** The file receives what Core read from each inner call of role `Business`, in order. That is the machine format the handler asked the tool for, not what the tool prints for a person. Probes and observations are not logged. A `quiet` call made from a callback is another call: it logs only with a `-LogFile` of its own.
+- **A replay has nothing to log.** `-LogFile` with `-RecallId` fails with `RecallReplayCannotExecute`.
+- **The file is a raw copy of the output.** It holds whatever the tool printed, secrets included, and Quietly never deletes it.
 
 ## Pass a value to handlers and callbacks
 

@@ -153,6 +153,15 @@ PTY uses ConPTY on Windows and a native bridge on Linux. Output arrives as merge
 It may contain ANSI control sequences and terminal-dependent formatting. Choose Pipe when separate streams or machine-readable output matter.
 PTY is a transport, not a promise that every interactive application is supported. See [hosting and transports](README-hosting.md).
 
+### Keep the whole output in a file
+
+```powershell
+$logged = quiet -AsObject -LogFile ./version.log pwsh -v
+```
+
+`-LogFile` appends the bytes the tool wrote to a file and needs no parser; with callbacks, they receive what they receive without it.
+The file is a raw copy of the output, secrets included. See [Log output to a file](README-streaming.md#log-output-to-a-file).
+
 ### Recall: capture explicitly, analyze without execution
 
 ```powershell

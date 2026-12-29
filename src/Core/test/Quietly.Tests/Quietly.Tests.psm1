@@ -32,6 +32,7 @@ if($sourceWorkspace){
 . ([IO.Path]::Combine($PSScriptRoot,'ReadyToRun.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Emit.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Framing.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'LogFile.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Performance.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Import.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Status.Aggregation.ps1'))
@@ -100,6 +101,7 @@ Executes independent native byte and object invariants in a companion module.
     $cases['native Emit listeners preserve Unicode order and bounded JSON/YAML deliveries']={Test-QuietEmitListeners -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory}
     $cases['HandlerArguments preserve caller values across handlers, callbacks and listeners']={Test-QuietHandlerArguments -Fixture $fixture -Dotnet $dotnet}
     $cases['records keep the same lines for LF, CRLF and mixed endings and framing options refuse anything else']={Test-QuietRecordFraming -Fixture $fixture -Dotnet $dotnet}
+    $cases['a log file keeps the bytes a tool wrote for every framing, appends, and refuses a destination it cannot use']={Test-QuietLogFile -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
     $cases['Timer streams independent native results with bounded delivery and cancellation']={Test-QuietTimer -Fixture $fixture -Dotnet $dotnet}
     $cases['Watch runs a native command again when a watched file changes and tells what changed']={Test-QuietWatch -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
 
@@ -662,6 +664,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
         'native Emit listeners preserve Unicode order and bounded JSON/YAML deliveries'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess')}
         'HandlerArguments preserve caller values across handlers, callbacks and listeners'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'records keep the same lines for LF, CRLF and mixed endings and framing options refuse anything else'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
+        'a log file keeps the bytes a tool wrote for every framing, appends, and refuses a destination it cannot use'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'Timer streams independent native results with bounded delivery and cancellation'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'Watch runs a native command again when a watched file changes and tells what changed'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'configuration and unique tokenized deliveries preserve their contracts'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}

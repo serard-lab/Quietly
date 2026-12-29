@@ -39,6 +39,7 @@ This file is the whole production contract. It is not the Quietly repository's m
   callbacks over that evidence without executing the command. Partial evidence needs `-AllowPartial` and must be
   reported as partial. `-Recall` and `-SaveRecall` require explicit `-AsObject`. Durable evidence and ZIP
   exports include the original command text, which can contain sensitive arguments.
+- **Log.** `-LogFile <path>` appends the bytes the tool wrote to a file, with or without callbacks, and keeps the delivery small. The path is relative to your location and its directory must exist. The file is a raw copy of the output and can hold secrets.
 - **Gains.** `Get-QuietlyGain` reports measured volumes only; native tokens and unmeasured sizes stay unknown. Byte savings are not an API bill.
 - **Configuration.** `QUIETLY_CONFIG_DIRECTORY` selects the directory holding `config.yaml`. Keep `engine.hosting` at `Auto`. A disposable configuration must also relocate the database and Recall root.
 - **Handlers.** `New-QuietModule` generates a business module with its test companion. Reusable executable semantics belong there, not in ad hoc callbacks.

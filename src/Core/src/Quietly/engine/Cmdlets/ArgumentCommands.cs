@@ -24,7 +24,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         "Encoding", "StdOutEncoding", "StdErrEncoding", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "RecordByte", "MaxRecordBytes", "MaxOutputBytes",
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
-        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer",
+        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer", "LogFile",
         "Watch", "OnWatch", "WatchSkip", "WatchSkipFromFile", "WatchOnly", "WatchOnlyFromFile", "WatchSettle",
     };
 
@@ -239,6 +239,8 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         request.Remove("Encoding");
         request["WorkingDirectory"] = Path.GetFullPath(Text(request["WorkingDirectory"]), currentDirectory);
         if (request.ContainsKey("Context") && string.IsNullOrWhiteSpace(Text(request["Context"]))) throw new InvalidOperationException("EmptyExplicitContext");
+        // A relative log starts from the caller's location, like the options above, not from the tool's working directory.
+        if (request.ContainsKey("LogFile")) request["LogFile"] = RecordLog.Resolve(Text(request["LogFile"]), currentDirectory);
         if (request.ContainsKey("RecordDelimiter"))
         {
             if (request.ContainsKey("RecordByte")) throw new InvalidOperationException("RecordFramingConflict: use -RecordDelimiter or -RecordByte, not both.");

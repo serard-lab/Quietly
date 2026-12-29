@@ -99,6 +99,11 @@ internal static class ArgumentParseCases
                 ("InvalidSourceRole", ["-Role", "Bogus", "exe"]),
                 ("InvalidLimits", ["-MaxItems", -1, "exe"]),
                 ("EmptyExplicitContext", ["-C", " ", "exe"]),
+                ("InvalidLogFile: name a file.", ["-LogFile", "", "exe"]),
+                ("InvalidLogFile: name a file.", ["-LogFile", null, "exe"]),
+                ("InvalidLogFile: name a file.", ["-LogFile", "logs/", "exe"]),
+                ("InvalidLogFile: name a file.", ["-Script", "s.ps1", "-LogFile", " ", "-OnOutput", block, "exe"]),
+                ("RecallReplayCannotExecute", ["-RecallId", "r", "-OnOutput", block, "-LogFile", "my.log"]),
                 ("EmptyRecordDelimiter", ["-RecordDelimiter", "", "exe"]),
                 ("EmptyRecordDelimiter", ["-RecordDelimiter", null, "exe"]),
                 (InvalidDelimiter, ["-RecordDelimiter", "\n", "exe"]),
@@ -165,6 +170,20 @@ internal static class ArgumentParseCases
             // A saved script keeps the caller's spelling: it is read again when the script runs.
             Hashtable script = ReadQuietArgumentsCommand.Parse(["-Script", "s.ps1", "-RecordDelimiter", "crlf", "-OnOutput", block, "exe"], directory, directory);
             Require(Equals(script["RecordDelimiter"], "crlf"), "A script export changed the delimiter it was given");
+            return Task.CompletedTask;
+        });
+
+        await run("the facade parser reads the log file as a full path from the caller's directory, whatever the tool's working directory", () =>
+        {
+            string caller = directory, elsewhere = Path.Combine(directory, "elsewhere");
+            Hashtable relative = ReadQuietArgumentsCommand.Parse(["-LogFile", "logs/my.log", "-WorkingDirectory", elsewhere, "exe"], caller, elsewhere);
+            Require(Equals(relative["LogFile"], Path.Combine(caller, "logs", "my.log")), "A relative log file: " + relative["LogFile"]);
+            string absolute = Path.Combine(elsewhere, "my.log");
+            Require(Equals(ReadQuietArgumentsCommand.Parse(["-logfile", PSObject.AsPSObject(absolute), "exe"], caller, caller)["LogFile"], absolute), "An absolute log file moved");
+            Require(!ReadQuietArgumentsCommand.Parse(["-AsObject", "exe"], caller, caller).ContainsKey("LogFile"), "A call without a log file got one");
+            // A saved script keeps the caller's spelling: the path is read again, from the caller's directory, when the script runs.
+            Hashtable script = ReadQuietArgumentsCommand.Parse(["-Script", "s.ps1", "-LogFile", "logs/my.log", "-OnOutput", block, "exe"], caller, caller);
+            Require(Equals(script["LogFile"], "logs/my.log"), "A script export changed the log file it was given: " + script["LogFile"]);
             return Task.CompletedTask;
         });
 

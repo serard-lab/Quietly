@@ -27,7 +27,41 @@ public sealed partial class QuietRuntime
             catch (Exception error) { RecallSaveFailed = true; AddError("RecallWriteFailed", "SaveRecall", error.Message); }
         }
         RecallCollector?.Append(stream, packet.Payload);
-        return StreamBlock(stream, packet.Payload);
+        object? evt = StreamBlock(stream, packet.Payload);
+        FlushLog();
+        return evt;
+    }
+
+    /// <summary>Hands the log to the operating system after a native block, and reports once that it could not be written.</summary>
+    private void FlushLog()
+    {
+        if (Log is null || LogFailed) return;
+        Log.Flush();
+        if (Log.Failure is not { } failure) return;
+        LogFailed = true;
+        AddError("LogFileWriteFailed", "LogFile", failure);
+    }
+
+    /// <summary>Appends one framed text record to the log, then hands it to the callbacks; neither once the analysis has failed.</summary>
+    /// <param name="stream">Native stream name.</param>
+    /// <param name="record">Record and the terminator the tool wrote.</param>
+    private void DeliverText(string stream, TextRecord record)
+    {
+        if (!AnalysisComplete) return;
+        Log?.Text(record.Text, record.Terminator);
+        DispatchOutput(stream, NewEvent(stream, "Text", null, record.Text, null));
+    }
+
+    /// <summary>Appends one byte record to the log, then hands it to the callbacks; neither once the analysis has failed.</summary>
+    /// <param name="stream">Native stream name.</param>
+    /// <param name="record">Record without its terminator.</param>
+    /// <param name="terminator">Record byte that ended it; null for the last record of a stream that no terminator ended.</param>
+    private void DeliverBytes(string stream, byte[] record, byte? terminator)
+    {
+        if (!AnalysisComplete) return;
+        if (terminator is { } ended) Log?.Record(record, ended);
+        else Log?.Bytes(record);
+        DispatchOutput(stream, NewEvent(stream, "Bytes", record, null, record.Length));
     }
 
     /// <summary>Shares strict decoding, framing and callback dispatch between live and offline analysis.</summary>
@@ -49,18 +83,21 @@ public sealed partial class QuietRuntime
                 evt.Properties["Text"].Value = text;
                 if (RecordFraming.Requested(Request))
                 {
-                    foreach (TextRecord record in processor.Records(text)) DispatchOutput(stream, NewEvent(stream, "Text", null, record.Text, null));
+                    foreach (TextRecord record in processor.Records(text)) DeliverText(stream, record);
                     return evt;
                 }
+                // The decoded chunk, as the callbacks receive it: a character cut by the block boundary arrives whole with the next one.
+                Log?.Text(text, "");
             }
             else if (RecordFraming.ByteOf(Request) is { } delimiter)
             {
                 // Line endings frame text only: a byte stream is cut on its record byte, or not at all.
                 if (!ByteStreams.TryGetValue(stream, out ByteRecordFramer? framer))
                     framer = ByteStreams[stream] = new ByteRecordFramer((byte)delimiter, MaxRecordBytes);
-                foreach (byte[] record in framer.Push(bytes)) DispatchOutput(stream, NewEvent(stream, "Bytes", record, null, record.Length));
+                foreach (byte[] record in framer.Push(bytes)) DeliverBytes(stream, record, (byte)delimiter);
                 return evt;
             }
+            else Log?.Bytes(bytes);
         }
         catch (Exception error) { AnalysisComplete = false; AddError("DecodeOrFramingFailed", "Output", error.Message); return null; }
         DispatchOutput(stream, evt);
@@ -76,18 +113,18 @@ public sealed partial class QuietRuntime
         foreach (string stream in new[] { "stdout", "stderr", "terminal" })
         {
             if (!AnalysisComplete) break;
-            if (ByteStreams.TryGetValue(stream, out ByteRecordFramer? framer) && framer.Finish() is { } rest)
-                DispatchOutput(stream, NewEvent(stream, "Bytes", rest, null, rest.Length));
+            if (ByteStreams.TryGetValue(stream, out ByteRecordFramer? framer) && framer.Finish() is { } rest) DeliverBytes(stream, rest, null);
             if (!TextStreams.TryGetValue(stream, out TextStreamState? processor)) continue;
             try
             {
                 string tail = processor.Finish();
-                if (tail.Length > 0) DispatchOutput(stream, NewEvent(stream, "Text", null, tail, null));
+                if (tail.Length > 0) DeliverText(stream, new TextRecord(tail, ""));
             }
             catch (Exception error) { AnalysisComplete = false; AddError("DecodeIncomplete", "Drain", error.Message); }
         }
         foreach (TextStreamState processor in TextStreams.Values) processor.Dispose();
         foreach (ByteRecordFramer framer in ByteStreams.Values) framer.Dispose();
+        FlushLog();
     }
 
     /// <summary>Runs the completion callbacks once, in order, with allocation accounting; a returned value replaces <see cref="Data"/> for the next one.</summary>

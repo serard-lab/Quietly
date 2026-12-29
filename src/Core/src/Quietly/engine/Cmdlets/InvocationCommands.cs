@@ -214,7 +214,8 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
                 (bool has, object? value) = RunHandler(handler, runtime);
                 if (has) runtime.Data = value;
             }
-            else if (!original.ContainsKey("HandlerArguments") && LanguagePrimitives.IsTrue(runtime.Request["SaveRecall"])) runtime.RunNative();
+            // Recording or logging is a use of the output: either one runs a call that no callback and no handler would read.
+            else if (!original.ContainsKey("HandlerArguments") && (LanguagePrimitives.IsTrue(runtime.Request["SaveRecall"]) || runtime.Request.ContainsKey("LogFile"))) runtime.RunNative();
             else
             {
                 runtime.Errors.Add(new Hashtable { ["Code"] = "HandlerNotFound", ["Phase"] = "Resolve", ["Message"] = "No compatible handler is registered. Supply -OnOutput, -OnStdOut, -OnStdErr or -OnComplete for direct execution." });

@@ -40,6 +40,7 @@
     <File Path="src/Core/test/Quietly.Tests/Invoke-GitHubCiSmoke.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Invoke-PersistentShellBenchmark.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Invoke-UiConsoleSmoke.ps1" />
+    <File Path="src/Core/test/Quietly.Tests/LogFile.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Performance.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/PersistentShell.Support.ps1" />
     <File Path="src/Core/test/Quietly.Tests/PersistentShell.Tests.ps1" />
