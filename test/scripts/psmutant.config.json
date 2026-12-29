@@ -139,7 +139,11 @@
     "scripts/lib/TestConfiguration.psm1",
     "scripts/lib/Watch-Tests.psm1",
     "scripts/lib/WorkspacePublication.psm1",
-    "scripts/lib/WorkspaceSolutions.psm1"
+    "scripts/lib/WorkspaceSolutions.psm1",
+    "scripts/lib/ScriptsTestEngine.psm1",
+    "scripts/lib/ScriptsTestFailures.psm1",
+    "scripts/lib/ScriptsTestLocation.psm1",
+    "scripts/lib/ScriptsTestWorkers.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
@@ -251,14 +255,7 @@
       "test/scripts/unit/lib/Invoke-ScriptsMutation.Tests.ps1"
     ],
     "scripts/lib/Invoke-ScriptsTests.psm1": [
-      "test/scripts/unit/lib/Invoke-ScriptsTests.Failures.Tests.ps1",
-      "test/scripts/unit/lib/Invoke-ScriptsTests.Engine.Tests.ps1",
-      "test/scripts/unit/lib/Invoke-ScriptsTests.Location.Tests.ps1",
-      "test/scripts/unit/lib/Invoke-ScriptsTests.Workers.Tests.ps1",
-      "test/scripts/unit/lib/Invoke-ScriptsTests.Tests.ps1",
-      "test/scripts/unit/lib/Invoke-ScriptsTests.WorkerProcesses.Tests.ps1",
-      "test/scripts/unit/lib/Invoke-ScriptsTests.ParallelWorkerProcess.Tests.ps1",
-      "test/scripts/unit/lib/Invoke-ScriptsTests.ParallelWorkerCoverage.Tests.ps1"
+      "test/scripts/unit/lib/Invoke-ScriptsTests.Tests.ps1"
     ],
     "scripts/lib/Measure-ColdStart.psm1": [
       "test/scripts/unit/lib/Measure-ColdStart.Tests.ps1"
@@ -569,6 +566,21 @@
     ],
     "scripts/lib/WorkspaceSolutions.psm1": [
       "test/scripts/unit/lib/WorkspaceSolutions.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsTestEngine.psm1": [
+      "test/scripts/unit/lib/ScriptsTestEngine.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsTestFailures.psm1": [
+      "test/scripts/unit/lib/ScriptsTestFailures.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsTestLocation.psm1": [
+      "test/scripts/unit/lib/ScriptsTestLocation.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsTestWorkers.psm1": [
+      "test/scripts/unit/lib/ScriptsTestWorkers.Tests.ps1",
+      "test/scripts/unit/lib/ScriptsTestWorkers.Processes.Tests.ps1",
+      "test/scripts/unit/lib/ScriptsTestWorkers.ParallelProcess.Tests.ps1",
+      "test/scripts/unit/lib/ScriptsTestWorkers.ParallelCoverage.Tests.ps1"
     ]
   },
   "operators": [
@@ -621,7 +633,6 @@
     "scripts/lib/Gallery.psm1": 13,
     "scripts/lib/Invoke-ContainerRuntimeDiagnosis.psm1": 2,
     "scripts/lib/Invoke-ScriptsMutation.psm1": 2,
-    "scripts/lib/Invoke-ScriptsTests.psm1": 89,
     "scripts/lib/Measure-ColdStart.psm1": 2,
     "scripts/lib/Merge-PullRequest.psm1": 4,
     "scripts/lib/New-CorePerformanceReport.psm1": 8,

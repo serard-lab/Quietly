@@ -4,7 +4,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'ScriptsTestRunnerFixture.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:runnerModule = Import-QuietTestLibrary -Name 'Invoke-ScriptsTests'
-    $script:libraryPath = $runnerModule.Path
+    $script:workersPath = [IO.Path]::Combine([IO.Path]::GetDirectoryName($runnerModule.Path), 'ScriptsTestWorkers.psm1')
 }
 
 Describe 'Split-QuietScriptsTestPath' {
@@ -26,6 +26,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         $script:workerState = 'Success'
         $script:workerReport = @{ Incomplete = $false }
         Mock Write-Host -ModuleName 'Invoke-ScriptsTests' {}
+        Mock Write-Host -ModuleName 'ScriptsTestFailures' {}
         Mock Initialize-QuietTestTools -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ PesterModulePath = 'C:/tools/Pester.psd1' } }
         # Never touch the real Defender preferences, even from an elevated session.
         Mock Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' { $null }
@@ -96,7 +97,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         $request.Configuration.Contains('CodeCoverage') | Should -Be $false
         Should -Invoke Initialize-QuietTestTools -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Offline -and $Tool -ceq 'pester' -and $WorkspaceRoot -ceq ([IO.Path]::GetFullPath($script:fixture.Root)) }
         Should -Invoke Invoke-QuietScriptsSupervisedWorker -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter {
-            $ModulePath -ceq $script:libraryPath -and $WorkerFunction -ceq 'Invoke-QuietScriptsParallelTestWorker' -and $Headless -and $TimeoutSeconds -eq 77 -and
+            $ModulePath -ceq $script:workersPath -and $WorkerFunction -ceq 'Invoke-QuietScriptsParallelTestWorker' -and $Headless -and $TimeoutSeconds -eq 77 -and
             $RequestPath -ceq ([IO.Path]::Combine($script:fixture.Run, 'request.json')) -and $WorkspaceRoot -ceq ([IO.Path]::GetFullPath($script:fixture.Root))
         }
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -ceq "Scripts tests: kind=All files=2 workers=1 seed=4242 partial=False run=$([IO.Path]::GetFullPath($script:fixture.Run))" }
@@ -134,6 +135,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         $script:workerReport = [ordered]@{ Incomplete = $false; Failures = @([ordered]@{ Name = 'a.breaks'; File = 'unit/A.Tests.ps1'; Message = 'Expected 2, but got 1.'; StackTrace = 'stack' }) }
         $script:printed = [Collections.Generic.List[string]]::new()
         Mock Write-Host -ModuleName 'Invoke-ScriptsTests' { $script:printed.Add([string]$Object) }
+        Mock Write-Host -ModuleName 'ScriptsTestFailures' { $script:printed.Add([string]$Object) }
         $result = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run
         $result.State | Should -BeExactly 'Failed'
         $run = [IO.Path]::GetFullPath($fixture.Run)
@@ -353,6 +355,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests with a Quietly setting' {
     BeforeEach {
         $script:fixture = New-QuietTestRunnerFixture -Root $TestDrive
         Mock Write-Host -ModuleName 'Invoke-ScriptsTests' {}
+        Mock Write-Host -ModuleName 'ScriptsTestFailures' {}
         Mock Initialize-QuietTestTools -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ PesterModulePath = 'C:/tools/Pester.psd1' } }
         Mock Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' { $null }
         Mock Exit-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' {}

@@ -55,7 +55,7 @@ flowchart LR
 
 ## Dependencies and side effects
 
-Delegates to [Invoke-ScriptsTests.psm1](lib/Invoke-ScriptsTests.md), which uses [ScriptsTests.psm1](lib/ScriptsTests.md), [RunToolCache.psm1](lib/RunToolCache.md), [ReportPaths.psm1](lib/ReportPaths.md) and `Wait-WorkspaceWorker` from [Common.psm1](lib/Common.md). Pester is imported only from its pinned path and its version is checked to be 6.2.0. A different global Pester, such as Windows PowerShell's 3.4.0, is never used.
+Delegates the placement and the container run to [ScriptsTestLocation.psm1](lib/ScriptsTestLocation.md) and the host run to [Invoke-ScriptsTests.psm1](lib/Invoke-ScriptsTests.md), whose workers are in [ScriptsTestWorkers.psm1](lib/ScriptsTestWorkers.md) and which uses [ScriptsTests.psm1](lib/ScriptsTests.md), [RunToolCache.psm1](lib/RunToolCache.md), [ReportPaths.psm1](lib/ReportPaths.md) and `Wait-WorkspaceWorker` from [Common.psm1](lib/Common.md). Pester is imported only from its pinned path and its version is checked to be 6.2.0. A different global Pester, such as Windows PowerShell's 3.4.0, is never used.
 
 Side effects:
 - prepares or downloads the pinned tools into `.cache/test-tools` (ignored by Git);

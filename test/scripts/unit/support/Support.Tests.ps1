@@ -259,7 +259,7 @@ Describe 'CiFixtures' {
 Describe 'ScriptsTestRunnerFixture' {
     BeforeAll {
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','ScriptsTestRunnerFixture.psm1')) -Force -DisableNameChecking -ErrorAction Stop
-        # Stands for the Invoke-ScriptsTests library: a plan, a worker that reads its request, changes what a worker changes
+        # Stands for the ScriptsTestWorkers library: a plan, a worker that reads its request, changes what a worker changes
         # and saves a status, and a worker that does not stop.
         $script:library=New-Module -Name QuietRunnerFixtureLibrary -ScriptBlock {
             function Get-QuietScriptsTestPlan{param($TestsRoot,$Kind,$Name)[pscustomobject]@{Files=@($TestsRoot);Kind=$Kind;Name=$Name}}
@@ -272,6 +272,12 @@ Describe 'ScriptsTestRunnerFixture' {
                 [IO.File]::WriteAllText([IO.Path]::Combine($request.RunDirectory,'status.json'),'{"State":"Success"}')
             }
             function Invoke-FixtureIdleWorker{param($RequestPath)}
+        }
+        # Stands for the same library once another one lists the failures for it, as ScriptsTestFailures does.
+        $script:splitLibrary=New-Module -Name QuietRunnerFixtureSplitLibrary -ScriptBlock {
+            $null=New-Module -Name QuietRunnerFixtureFailures -ScriptBlock {function Write-QuietScriptsTestFailures{param($Text) Write-Host "failure $Text"}}
+            function Get-QuietScriptsTestPlan{param($TestsRoot,$Kind)[pscustomobject]@{Files=@($TestsRoot);Kind=$Kind}}
+            function Invoke-FixtureWorker{param($RequestPath) Write-Host 'worker line';Write-QuietScriptsTestFailures -Text 'listed'}
         }
     }
     It 'creates a new workspace each time, with a unit test, an integration test and a library, and no run directory' {
@@ -287,6 +293,11 @@ Describe 'ScriptsTestRunnerFixture' {
         $symbols=Get-QuietTestRunnerSymbols
         (@($symbols.Keys|Sort-Object) -join ',')|Should -BeExactly 'Failed,Inconclusive,Passed,Skipped'
         $symbols.Passed|Should -BeExactly ([string][char]0x2713)
+    }
+    It 'returns the lines of the library that lists the failures too' {
+        $run=Invoke-QuietTestRunnerWorker -Module $splitLibrary -Root $TestDrive -Worker 'Invoke-FixtureWorker'
+        $run.Lines|Should -Be @('worker line','failure listed')
+        & $splitLibrary {(Get-Command Write-QuietScriptsTestFailures).Module}|ForEach-Object {& $_ {Get-Alias -Name Write-Host -Scope Script -ErrorAction Ignore}}|Should -BeNullOrEmpty -Because 'the double is removed'
     }
     It 'runs a worker over the default request and the given keys, returns what it saved and printed, and restores what it changed' {
         $saved=@{Rendering=$PSStyle.OutputRendering;Seed=$env:QUIETLY_TEST_SEED;Scripts=$env:QUIETLY_SCRIPTS_ROOT;Workspace=$env:QUIETLY_WORKSPACE_ROOT}

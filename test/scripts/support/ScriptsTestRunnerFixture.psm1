@@ -35,11 +35,12 @@ function Get-QuietTestRunnerSymbols {
 function Invoke-QuietTestRunnerWorker {
     <#
     .SYNOPSIS
-    Runs one worker of the Invoke-ScriptsTests library in this process, over a new fixture workspace, and returns what it saved.
+    Runs one worker of the ScriptsTestWorkers library in this process, over a new fixture workspace, and returns what it saved.
     .DESCRIPTION
     Pester, the shard runner and the report builders are doubles that the caller gives: the child-process tests run them
     for real, and a second Pester run would disturb the one that executes the test file. Write-Host is a double too,
-    unless the caller replaces it: its lines are returned. The output rendering and the QUIETLY_TEST_SEED,
+    unless the caller replaces it: its lines are returned, those of the library that provides
+    Write-QuietScriptsTestFailures to this one included. The output rendering and the QUIETLY_TEST_SEED,
     QUIETLY_SCRIPTS_ROOT and QUIETLY_WORKSPACE_ROOT variables, which a worker sets, are restored.
     .PARAMETER Worker
     Name of the worker function, called with -RequestPath.
@@ -50,7 +51,7 @@ function Invoke-QuietTestRunnerWorker {
     .PARAMETER Filter
     Name or tag filters added to the plan of the fixture.
     .PARAMETER Module
-    Library instance, from Import-QuietTestLibrary -Name 'Invoke-ScriptsTests'.
+    Library instance, from Import-QuietTestLibrary -Name 'ScriptsTestWorkers'.
     .PARAMETER Root
     Owned directory, such as $TestDrive, that receives the fixture workspace.
     .OUTPUTS
@@ -71,9 +72,13 @@ function Invoke-QuietTestRunnerWorker {
     foreach($key in $Doubles.Keys){$all[$key]=$Doubles[$key]}
     $saved=@{Rendering=$PSStyle.OutputRendering;Seed=$env:QUIETLY_TEST_SEED;Scripts=$env:QUIETLY_SCRIPTS_ROOT;Workspace=$env:QUIETLY_WORKSPACE_ROOT}
     $call=@($Worker,$requestPath)
+    # The library that lists the failures writes them itself: its Write-Host gets the same double.
+    $writer=& $Module {$command=Get-Command -Name Write-QuietScriptsTestFailures -CommandType Function -ErrorAction Ignore;if($command){$command.Module}}
+    $nested=$writer -and $writer.Path -cne $Module.Path
+    $run={& $Module {param($Name,$Path) & $Name -RequestPath $Path} @call}
     try{
         Use-QuietTestFunctionDouble -Module $Module -Doubles $all -Action {
-            & $Module {param($Name,$Path) & $Name -RequestPath $Path} @call
+            if($nested){Use-QuietTestFunctionDouble -Module $writer -Doubles @{'Write-Host'=$all['Write-Host']} -Action $run}else{& $run}
         }
     }finally{
         $PSStyle.OutputRendering=$saved.Rendering;$env:QUIETLY_TEST_SEED=$saved.Seed;$env:QUIETLY_SCRIPTS_ROOT=$saved.Scripts;$env:QUIETLY_WORKSPACE_ROOT=$saved.Workspace
@@ -91,7 +96,7 @@ function Get-QuietTestRunnerRequestError {
     .PARAMETER Worker
     Name of the worker function, called with -RequestPath.
     .PARAMETER Module
-    Library instance, from Import-QuietTestLibrary -Name 'Invoke-ScriptsTests'.
+    Library instance, from Import-QuietTestLibrary -Name 'ScriptsTestWorkers'.
     .PARAMETER Root
     Owned directory, such as $TestDrive: the request is a path under it whose directory does not exist.
     #>
@@ -107,7 +112,7 @@ function Get-QuietTestRunnerRequestError {
 function Invoke-QuietTestParallelRunnerProcess {
     <#
     .SYNOPSIS
-    Runs the parallel worker of the Invoke-ScriptsTests library in a process of its own, over a new fixture workspace.
+    Runs the parallel worker of the ScriptsTestWorkers library in a process of its own, over a new fixture workspace.
     .DESCRIPTION
     The worker imports Pester globally and starts one process per work item, so it runs outside the test process, as
     under the supervisor. The two test files of the fixture are replaced by Sources.
@@ -124,7 +129,7 @@ function Invoke-QuietTestParallelRunnerProcess {
     .PARAMETER CoveragePlan
     Coverage plan of the request, when given.
     .PARAMETER Module
-    Library instance, from Import-QuietTestLibrary -Name 'Invoke-ScriptsTests'.
+    Library instance, from Import-QuietTestLibrary -Name 'ScriptsTestWorkers'.
     .PARAMETER PesterModulePath
     Manifest of the pinned Pester that the request names.
     .PARAMETER Root

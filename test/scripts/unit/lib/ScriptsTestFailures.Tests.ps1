@@ -2,7 +2,7 @@
 Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
-    $script:runnerModule = Import-QuietTestLibrary -Name 'Invoke-ScriptsTests'
+    $script:runnerModule = Import-QuietTestLibrary -Name 'ScriptsTestFailures'
 }
 
 Describe 'Write-QuietScriptsTestFailures' {
@@ -10,7 +10,7 @@ Describe 'Write-QuietScriptsTestFailures' {
         $script:lines = [Collections.Generic.List[string]]::new()
         $script:printFailures = { param($Report, [string]$Run = [IO.Path]::Combine($TestDrive, 'unused'))
             $lines.Clear()
-            Mock Write-Host -ModuleName 'Invoke-ScriptsTests' { $script:lines.Add([string]$Object) }
+            Mock Write-Host -ModuleName 'ScriptsTestFailures' { $script:lines.Add([string]$Object) }
             & $runnerModule { param($report, $run) Write-QuietScriptsTestFailures -Report $report -RunDirectory $run } $Report $Run
             , @($lines)
         }
@@ -48,7 +48,7 @@ Describe 'Write-QuietScriptsTestFailureSummary' {
         $script:summaryLines = [Collections.Generic.List[string]]::new()
         $script:printSummary = { param($Report, [int]$Limit = 20)
             $summaryLines.Clear()
-            Mock Write-Host -ModuleName 'Invoke-ScriptsTests' { $script:summaryLines.Add([string]$Object) }
+            Mock Write-Host -ModuleName 'ScriptsTestFailures' { $script:summaryLines.Add([string]$Object) }
             & $runnerModule { param($report, $limit) Write-QuietScriptsTestFailureSummary -Report $report -FailuresLog 'run/failures.log' -Limit $limit } $Report $Limit
             , @($summaryLines)
         }
@@ -111,7 +111,7 @@ Describe 'Write-QuietScriptsTestFailureSummary' {
     It 'defaults to twenty failures' {
         $report = & $readBack @(foreach ($index in 1..21) { [ordered]@{ Name = "t.$index"; File = ''; Message = '' } })
         $summaryLines.Clear()
-        Mock Write-Host -ModuleName 'Invoke-ScriptsTests' { $script:summaryLines.Add([string]$Object) }
+        Mock Write-Host -ModuleName 'ScriptsTestFailures' { $script:summaryLines.Add([string]$Object) }
         & $runnerModule { param($report) Write-QuietScriptsTestFailureSummary -Report $report -FailuresLog 'log' } $report
         @($summaryLines | Where-Object { $_ -clike '`[FAILED`]*' }).Count | Should -Be 20
         $summaryLines | Should -Contain '… and 1 more'

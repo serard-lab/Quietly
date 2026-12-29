@@ -86,7 +86,7 @@ pwsh -NoProfile -File ./scripts/Watch-Tests.ps1 -RunDirectory C:\...\artifacts\t
     `Format-Table`.
   - A `Duration` column exists with compact units (`Get-QuietMonitorDuration` produces `1s`/`1m30s`/
     `1h5m`).
-  - A `Total` column shows the status's `Expected` count, followed by `+` while `ExpectedPartial` is true, and `-` when the status has none; the narrow layout prints it after `Passed` and `Failed`. A parallel script test run fills it (see [Invoke-ScriptsTests.psm1](Invoke-ScriptsTests.md)).
+  - A `Total` column shows the status's `Expected` count, followed by `+` while `ExpectedPartial` is true, and `-` when the status has none; the narrow layout prints it after `Passed` and `Failed`. A parallel script test run fills it (see [ScriptsTestWorkers.psm1](ScriptsTestWorkers.md)).
   - A status that carries `Counters` (a mutation campaign: `Killed`, `Survived`, `Timeout`, `Cached`) shows one column per counter, 9 wide, in place of `Passed` and `Failed`; the narrow layout lists them the same way.
   - On an interactive console, the test marks of the log tail are colored (`Format-QuietReportMarks`) after the clipping, so their escape sequences never count as width.
   - Column widths are recomputed every poll iteration from `[Console]::WindowWidth`/`WindowHeight`

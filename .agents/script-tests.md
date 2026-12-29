@@ -69,7 +69,7 @@ A header sits on a line of its own near the top of the test file.
 - Kill a surviving mutant with a test. Prove a true equivalent once, under `equivalents` or with an [inline PSMutant-Equivalent comment](../docs/scripts/Invoke-ScriptsMutation.md#configuration). PSMutant rejects stale declarations.
 - List the survivors a CI run counts from its downloaded batch artifacts, on a checkout of the tested revision: `scripts/Get-ScriptMutationSurvivors.ps1 -ReportRoot <dir>`.
 - Mutation judges the unit and integration tests, it does not replace them: a module's `tests` are its unit tests only.
-- A mutant runs the `tests` of its module in their order, until one fails. Keep the tests that start a child process in files of their own, listed last, as `Invoke-ScriptsTests.WorkerProcesses.Tests.ps1`: [why](../docs/scripts/Invoke-ScriptsMutation.md#configuration). Review checks it.
+- A mutant runs the `tests` of its module in their order, until one fails. Keep the tests that start a child process in files of their own, listed last, as `ScriptsTestWorkers.Processes.Tests.ps1`: [why](../docs/scripts/Invoke-ScriptsMutation.md#configuration). Review checks it.
 - `ScriptAnalyzer` blocks new PSScriptAnalyzer findings and stale baseline entries.
 
 ```json

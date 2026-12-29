@@ -3,13 +3,13 @@ Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'ScriptsTestRunnerFixture.psm1')) -DisableNameChecking -ErrorAction Stop
-    $script:runnerModule = Import-QuietTestLibrary -Name 'Invoke-ScriptsTests'
+    $script:runnerModule = Import-QuietTestLibrary -Name 'ScriptsTestWorkers'
 }
 
 Describe 'Invoke-QuietScriptsParallelTestWorker' {
     BeforeAll {
         # The worker runs in a process of its own: see Invoke-QuietTestParallelRunnerProcess.
-        $pesterPath = & $runnerModule { param($root) (Initialize-QuietTestTools -WorkspaceRoot $root -Tool pester -Offline).PesterModulePath } (Get-QuietTestWorkspaceRoot)
+        $pesterPath = & (Import-QuietTestLibrary -Name 'RunToolCache') { param($root) (Initialize-QuietTestTools -WorkspaceRoot $root -Tool pester -Offline).PesterModulePath } (Get-QuietTestWorkspaceRoot)
         $script:worker = @{ Module = $runnerModule; PesterModulePath = $pesterPath; Root = $TestDrive }
         $script:read = { param([string]$Run, [string]$Name) Get-Content -LiteralPath ([IO.Path]::Combine($Run, $Name)) -Raw | ConvertFrom-Json }
         # A: two tests, split in two parts by its recorded 100 s; B: one failure; C: its worker dies (and it is the largest

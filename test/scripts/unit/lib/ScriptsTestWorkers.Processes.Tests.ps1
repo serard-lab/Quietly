@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'ScriptsTestRunnerFixture.psm1')) -DisableNameChecking -ErrorAction Stop
-    $script:runnerModule = Import-QuietTestLibrary -Name 'Invoke-ScriptsTests'
+    $script:runnerModule = Import-QuietTestLibrary -Name 'ScriptsTestWorkers'
     $script:libraryPath = $runnerModule.Path
 }
 
@@ -64,7 +64,7 @@ Describe 'Invoke-QuietScriptsTestWorker' {
     BeforeAll {
         # The worker imports Pester globally, so it runs in its own process, as under the supervisor.
         $workspace = Get-QuietTestWorkspaceRoot
-        $script:pesterPath = & $runnerModule { param($root) (Initialize-QuietTestTools -WorkspaceRoot $root -Tool pester -Offline).PesterModulePath } $workspace
+        $script:pesterPath = & (Import-QuietTestLibrary -Name 'RunToolCache') { param($root) (Initialize-QuietTestTools -WorkspaceRoot $root -Tool pester -Offline).PesterModulePath } $workspace
         $script:pwsh = [IO.Path]::Combine($PSHOME, $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' }))
         # CoverageCommands makes the worker a coverage group: it measures the fixture library and saves its commands.
         function Invoke-RunnerWorker([string]$TestSource, [string]$PesterModulePath = $script:pesterPath, [switch]$NoTestResult, [string]$WorkingDirectory = $TestDrive, [switch]$CoverageCommands) {

@@ -3,8 +3,8 @@ Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'ScriptsTestRunnerFixture.psm1')) -DisableNameChecking -ErrorAction Stop
-    $script:runnerModule = Import-QuietTestLibrary -Name 'Invoke-ScriptsTests'
-    $script:libraryPath = $runnerModule.Path
+    $script:runnerModule = Import-QuietTestLibrary -Name 'ScriptsTestEngine'
+    $script:workersPath = [IO.Path]::Combine([IO.Path]::GetDirectoryName($runnerModule.Path), 'ScriptsTestWorkers.psm1')
     $script:symbols = Get-QuietTestRunnerSymbols
 }
 
@@ -25,7 +25,7 @@ Describe 'Resolve-QuietScriptsTestEngine' {
     It 'returns the Core manifest when every declared build output is current' {
         $workspace = New-EngineWorkspace 'current'
         $script:checked = [Collections.Generic.List[string]]::new()
-        Mock Test-QuietBuildManifest -ModuleName 'Invoke-ScriptsTests' { $script:checked.Add($WorkspaceRoot + '|' + $Output); [pscustomobject]@{} }
+        Mock Test-QuietBuildManifest -ModuleName 'ScriptsTestEngine' { $script:checked.Add($WorkspaceRoot + '|' + $Output); [pscustomobject]@{} }
         $engine = Resolve-QuietScriptsTestEngine -WorkspaceRoot $workspace.Root
         $engine.Manifest | Should -BeExactly $workspace.Manifest
         $engine.Reason | Should -BeNullOrEmpty
@@ -37,7 +37,7 @@ Describe 'Resolve-QuietScriptsTestEngine' {
 
     It 'runs without the engine, and says why, when one build output is stale' {
         $workspace = New-EngineWorkspace 'stale'
-        Mock Test-QuietBuildManifest -ModuleName 'Invoke-ScriptsTests' { if ($Output.EndsWith('/lib/other')) { throw 'BuildManifestStale: lib/other' } }
+        Mock Test-QuietBuildManifest -ModuleName 'ScriptsTestEngine' { if ($Output.EndsWith('/lib/other')) { throw 'BuildManifestStale: lib/other' } }
         $engine = Resolve-QuietScriptsTestEngine -WorkspaceRoot $workspace.Root
         $engine.Manifest | Should -BeNullOrEmpty
         $engine.Reason | Should -BeExactly 'BuildManifestStale: lib/other'
@@ -45,11 +45,11 @@ Describe 'Resolve-QuietScriptsTestEngine' {
 
     It 'runs without the engine when the checkout has no Core manifest' {
         $workspace = New-EngineWorkspace 'missing' -NoManifest
-        Mock Test-QuietBuildManifest -ModuleName 'Invoke-ScriptsTests' { throw 'not reached' }
+        Mock Test-QuietBuildManifest -ModuleName 'ScriptsTestEngine' { throw 'not reached' }
         $engine = Resolve-QuietScriptsTestEngine -WorkspaceRoot $workspace.Root
         $engine.Manifest | Should -BeNullOrEmpty
         $engine.Reason | Should -BeExactly 'CoreManifestMissing'
-        Should -Invoke Test-QuietBuildManifest -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
+        Should -Invoke Test-QuietBuildManifest -ModuleName 'ScriptsTestEngine' -Times 0 -Exactly
     }
 }
 
@@ -107,7 +107,7 @@ Describe 'Invoke-QuietScriptsTestQuietLauncher' {
         $call = [AppDomain]::CurrentDomain.GetData('QuietLauncherCall')
         $call.Mode, $call.AsObject, $call.Context, $call.WorkingDirectory, $call.TimeoutSeconds | Should -Be @('Script', $true, 'scripts-tests', $TestDrive, 321)
         $call.RecordDelimiter, $call.MaxRecordBytes | Should -Be @("`n", 1048576)
-        $expected = & $script:runnerModule { param($module, $request) Get-QuietScriptsWorkerCommand -ModulePath $module -WorkerFunction 'Invoke-QuietScriptsTestWorker' -RequestPath $request } $script:libraryPath $result.RequestPath
+        $expected = & $script:runnerModule { param($module, $request) Get-QuietScriptsWorkerCommand -ModulePath $module -WorkerFunction 'Invoke-QuietScriptsTestWorker' -RequestPath $request } $script:workersPath $result.RequestPath
         $call.FilePath | Should -BeExactly $expected.FilePath
         $call.ArgumentList | Should -Be $expected.ArgumentList
     }

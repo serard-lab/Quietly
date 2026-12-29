@@ -3,15 +3,16 @@ Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'ScriptsTestRunnerFixture.psm1')) -DisableNameChecking -ErrorAction Stop
-    $script:runnerModule = Import-QuietTestLibrary -Name 'Invoke-ScriptsTests'
+    $script:runnerModule = Import-QuietTestLibrary -Name 'ScriptsTestWorkers'
     $script:libraryPath = $runnerModule.Path
+    $script:enginePath = [IO.Path]::Combine([IO.Path]::GetDirectoryName($runnerModule.Path), 'ScriptsTestEngine.psm1')
     $script:symbols = Get-QuietTestRunnerSymbols
     # The doubles of the report builders return this report.
     $script:report = { param([string]$State = 'Success', [int]$Passed = 2, [int]$Failed = 0) [ordered]@{ State = $State; Passed = $Passed; Failed = $Failed; Skipped = 0; Failures = @(if ($Failed) { @{ Name = 'a.broken'; File = 'A.Tests.ps1'; Message = 'boom'; StackTrace = '' } }) } }
 }
 
-# The workers run here in this process, over doubles. Their child-process tests are in the WorkerProcesses,
-# ParallelWorkerProcess and ParallelWorkerCoverage files, which psmutant.config.json lists after this one: a mutant
+# The workers run here in this process, over doubles. Their child-process tests are in the Processes,
+# ParallelProcess and ParallelCoverage files, which psmutant.config.json lists after this one: a mutant
 # runs the test files of its module in that order until a test fails, so most mutants die in seconds.
 Describe 'Set-QuietScriptsTestTemporaryDirectory' {
     BeforeEach { $script:saved = @{ TEMP = $env:TEMP; TMP = $env:TMP; TMPDIR = $env:TMPDIR } }
@@ -227,6 +228,7 @@ Describe 'Invoke-QuietScriptsParallelTestWorker in process' {
     It 'runs each work item through the Quietly launcher when the request names an engine' {
         $run = Invoke-QuietTestRunnerWorker -Module $runnerModule -Root $TestDrive 'Invoke-QuietScriptsParallelTestWorker' @{ EngineManifest = 'C:/core/Core.psd1' } $parallel
         $script:shardRequests[0].WorkerFunction | Should -BeExactly 'Invoke-QuietScriptsTestQuietLauncher'
+        $script:shardRequests[0].ModulePath | Should -BeExactly $script:enginePath -Because 'the launcher is a function of the engine library'
         $run.Report | Should -Not -BeNullOrEmpty
     }
 
