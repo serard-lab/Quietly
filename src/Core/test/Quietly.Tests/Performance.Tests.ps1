@@ -82,6 +82,62 @@ function Measure-QuietLocalOverhead {
     return $samples.ToArray()
 }
 
+function Measure-QuietRedaction {
+    <#
+    .SYNOPSIS
+    Times a call that reads lines and a call that reads bytes, without -Redact and with 0, 1 and 256 registered values.
+    .DESCRIPTION
+    The lines come from the fixture copying generated input: every hundredth line holds the first value, so a call that
+    registers at least one value must count exactly that many replacements. The bytes are the fixture's own and hold no
+    value: that sample times the scan alone. One warm-up call is discarded, then each configuration is sampled once.
+    Every sample must read every record and every byte. The samples are reported without a threshold: they compare
+    configurations on one machine and support no general speed claim.
+    .PARAMETER Fixture
+    Existing independent byte producer assembly.
+    .PARAMETER Dotnet
+    Explicit runtime executable.
+    .PARAMETER Records
+    Lines read by the record workload.
+    .PARAMETER Bytes
+    Bytes read by the byte workload.
+    #>
+    param([string]$Fixture,[string]$Dotnet,[ValidateRange(100,1000000)][int]$Records=10000,[ValidateRange(8192,1073741824)][long]$Bytes=67108864)
+    $samples=[Collections.Generic.List[object]]::new()
+    $text=[Text.StringBuilder]::new()
+    for($i=0;$i -lt $Records;$i++){
+        if($i%100){[void]$text.Append('line ').Append($i.ToString('d6')).Append(' ').Append([char]'p',48).Append("`n")}
+        else{[void]$text.Append('line ').Append($i.ToString('d6')).Append(' token=secret-000-k7 end').Append("`n")}
+    }
+    $lines=[Text.UTF8Encoding]::new($false).GetBytes($text.ToString())
+    $planted=[int][Math]::Ceiling($Records/100)
+    $count={param($event,$runtime) if($event.Stream -ceq 'stdout'){$runtime.Data.Seen+=$(if($null -ne $event.Bytes){$event.ByteCount}else{1})}}
+    $measure={param([string]$Workload,[int]$Values)
+        # -1 values: a call without -Redact, the reference of the others.
+        $registered=$Values
+        $register={param($event,$runtime) if($event.Stream -ceq 'command'){for($i=0;$i -lt $registered;$i++){$runtime.Redact(('secret-{0:d3}-k7' -f $i),'value')}}}.GetNewClosure()
+        $call=@{AsObject=$true;Role='Infrastructure';ReadBlockBytes=16384;Data=@{Seen=0L};OnOutput=$count;FilePath=$Dotnet}
+        if($Workload -ceq 'Lines'){$call.RecordDelimiter='LF';$call.InputBytes=$lines;$call.ArgumentList=@($Fixture,'copy')}
+        else{$call.StdOutEncoding='Bytes';$call.ArgumentList=@($Fixture,'emit',[string]$Bytes)}
+        if($Values -ge 0){$call.Redact=$register}
+        $watch=[Diagnostics.Stopwatch]::StartNew();$result=quiet @call;$watch.Stop()
+        if($result.Outcome -ne 'Success' -or @($result.Error).Count){throw "RedactionMeasurementCallFailed: $Workload with $Values values"}
+        $expected=if($Workload -ceq 'Lines'){[long]$Records}else{$Bytes}
+        if($result.Data.Seen -ne $expected){throw "RedactionMeasurementSourceMismatch: $Workload with $Values values read $($result.Data.Seen) of $expected"}
+        $replaced=if($Values -ge 0){[long]$result.Redaction.Replacements}else{$null}
+        if($Values -ge 0 -and $replaced -ne $(if($Workload -ceq 'Lines' -and $Values -ge 1){$planted}else{0})){throw "RedactionMeasurementReplacementMismatch: $Workload with $Values values replaced $replaced"}
+        [pscustomobject]@{ElapsedMs=$watch.Elapsed.TotalMilliseconds;NativeMs=$result.Execution.Native.ElapsedMs;CallbackMs=$result.Execution.CallbackMs;Replacements=$replaced}
+    }
+    $null=& $measure Lines 1
+    $mode=(Get-QuietEngine).Mode
+    foreach($workload in 'Lines','Bytes'){
+        foreach($values in -1,0,1,256){
+            $timing=& $measure $workload $values
+            $samples.Add(@{Kind='Redaction';Workload=$workload;Redact=($values -ge 0);Values=$(if($values -ge 0){$values}else{$null});Records=$(if($workload -ceq 'Lines'){$Records}else{$null});InputBytes=$(if($workload -ceq 'Lines'){[long]$lines.Length}else{$Bytes});Replacements=$timing.Replacements;ElapsedMs=$timing.ElapsedMs;NativeMs=$timing.NativeMs;CallbackMs=$timing.CallbackMs;EngineMode=$mode;Scope='One sample per configuration; includes producer startup and callback dispatch. The byte workload holds no registered value. Not a speed claim.'})
+        }
+    }
+    return $samples.ToArray()
+}
+
 function New-QuietCountingListener {
     <#
     .SYNOPSIS
