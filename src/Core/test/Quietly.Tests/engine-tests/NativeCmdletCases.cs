@@ -93,19 +93,7 @@ internal static class NativeCmdletCases
             {
                 var console = Spectre.Console.AnsiConsole.Console;
                 var buffer = new StringWriter();
-                Spectre.Console.IAnsiConsole Create(bool interactive)
-                {
-                    var created = Spectre.Console.AnsiConsole.Create(new Spectre.Console.AnsiConsoleSettings
-                    {
-                        Ansi = Spectre.Console.AnsiSupport.Yes,
-                        Interactive = interactive ? Spectre.Console.InteractionSupport.Yes : Spectre.Console.InteractionSupport.No,
-                        Out = new Spectre.Console.AnsiConsoleOutput(buffer),
-                        // Default enrichers turn a CI host (GITHUB_ACTIONS, TF_BUILD...) non-interactive and would override Interactive.
-                        Enrichment = new Spectre.Console.ProfileEnrichment { UseDefaultEnrichers = false },
-                    });
-                    created.Profile.Width = 400;
-                    return created;
-                }
+                Spectre.Console.IAnsiConsole Create(bool interactive) => UiConsole(buffer, interactive);
                 string tool = Path.GetFileName(EngineCaseHost.FileName);
                 try
                 {
@@ -124,6 +112,38 @@ internal static class NativeCmdletCases
                     buffer.GetStringBuilder().Clear();
                     PSObject plain = Native(runspace, "echo", "'-UI','-InputText','ui','-SuccessExitCodes',@(7),'-OnStdOut',{}");
                     Require(Text(plain, "Outcome") == "Success" && buffer.ToString().Contains("Task: " + tool) && !buffer.ToString().Contains('\u001b'), "Plain UI: " + Dump(plain) + " " + buffer);
+                }
+                finally { Spectre.Console.AnsiConsole.Console = console; }
+                return Task.CompletedTask;
+            });
+
+            await run("a redacted UI call draws its heading masked on a live console and on a plain one, and draws nothing when its redaction fails on the command line", () =>
+            {
+                var console = Spectre.Console.AnsiConsole.Console;
+                var buffer = new StringWriter();
+                string tool = Path.GetFileName(EngineCaseHost.FileName);
+                // The dashboard names the working directory: here a directory whose name the caller hides.
+                string hidden = Path.Combine(directory, "zq7kd-work");
+                Directory.CreateDirectory(hidden);
+                try
+                {
+                    foreach (bool interactive in new[] { true, false })
+                    {
+                        Spectre.Console.AnsiConsole.Console = UiConsole(buffer, interactive);
+                        buffer.GetStringBuilder().Clear();
+                        // The callback is slow on purpose: the dashboard would tick several times before the value is registered.
+                        PSObject drawn = Native(runspace, "echo", "'-UI','-WorkingDirectory',$args[1],'-InputText','ui','-SuccessExitCodes',@(7),'-OnStdOut',{},"
+                            + "'-Redact',{param($e,$r) if ($e.Stream -eq 'command') { [Threading.Thread]::Sleep(300); $r.Redact('zq7kd','dir') }}", hidden);
+                        string shown = buffer.ToString();
+                        Require(Text(drawn, "Outcome") == "Success" && shown.Contains("Project: [REDACTED:dir]-work | Task: " + tool, StringComparison.Ordinal) && !shown.Contains("zq7kd", StringComparison.Ordinal),
+                            "A redacted dashboard, interactive " + interactive + ": " + Dump(drawn) + " " + shown);
+                    }
+                    // A callback that fails on the command line registered nothing: no frame may show what it would have hidden.
+                    buffer.GetStringBuilder().Clear();
+                    PSObject refused = Native(runspace, "echo", "'-UI','-WorkingDirectory',$args[1],'-InputText','ui','-SuccessExitCodes',@(7),'-OnStdOut',{},"
+                        + "'-Redact',{param($e,$r) [Threading.Thread]::Sleep(300); throw 'refused'}", hidden);
+                    Require(Dump(refused).Contains("RedactCallbackFailed", StringComparison.Ordinal) && !buffer.ToString().Contains("Project:", StringComparison.Ordinal) && !buffer.ToString().Contains("zq7kd", StringComparison.Ordinal),
+                        "A dashboard whose redaction failed: " + Dump(refused) + " " + buffer);
                 }
                 finally { Spectre.Console.AnsiConsole.Console = console; }
                 return Task.CompletedTask;
@@ -786,6 +806,23 @@ internal static class NativeCmdletCases
         string text = string.Concat(Collected(runspace).Where(item => item.StartsWith("stdout=", StringComparison.Ordinal)).Select(item => item["stdout=".Length..]));
         using var document = JsonDocument.Parse(text);
         return (document.RootElement.GetProperty("Input").GetString()!, document.RootElement.GetProperty("Arguments").EnumerateArray().Select(item => item.GetString()!).ToArray());
+    }
+
+    /// <summary>A Spectre console that writes to a buffer, live or plain, wide enough to keep a dashboard heading on one line.</summary>
+    /// <param name="buffer">Receives everything the dashboard draws.</param>
+    /// <param name="interactive">True for a live console, false for a redirected one.</param>
+    private static Spectre.Console.IAnsiConsole UiConsole(StringWriter buffer, bool interactive)
+    {
+        var created = Spectre.Console.AnsiConsole.Create(new Spectre.Console.AnsiConsoleSettings
+        {
+            Ansi = Spectre.Console.AnsiSupport.Yes,
+            Interactive = interactive ? Spectre.Console.InteractionSupport.Yes : Spectre.Console.InteractionSupport.No,
+            Out = new Spectre.Console.AnsiConsoleOutput(buffer),
+            // Default enrichers turn a CI host (GITHUB_ACTIONS, TF_BUILD...) non-interactive and would override Interactive.
+            Enrichment = new Spectre.Console.ProfileEnrichment { UseDefaultEnrichers = false },
+        });
+        created.Profile.Width = 400;
+        return created;
     }
 
     /// <summary>Runs the stub child in one mode through the facade parser; options read extra arguments from $args[1].</summary>

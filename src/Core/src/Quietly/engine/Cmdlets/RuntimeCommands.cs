@@ -360,7 +360,8 @@ public abstract class RuntimeCmdlet : EngineCmdlet
                 runtime.AddError("UiRenderUnavailable", "Ui", error.Message);
                 surface = new AppendOnlySurface();
             }
-            runtime.Ui = new QuietUiRenderer(maxLines, surface, runtime.AddError);
+            // The heading below names the directory, which a redacted call may hide: its dashboard waits for the masks.
+            runtime.Ui = new QuietUiRenderer(maxLines, surface, runtime.AddError, null, runtime.Redaction is not null);
             string directory = InvariantText.Of(QuietRuntime.Unwrap(request["WorkingDirectory"]));
             string tool = Path.GetFileName(InvariantText.Of(QuietRuntime.Unwrap(request["FilePath"])));
             runtime.Ui.SetHeader([$"Project: {Path.GetFileName(directory)} | Task: {tool}", directory]);

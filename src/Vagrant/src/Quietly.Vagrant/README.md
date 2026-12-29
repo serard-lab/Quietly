@@ -73,7 +73,7 @@ The example assumes `web` is defined and already running in the current Vagrant 
 
 The options of `quiet` keep their meaning in front of `vagrant`. Core applies `-Listeners`, `-CollectEvents`, `-Context`, `-LogFile`, `-Redact` and the delivery options, as on any call. The handler passes `-Environment`, `-TimeoutSeconds`, `-DrainTimeoutSeconds`, `-ReadBlockBytes`, `-MaxRecordBytes`, `-Transport`, `-TerminalSize`, `-InputText`, `-InputBytes`, `-InputPath`, `-Interaction`, `-CancellationFile`, `-CancellationToken` and `-SuccessExitCodes` to the Vagrant process. It frames the output in lines itself. `-Recall` and `-SaveRecall` capture nothing of the handler's call. [Caller options on a handler-served call](../../../../docs/README-streaming.md#caller-options-on-a-handler-served-call)
 
-Under `-Redact`, Core masks each line before the handler parses it. A registered value shows as `[REDACTED:<label>]` in `Fields`, in the events a listener receives, in the dashboard lanes and in the log.
+Under `-Redact`, Core masks each line before the handler parses it. A registered value shows as `[REDACTED:<label>]` in `Fields`, in the events a listener receives and in the log. The dashboard of `-UI` keeps working: Core masks what it draws, the heading with the Vagrantfile path and the machine lanes included, and draws nothing before the callback has read the command line.
 
 ```powershell
 $result = quiet -AsObject -CollectEvents -LogFile ./vagrant.log -Redact {

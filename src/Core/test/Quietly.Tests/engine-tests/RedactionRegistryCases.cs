@@ -146,6 +146,48 @@ internal static class RedactionRegistryCases
             return Task.CompletedTask;
         });
 
+        await run("a line for display is masked like a text, counts nothing and is read while values are registered", () =>
+        {
+            var empty = new RedactionRegistry();
+            Require(ReferenceEquals(empty.Display(Sample), Sample) && ReferenceEquals(empty.Display(""), ""), "An empty redaction changed a displayed line");
+            var registry = new RedactionRegistry();
+            registry.Add("ab", "short");
+            registry.Add("abcd", "long");
+            Require(registry.Display("abcd abc ab a") == "[REDACTED:long] [REDACTED:short]c [REDACTED:short] a" && registry.Display("xab") == "x[REDACTED:short]", "A displayed line: " + registry.Display("abcd abc ab a"));
+            Require(registry.Replacements == 0 && registry.Labels.All(label => label.Value == 0), "A displayed line was counted: " + registry.Replacements);
+            string untouched = "nothing a b here";
+            Require(ReferenceEquals(registry.Display(untouched), untouched) && ReferenceEquals(registry.Display(""), ""), "A displayed line without a value was copied");
+
+            // A dashboard draws on a thread of its own while the call registers values: each line is masked with the
+            // values of one moment, so it holds the first value masked and never throws.
+            var shared = new RedactionRegistry();
+            shared.Add("tok-0", "t0");
+            using var stop = new CancellationTokenSource();
+            Exception? failure = null;
+            long leaked = 0, read = 0;
+            var reader = new Thread(() =>
+            {
+                try
+                {
+                    while (!stop.IsCancellationRequested)
+                    {
+                        if (shared.Display("a tok-0 b").Contains("tok-0", StringComparison.Ordinal)) Interlocked.Increment(ref leaked);
+                        Interlocked.Increment(ref read);
+                    }
+                }
+                catch (Exception error) { failure = error; }
+            });
+            reader.Start();
+            for (int index = 1; index < 200; index++) shared.Add("value-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), "v");
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+            while (Interlocked.Read(ref read) < 1000 && failure is null && DateTimeOffset.UtcNow < deadline) Thread.Sleep(5);
+            stop.Cancel();
+            reader.Join();
+            Require(failure is null && leaked == 0 && read >= 1000, "A line displayed while values were registered: " + failure?.Message + " leaked=" + leaked + " read=" + read);
+            Require(shared.Display("x value-199 y") == "x [REDACTED:v] y", "The last value registered was not displayed masked");
+            return Task.CompletedTask;
+        });
+
         await run("a byte record is masked like a text, whatever surrounds the value", () =>
         {
             var empty = new RedactionRegistry();

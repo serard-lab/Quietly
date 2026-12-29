@@ -85,6 +85,12 @@ public sealed partial class QuietRuntime
         return RunRedact(Request["Redact"], this, NewEvent("command", "Text", bytes, line, bytes.Length));
     }
 
+    /// <summary>Lets the dashboard of a redacted call draw, once its command line was read: every line it shows is masked with the values registered by then and later.</summary>
+    internal void RevealUi()
+    {
+        if (Redaction is { } scope) Ui?.Redact(scope.Registry.Display);
+    }
+
     /// <summary>Masks the registered values in one native block, before anything else reads it.</summary>
     /// <param name="scope">Redaction of the call tree.</param>
     /// <param name="stream">Native stream name.</param>

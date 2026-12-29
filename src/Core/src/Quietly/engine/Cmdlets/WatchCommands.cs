@@ -64,7 +64,9 @@ public sealed partial class InvokeQuietCallCommand
                         if (onKeypress) triggers.Add("press any key");
                         ui = new QuietUiRenderer(lines, new SpectreLiveSurface(minimumHeaderLines: 4),
                             (_, _, message) => Interlocked.Exchange(ref renderError, message),
-                            [$"Watch {NativeCommandLine.Display(request)} | {string.Join(" or ", triggers)} | Ctrl+C to stop"]);
+                            [$"Watch {NativeCommandLine.Display(request)} | {string.Join(" or ", triggers)} | Ctrl+C to stop"],
+                            // The heading holds the command line: under a redaction it waits for the first cycle to register its values.
+                            request.ContainsKey("Redact"));
                     }
                 }
                 catch (Exception error) when (error is not PipelineStoppedException)

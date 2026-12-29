@@ -36,6 +36,7 @@ public sealed partial class InvokeQuietCallCommand
                 // A redaction callback that fails on the command line stops the call before anything starts: its diagnostic makes the outcome.
                 if (runtime.RedactCommand())
                 {
+                    runtime.RevealUi();
                     request["FilePath"] = ApplicationResolver.Resolve(Text(request["FilePath"]), CurrentDirectory);
                     if (QuietRuntime.HasAnalysisCallback(request))
                     {

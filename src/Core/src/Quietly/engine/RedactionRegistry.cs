@@ -22,7 +22,8 @@ internal sealed class RedactionRegistry
     /// <summary>Replacements made under each label.</summary>
     private readonly List<long> counts = [];
     private Table<byte> bytes = new([], []);
-    private Table<char> characters = new([], []);
+    /// <summary>Replaced whole when a value is registered, so that a dashboard on another thread masks with one table or the next, never with half of one.</summary>
+    private volatile Table<char> characters = new([], []);
     private int values, storedBytes;
 
     /// <summary>True until a first value is registered: nothing can match.</summary>
@@ -88,6 +89,17 @@ internal sealed class RedactionRegistry
         int replaced = 0, covered = 0;
         characters.Scan(text, true, output, label => { replaced++; if (counted) Count(label); }, ref covered);
         return replaced == 0 ? text : new string(output.WrittenSpan);
+    }
+
+    /// <summary>Masks one line that a dashboard is about to draw. Safe from any thread while values are registered, and counts nothing: a drawn line is no output of the tool.</summary>
+    /// <param name="line">Complete line.</param>
+    internal string Display(string line)
+    {
+        if (line.Length == 0) return line;
+        var output = new ArrayBufferWriter<char>(line.Length);
+        int replaced = 0, covered = 0;
+        characters.Scan(line, true, output, _ => replaced++, ref covered);
+        return replaced == 0 ? line : new string(output.WrittenSpan);
     }
 
     /// <summary>Masks one whole byte record.</summary>
