@@ -373,6 +373,13 @@ Describe 'Get-QuietScriptsImpact' {
             & $reasonOf $impact 'C'|Should -BeExactly $(if($Reached){'scripts/lib/Unused.psm1: ReachesTarget'}else{''})
         }
 
+        It 'takes no test file that another test names for a support module' {
+            $variantRoot=& $variant @{'test/scripts/unit/A.Tests.ps1'="# The same cases as C.Tests.ps1.`nImport-QuietTestLibrary -Name A`nDescribe a { }"}
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/D.psm1')
+            $impact.TestFiles -join ','|Should -BeExactly 'unit/All.Tests.ps1,unit/C.Tests.ps1' -Because 'only the modules of support/ are reached by their name'
+            $impact.MutationTargets -join ','|Should -BeExactly 'C'
+        }
+
         It 'selects every test that holds the name of the support module, and no other' {
             $load="Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'..','support','Helper.psm1'))`n"
             $variantRoot=& $variant @{
