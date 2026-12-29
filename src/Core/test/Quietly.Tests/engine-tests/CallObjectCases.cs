@@ -109,7 +109,8 @@ internal static class CallObjectCases
             }
             finally
             {
-                DeliveryCmdletCases.Script(runspace, "Remove-Module 'Call.Stand_In' -ErrorAction Ignore; Remove-Variable quietReceived, quietAnswer, quietOne -Scope Global -ErrorAction Ignore");
+                // No cmdlet of Microsoft.PowerShell.Utility: a host started by the campaign cannot load that module.
+                DeliveryCmdletCases.Script(runspace, "Remove-Module 'Call.Stand_In' -ErrorAction Ignore; foreach ($name in 'quietReceived', 'quietAnswer', 'quietOne') { $ExecutionContext.SessionState.PSVariable.Remove('global:' + $name) }");
                 QuietSession.Initialize(root, name);
             }
             return Task.CompletedTask;
