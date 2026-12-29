@@ -26,7 +26,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         $script:workerState = 'Success'
         $script:workerReport = @{ Incomplete = $false }
         Mock Write-Host -ModuleName 'Invoke-ScriptsTests' {}
-        Mock Write-Host -ModuleName 'ScriptsTestFailures' {}
+        Mock Write-QuietScriptsTestFailureSummary -ModuleName 'Invoke-ScriptsTests' {}
         Mock Initialize-QuietTestTools -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ PesterModulePath = 'C:/tools/Pester.psd1' } }
         # Never touch the real Defender preferences, even from an elevated session.
         Mock Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' { $null }
@@ -119,6 +119,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         @{ Limit = 64; Accepted = $true }
         @{ Limit = 65; Accepted = $false }
     ) {
+        Mock Resolve-QuietScriptsTestEngine -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ Manifest = $null; Reason = 'fixture' } }
         Mock Get-QuietScriptsTestWorkerCount -ModuleName 'Invoke-ScriptsTests' { 1 }
         $run = { Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run -ThrottleLimit $Limit }
         if ($Accepted) {
@@ -126,20 +127,20 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
             Should -Invoke Get-QuietScriptsTestWorkerCount -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $ThrottleLimit -eq $Limit }
         } else {
             $run | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptInvokeScriptsTests'
-            Should -Invoke Get-QuietScriptsTestWorkerCount -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
+            # Get-QuietScriptsTestWorkerCount has the same range, and its refusal carries this function's name too.
+            Should -Invoke Resolve-QuietScriptsTestEngine -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly -Because 'the value is refused before the run starts'
         }
     }
 
     It 'lists the failures of the saved report itself once the worker has ended' {
         $script:workerState = 'Failed'
         $script:workerReport = [ordered]@{ Incomplete = $false; Failures = @([ordered]@{ Name = 'a.breaks'; File = 'unit/A.Tests.ps1'; Message = 'Expected 2, but got 1.'; StackTrace = 'stack' }) }
-        $script:printed = [Collections.Generic.List[string]]::new()
-        Mock Write-Host -ModuleName 'Invoke-ScriptsTests' { $script:printed.Add([string]$Object) }
-        Mock Write-Host -ModuleName 'ScriptsTestFailures' { $script:printed.Add([string]$Object) }
         $result = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run
         $result.State | Should -BeExactly 'Failed'
-        $run = [IO.Path]::GetFullPath($fixture.Run)
-        @($printed | Select-Object -Last 4) | Should -Be @('Failures (1):', '[FAILED] a.breaks (A.Tests.ps1)', '  Expected 2, but got 1.', ('Failure details: ' + [IO.Path]::Combine($run, 'failures.log')))
+        Should -Invoke Write-QuietScriptsTestFailureSummary -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter {
+            $FailuresLog -ceq [IO.Path]::Combine([IO.Path]::GetFullPath($script:fixture.Run), 'failures.log') -and
+            @($Report.Failures).Count -eq 1 -and $Report.Failures[0].Name -ceq 'a.breaks' -and $Report.Failures[0].Message -ceq 'Expected 2, but got 1.'
+        }
     }
 
     It 'runs the files in parallel workers, coverage included, and one worker through the same live path' {
@@ -355,7 +356,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests with a Quietly setting' {
     BeforeEach {
         $script:fixture = New-QuietTestRunnerFixture -Root $TestDrive
         Mock Write-Host -ModuleName 'Invoke-ScriptsTests' {}
-        Mock Write-Host -ModuleName 'ScriptsTestFailures' {}
+        Mock Write-QuietScriptsTestFailureSummary -ModuleName 'Invoke-ScriptsTests' {}
         Mock Initialize-QuietTestTools -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ PesterModulePath = 'C:/tools/Pester.psd1' } }
         Mock Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' { $null }
         Mock Exit-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' {}

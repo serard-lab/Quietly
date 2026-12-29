@@ -45,7 +45,7 @@ function Import-QuietTestLibrary {
     if($workspaceCopy -ne [IO.Path]::GetFullPath($path)){Get-Module -Name $Name -All|Where-Object {$_.Path -eq $workspaceCopy}|Remove-Module -Force}
     # A caller outside any module uses the global scope, where a forced import replaces every other copy by itself.
     $caller=$PSCmdlet.SessionState.Module
-    # The runner creates that scope inside the library Invoke-ScriptsTests. When the tests of that library ask for it, the
+    # The runner creates that scope inside the library ScriptsTestWorkers. When the tests of that library ask for it, the
     # running copy stays: removing it would take the scope, with every function the tests imported, along.
     # A copy from another path counts too: a checkout script that a test runs from a copy of the workspace imports its
     # libraries from that copy, and Pester refuses to bind a double by module name to two modules of that name.

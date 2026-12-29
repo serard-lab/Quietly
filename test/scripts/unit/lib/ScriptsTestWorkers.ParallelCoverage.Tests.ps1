@@ -3,13 +3,15 @@ Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'ScriptsTestRunnerFixture.psm1')) -DisableNameChecking -ErrorAction Stop
+    # First: importing the library under test from a copy (-ScriptsRoot) unloads the runner's own, and with it the functions
+    # that this file imported.
+    $script:pesterPath = & (Import-QuietTestLibrary -Name 'RunToolCache') { param($root) (Initialize-QuietTestTools -WorkspaceRoot $root -Tool pester -Offline).PesterModulePath } (Get-QuietTestWorkspaceRoot)
     $script:runnerModule = Import-QuietTestLibrary -Name 'ScriptsTestWorkers'
 }
 
 Describe 'Invoke-QuietScriptsParallelTestWorker measuring coverage' {
     BeforeAll {
         # The worker runs in a process of its own: see Invoke-QuietTestParallelRunnerProcess.
-        $pesterPath = & (Import-QuietTestLibrary -Name 'RunToolCache') { param($root) (Initialize-QuietTestTools -WorkspaceRoot $root -Tool pester -Offline).PesterModulePath } (Get-QuietTestWorkspaceRoot)
         $script:worker = @{ Module = $runnerModule; PesterModulePath = $pesterPath; Root = $TestDrive }
         $script:read = { param([string]$Run, [string]$Name) Get-Content -LiteralPath ([IO.Path]::Combine($Run, $Name)) -Raw | ConvertFrom-Json }
         $call = { param([string]$Function) "Describe '$Function' { It 'calls it' { Import-Module ([IO.Path]::Combine(`$env:QUIETLY_SCRIPTS_ROOT, 'lib', 'Target.psm1')) -Force; $Function | Should -BeGreaterThan 0 } }`n" }

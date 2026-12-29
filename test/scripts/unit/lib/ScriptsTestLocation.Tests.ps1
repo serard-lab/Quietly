@@ -172,7 +172,8 @@ Describe 'Invoke-QuietScriptsTestsInContainer' {
             Should -Invoke Invoke-QuietContainerScriptsTests -ModuleName 'ScriptsTestLocation' -Times 1 -Exactly -ParameterFilter { $ThrottleLimit -eq $Limit }
         } else {
             { & $invokeContainer @{ ThrottleLimit = $Limit } } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptsTestsInContainer'
-            Should -Invoke Invoke-QuietContainerScriptsTests -ModuleName 'ScriptsTestLocation' -Times 0 -Exactly
+            # Invoke-QuietContainerScriptsTests has the same range, and its refusal carries this function's name too.
+            Should -Invoke Write-Host -ModuleName 'ScriptsTestLocation' -Times 0 -Exactly -Because 'the value is refused before the run starts'
         }
     }
 
