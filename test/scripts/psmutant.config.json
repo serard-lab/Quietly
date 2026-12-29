@@ -1,5 +1,5 @@
 {
-  "_comment": "PSMutant configuration of the scripts/lib modules. _minutes (duration hints that balance the CI batches), _inputs (files outside scripts and test/scripts that the tests read, which invalidate cached verdicts) and _windows (modules with lines that only Windows runs, which CI mutates on Windows as well as on Linux) belong to scripts/Invoke-ScriptsMutation.ps1; PSMutant ignores keys that start with an underscore.",
+  "_comment": "PSMutant configuration of the scripts/lib modules. A mutant runs the test files of its module in the order of tests, until a test fails: list the fastest files first. _minutes (duration hints that balance the CI batches), _inputs (files outside scripts and test/scripts that the tests read, which invalidate cached verdicts) and _windows (modules with lines that only Windows runs, which CI mutates on Windows as well as on Linux) belong to scripts/Invoke-ScriptsMutation.ps1; PSMutant ignores keys that start with an underscore.",
   "mutate": [
     "scripts/lib/AgentInstructions.psm1",
     "scripts/lib/BinaryHeaders.psm1",
@@ -251,7 +251,14 @@
       "test/scripts/unit/lib/Invoke-ScriptsMutation.Tests.ps1"
     ],
     "scripts/lib/Invoke-ScriptsTests.psm1": [
-      "test/scripts/unit/lib/Invoke-ScriptsTests.Tests.ps1"
+      "test/scripts/unit/lib/Invoke-ScriptsTests.Failures.Tests.ps1",
+      "test/scripts/unit/lib/Invoke-ScriptsTests.Engine.Tests.ps1",
+      "test/scripts/unit/lib/Invoke-ScriptsTests.Location.Tests.ps1",
+      "test/scripts/unit/lib/Invoke-ScriptsTests.Workers.Tests.ps1",
+      "test/scripts/unit/lib/Invoke-ScriptsTests.Tests.ps1",
+      "test/scripts/unit/lib/Invoke-ScriptsTests.WorkerProcesses.Tests.ps1",
+      "test/scripts/unit/lib/Invoke-ScriptsTests.ParallelWorkerProcess.Tests.ps1",
+      "test/scripts/unit/lib/Invoke-ScriptsTests.ParallelWorkerCoverage.Tests.ps1"
     ],
     "scripts/lib/Measure-ColdStart.psm1": [
       "test/scripts/unit/lib/Measure-ColdStart.Tests.ps1"

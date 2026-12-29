@@ -57,7 +57,7 @@ Fixed defect: a part selected its tests with `Filter.Line`. Pester treats a test
 
 Fixed defect: `Read-QuietScriptsTestShard` read `report.json`, `results.junit.xml` and `status.json` with `Get-Content` inside `try`/`catch`, without `-ErrorAction Stop`. A missing or locked file is a non-terminating error, which the `catch` never saw: it went to the error stream of the run, as `Get-Content: Cannot find path …` lines in the worker logs and the mutation monitor, although the function then handled the absence. A `report.json` that another process held also came back without a report and without a reason. Each read now passes `-ErrorAction Stop`, so the `catch` handles the file: no error record, and a held report counts as `report.json is unreadable` ([ScriptsTestShards.psm1:267](../../../scripts/lib/ScriptsTestShards.psm1#L267)).
 
-[`unit/lib/Invoke-ScriptsTests.Tests.ps1`](../../../test/scripts/unit/lib/Invoke-ScriptsTests.Tests.ps1) runs the parallel worker end to end over two files.
+[`unit/lib/Invoke-ScriptsTests.ParallelWorkerProcess.Tests.ps1`](../../../test/scripts/unit/lib/Invoke-ScriptsTests.ParallelWorkerProcess.Tests.ps1) runs the parallel worker end to end over four files.
 
 <!-- script-contract:begin -->
 ## Execution contract
