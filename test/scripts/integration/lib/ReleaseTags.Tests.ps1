@@ -83,8 +83,8 @@ BeforeAll {
         $directory=[IO.Path]::Combine($root,'checkout-'+[guid]::NewGuid().ToString('N'))
         [void][IO.Directory]::CreateDirectory($directory)
         $null=& $script:run @('init','--quiet',('--template='+[IO.Path]::Combine($root,'empty-template'))) $directory
-        # A depth applies to a URL only: Git copies a remote named by its path whole.
-        $null=& $script:run @('remote','add','origin',([uri]$script:remote).AbsoluteUri) $directory
+        # A fetch honours the depth for a remote named by its path too: only a clone copies such a remote whole.
+        $null=& $script:run @('remote','add','origin',$script:remote) $directory
         $null=& $script:run @('fetch','--quiet','--no-tags','--depth=1','origin',('+refs/tags/'+$Tag+':refs/tags/'+$Tag)) $directory
         $null=& $script:run @('checkout','--quiet','--detach',('refs/tags/'+$Tag+'^{commit}')) $directory
         (& $script:run @('rev-parse','--is-shallow-repository') $directory).Value|Should -BeExactly 'true'
