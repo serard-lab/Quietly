@@ -209,12 +209,12 @@ internal static class RecordLogCases
             WithRunspace(() =>
             {
                 // The first record is logged before the callback that fails on it; nothing follows.
-                var (lines, linesLog) = Logged(("RecordDelimiter", "LF"), ("Output", ScriptBlock.Create("param($e,$r) throw 'stop'")));
+                var (lines, linesLog) = Logged(("RecordDelimiter", "LF"), ("OnOutput", ScriptBlock.Create("param($e,$r) throw 'stop'")));
                 lines.StreamBlock("stdout", Bytes("a\nb\nc\n"));
                 lines.StreamBlock("stdout", Bytes("d\ne"));
                 lines.CompleteStreams();
                 Require(linesLog.Text == "a\n" && !lines.AnalysisComplete && Phases(lines) == "OutputCallbackFailed/Output", "Text after a failed analysis: " + Shown(linesLog) + " " + Phases(lines));
-                var (records, recordsLog) = Logged(("StdOutEncoding", "Bytes"), ("RecordByte", 0), ("Output", ScriptBlock.Create("param($e,$r) throw 'stop'")));
+                var (records, recordsLog) = Logged(("StdOutEncoding", "Bytes"), ("RecordByte", 0), ("OnOutput", ScriptBlock.Create("param($e,$r) throw 'stop'")));
                 records.StreamBlock("stdout", [1, 0, 2, 0, 3]);
                 records.CompleteStreams();
                 Require(Shown(recordsLog) == "0100", "Bytes after a failed analysis: " + Shown(recordsLog));

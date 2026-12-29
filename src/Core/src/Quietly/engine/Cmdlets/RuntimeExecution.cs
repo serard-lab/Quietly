@@ -21,13 +21,20 @@ public sealed partial class QuietRuntime
         if (LanguagePrimitives.IsTrue(PropertyReader.Get(data, "Completed"))) { Completed = true; Transition("Draining"); return null; }
         if (packet.Payload.Length == 0) return null;
         string stream = InvariantText.Of(Unwrap(PropertyReader.Get(data, "Stream")));
+        byte[] block = packet.Payload;
+        if (Redaction is { } scope)
+        {
+            block = MaskBlock(scope, stream, block);
+            // The whole block can be the start of a value: it comes back with the bytes that settle it.
+            if (block.Length == 0) return null;
+        }
         if (RecallWriter is not null && !RecallSaveFailed)
         {
-            try { RecallWriter.AppendAsync(stream, packet.Payload).GetAwaiter().GetResult(); }
+            try { RecallWriter.AppendAsync(stream, block).GetAwaiter().GetResult(); }
             catch (Exception error) { RecallSaveFailed = true; AddError("RecallWriteFailed", "SaveRecall", error.Message); }
         }
-        RecallCollector?.Append(stream, packet.Payload);
-        object? evt = StreamBlock(stream, packet.Payload);
+        RecallCollector?.Append(stream, block);
+        object? evt = Analyze(stream, block);
         FlushLog();
         return evt;
     }
@@ -48,8 +55,10 @@ public sealed partial class QuietRuntime
     private void DeliverText(string stream, TextRecord record)
     {
         if (!AnalysisComplete) return;
-        Log?.Text(record.Text, record.Terminator);
-        DispatchOutput(stream, NewEvent(stream, "Text", null, record.Text, null));
+        string text = record.Text;
+        if (Redaction is { } scope && !RedactText(scope, stream, ref text)) return;
+        Log?.Text(text, record.Terminator);
+        DispatchOutput(stream, NewEvent(stream, "Text", null, text, null));
     }
 
     /// <summary>Appends one byte record to the log, then hands it to the callbacks; neither once the analysis has failed.</summary>
@@ -59,18 +68,33 @@ public sealed partial class QuietRuntime
     private void DeliverBytes(string stream, byte[] record, byte? terminator)
     {
         if (!AnalysisComplete) return;
+        if (Redaction is { } scope && !RedactBytes(scope, stream, ref record)) return;
         if (terminator is { } ended) Log?.Record(record, ended);
         else Log?.Bytes(record);
         DispatchOutput(stream, NewEvent(stream, "Bytes", record, null, record.Length));
     }
 
-    /// <summary>Shares strict decoding, framing and callback dispatch between live and offline analysis.</summary>
+    /// <summary>Shares redaction, strict decoding, framing and callback dispatch between live and offline analysis.</summary>
     /// <param name="stream">Native stream name.</param>
     /// <param name="bytes">One transient native block.</param>
+    /// <returns>The event of the block, or null when the analysis failed or the redaction holds the whole block back.</returns>
     public object? StreamBlock(string stream, byte[] bytes)
     {
-        // The merged terminal stream of a PTY follows the encoding of stdout.
-        Encoding? encoding = StreamEncodings.Text(InvariantText.Of(Unwrap(Request[stream == "stderr" ? "StdErrEncoding" : "StdOutEncoding"])));
+        if (Redaction is not { } scope) return Analyze(stream, bytes);
+        byte[] block = MaskBlock(scope, stream, bytes);
+        return block.Length == 0 ? null : Analyze(stream, block);
+    }
+
+    /// <summary>Exact name of the encoding of one native stream. The merged terminal stream of a PTY follows stdout.</summary>
+    /// <param name="stream">Native stream name.</param>
+    private string EncodingName(string stream) => InvariantText.Of(Unwrap(Request[stream == "stderr" ? "StdErrEncoding" : "StdOutEncoding"]));
+
+    /// <summary>Decodes, frames and dispatches one block in which the registered values are already masked.</summary>
+    /// <param name="stream">Native stream name.</param>
+    /// <param name="bytes">Masked block.</param>
+    private object? Analyze(string stream, byte[] bytes)
+    {
+        Encoding? encoding = StreamEncodings.Text(EncodingName(stream));
         PSObject evt = NewEvent(stream, encoding is null ? "Bytes" : "Text", bytes, null, bytes.Length);
         if (!AnalysisComplete) return evt;
         try
@@ -110,6 +134,7 @@ public sealed partial class QuietRuntime
     /// <summary>Flushes and disposes the shared text decoders after live or offline input.</summary>
     public void CompleteStreams()
     {
+        FinishMasking();
         foreach (string stream in new[] { "stdout", "stderr", "terminal" })
         {
             if (!AnalysisComplete) break;

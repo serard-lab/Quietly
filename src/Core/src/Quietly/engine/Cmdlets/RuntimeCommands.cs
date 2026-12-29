@@ -39,8 +39,14 @@ public sealed partial class QuietRuntime
     public Hashtable Request { get; internal set; } = new();
     /// <summary>Resolved invocation mode shared by every callback.</summary>
     public string Mode { get; internal init; } = "Script";
-    /// <summary>Display form of the original native command, when known.</summary>
-    public string? ArgvString { get; internal init; }
+    /// <summary>Display form of the original native command, when known, with every value redacted so far replaced by its marker.</summary>
+    public string? ArgvString
+    {
+        get => Redaction is { } scope && argv is { } line ? scope.Registry.Mask(line, false) : argv;
+        internal init => argv = value;
+    }
+    /// <summary>Command line as the caller wrote it; only the redaction callback of this call reads it.</summary>
+    private readonly string? argv;
     /// <summary>Caller-supplied value shared by this invocation's handler, callbacks and listeners.</summary>
     public object? HandlerArguments { get; internal set; }
     /// <summary>Caller-owned business value.</summary>
@@ -321,6 +327,10 @@ public abstract class RuntimeCmdlet : EngineCmdlet
         runtime.CollectEvents = request.ContainsKey("CollectEvents") && LanguagePrimitives.IsTrue(request["CollectEvents"]);
         runtime.Listeners = request.ContainsKey("Listeners") ? QuietRuntime.NormalizeListeners(request["Listeners"]) : [];
         runtime.Exchange = BuildExchange();
+        runtime.JoinRedaction(parent);
+        // Until a capture stores redacted records, it would keep what the callbacks no longer see.
+        if (runtime.Redaction is not null && (request.ContainsKey("RecallOptions") || (request.ContainsKey("SaveRecall") && LanguagePrimitives.IsTrue(request["SaveRecall"]))))
+            throw new InvalidOperationException("RedactCannotCaptureRecall");
         // The log of a call a handler serves receives the handler's business calls, not its probes and observations.
         // A call nested in a callback is another call: it logs only where it names a file itself.
         if (request.ContainsKey("LogFile")) runtime.Log = RecordLog.Open(InvariantText.Of(QuietRuntime.Unwrap(request["LogFile"])));

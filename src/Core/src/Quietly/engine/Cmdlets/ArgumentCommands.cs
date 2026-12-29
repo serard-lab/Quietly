@@ -24,7 +24,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         "Encoding", "StdOutEncoding", "StdErrEncoding", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "RecordByte", "MaxRecordBytes", "MaxOutputBytes",
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
-        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer", "LogFile",
+        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer", "LogFile", "Redact",
         "Watch", "OnWatch", "WatchSkip", "WatchSkipFromFile", "WatchOnly", "WatchOnlyFromFile", "WatchSettle",
     };
 
@@ -135,8 +135,9 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
             try { _ = QuietRuntime.NormalizeHandlers(request[callback]); }
             catch (InvalidOperationException error) { throw new InvalidOperationException(error.Message + ": " + callback); }
         }
-        if (request.ContainsKey("OnWatch") && QuietRuntime.Unwrap(request["OnWatch"]) is not ScriptBlock)
-            throw new InvalidOperationException("CallbackMustBeScriptBlock: OnWatch");
+        foreach (string callback in new[] { "OnWatch", "Redact" })
+            if (request.ContainsKey(callback) && QuietRuntime.Unwrap(request[callback]) is not ScriptBlock)
+                throw new InvalidOperationException("CallbackMustBeScriptBlock: " + callback);
         if (request.ContainsKey("RecallId"))
         {
             if (index != args.Length || request.Keys.Cast<string>().Any(key => Canonical(ReplayAllowed, key) is null)) throw new InvalidOperationException("RecallReplayCannotExecute");
@@ -241,6 +242,8 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         if (request.ContainsKey("Context") && string.IsNullOrWhiteSpace(Text(request["Context"]))) throw new InvalidOperationException("EmptyExplicitContext");
         // A relative log starts from the caller's location, like the options above, not from the tool's working directory.
         if (request.ContainsKey("LogFile")) request["LogFile"] = RecordLog.Resolve(Text(request["LogFile"]), currentDirectory);
+        // A redaction callback reads records: lines, unless the caller frames the output otherwise.
+        if (request.ContainsKey("Redact") && !request.ContainsKey("RecordDelimiter") && !request.ContainsKey("RecordByte")) request["RecordDelimiter"] = "LF";
         if (request.ContainsKey("RecordDelimiter"))
         {
             if (request.ContainsKey("RecordByte")) throw new InvalidOperationException("RecordFramingConflict: use -RecordDelimiter or -RecordByte, not both.");

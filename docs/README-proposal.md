@@ -160,7 +160,22 @@ $logged = quiet -AsObject -LogFile ./version.log pwsh -v
 ```
 
 `-LogFile` appends the bytes the tool wrote to a file and needs no parser; with callbacks, they receive what they receive without it.
-The file is a raw copy of the output, secrets included. See [Log output to a file](README-streaming.md#log-output-to-a-file).
+The file is a copy of the output, secrets included unless `-Redact` masks them. See [Log output to a file](README-streaming.md#log-output-to-a-file).
+
+### Keep a value out of everything the call hands out
+
+```powershell
+$masked = quiet -AsObject -Redact {
+    param($event, $runtime)
+    if ($event.Stream -eq 'command') { $runtime.Redact('Ada', 'name') }
+} -Data ([Collections.Generic.List[string]]::new()) -OnOutput {
+    param($event, $runtime)
+    $runtime.Data.Add($event.Text)   # 'hello [REDACTED:name]'
+} -OnComplete { param($runtime) , $runtime.Data.ToArray() } pwsh -NoProfile -Command "'hello Ada'"
+```
+
+`-Redact` runs on the command line, then on each line. A value it registers is replaced by `[REDACTED:<label>]` before any other callback, the log, a diagnostic or a delivery reads the output.
+It masks what the callback registers and nothing else. See [Redact output](README-streaming.md#redact-output).
 
 ### Recall: capture explicitly, analyze without execution
 
@@ -240,7 +255,8 @@ Any future rewrite hook should remain a lightweight shim; this proposal does not
 ## Preview scope and a short Core roadmap
 
 This is a proposal for the current **0.2.0-preview** development API, including uncommitted work; earlier packages may differ.
-Core does not guarantee parser correctness, lower output size, a hard cap on callback/native-process memory, secret redaction, or support for every terminal application.
+Core does not guarantee parser correctness, lower output size, a hard cap on callback/native-process memory, or support for every terminal application.
+`-Redact` masks the values a callback registers; Core detects no secret by itself and masks no other form of a value.
 Integrated hosting shares PowerShell's failure boundary. Optional Process hosting separates the engine, not untrusted business callbacks from your session.
 No blanket cross-platform qualification or compatibility guarantee follows from a configured target or a passing development test.
 <!-- TODO Jean: Execute and record these Core-only examples against an identified revision and shipped package before publishing this README. -->

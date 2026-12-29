@@ -36,7 +36,7 @@ public static class FinalProperties
 
     /// <summary>Installs a read-only metadata property on a result, replacing any earlier member of that name.</summary>
     /// <param name="target">Local result envelope.</param>
-    /// <param name="name">Execution, Completeness or Recall.</param>
+    /// <param name="name">Execution, Completeness, Recall or Redaction.</param>
     /// <param name="value">Detached snapshot, never business Data.</param>
     internal static void Set(PSObject target, string name, object? value)
     {
@@ -59,6 +59,10 @@ public static class FinalProperties
     /// <summary>Getter of the Recall capture.</summary>
     /// <param name="target">Result.</param>
     public static object? GetRecall(PSObject target) => Read(target, "Recall");
+
+    /// <summary>Getter of the Redaction report.</summary>
+    /// <param name="target">Result.</param>
+    public static object? GetRedaction(PSObject target) => Read(target, "Redaction");
 }
 
 /// <summary>Resolves an executable the way command discovery does for applications, without scanning modules.</summary>

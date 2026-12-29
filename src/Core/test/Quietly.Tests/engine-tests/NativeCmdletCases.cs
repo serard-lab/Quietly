@@ -430,6 +430,106 @@ internal static class NativeCmdletCases
                 return Task.CompletedTask;
             });
 
+            await run("a redacted call shows a registered value nowhere: not in a record, the log, the command line or its report", () =>
+            {
+                Reset(runspace);
+                string log = Path.Combine(directory, "redacted.log");
+                PSObject result = Redacted(runspace, "'-Redact',{param($e,$r) [void]$global:quietNative.Add('R:' + $e.Stream); if ($e.Stream -eq 'command') { $r.Redact('s3cret','token') }},'-InputText','my s3cret',"
+                    + "'-OnOutput',{param($e,$r) [void]$global:quietNative.Add($e.Stream + '=' + $e.Text)},'-OnComplete',{param($rt) $rt.ArgvString},'-LogFile',$args[1]", log);
+                List<string> seen = Collected(runspace);
+                string written = File.ReadAllText(log);
+                // The command line first, then each stream as one line: the callback frames the output in lines.
+                Require(Text(result, "Outcome") == "Success" && seen.Count == 5 && seen[0] == "R:command" && seen.Count(item => item == "R:stdout") == 1 && seen.Count(item => item == "R:stderr") == 1, "The events of a redacted call: " + Dump(result) + " " + string.Join("|", seen));
+                Require(seen.Contains("stderr=err") && seen.Any(item => item.StartsWith("stdout={", StringComparison.Ordinal) && item.Contains("\"Input\":\"my [REDACTED:token]\"", StringComparison.Ordinal)
+                    && item.Contains("\"Arguments\":[\"tok-[REDACTED:token]\"]", StringComparison.Ordinal)), "The records of a redacted call: " + string.Join("|", seen));
+                Require(!string.Concat(seen).Contains("s3cret", StringComparison.Ordinal) && !written.Contains("s3cret", StringComparison.Ordinal) && written.Contains("tok-[REDACTED:token]", StringComparison.Ordinal), "A redacted value was shown: " + written);
+                string line = Text(result, "Data");
+                Require(line.EndsWith("tok-[REDACTED:token]", StringComparison.Ordinal) && !line.Contains("s3cret", StringComparison.Ordinal), "The command line of a redacted call: " + line);
+                object report = DeliveryCmdletCases.Member(result, "Redaction")!;
+                var labels = (IDictionary)DeliveryCmdletCases.Member(report, "Labels")!;
+                Require(Text(report, "Records") == "3" && Text(report, "Replacements") == "2" && labels.Count == 1 && Convert.ToInt64(labels["token"]) == 2, "The report of a redacted call: " + Text(report, "Records") + " " + Text(report, "Replacements"));
+                PSObject plain = Native(runspace, "echo", "'-SuccessExitCodes',@(7),'-OnStdOut',{}");
+                Require(DeliveryCmdletCases.Member(plain, "Redaction") is null, "A call without -Redact reports a redaction");
+                return Task.CompletedTask;
+            });
+
+            await run("a redaction callback that fails on the command line stops the call before its tool starts, and a redacted call takes no capture", () =>
+            {
+                Reset(runspace);
+                PSObject stopped = Redacted(runspace, "'-Redact',{param($e,$r) throw \"no $($e.Text)\"},'-OnOutput',{param($e) [void]$global:quietNative.Add('ran')},'-OnComplete',{ [void]$global:quietNative.Add('ran') }");
+                Require(Text(stopped, "Outcome") == "Failed" && Text(stopped, "ExitCode") == "" && Phases(stopped) == "RedactCallbackFailed/Redact" && !Dump(stopped).Contains("s3cret", StringComparison.Ordinal) && Collected(runspace).Count == 0,
+                    "A call whose command event failed: " + Dump(stopped) + " " + string.Join("|", Collected(runspace)));
+                Require(Text(DeliveryCmdletCases.Member(stopped, "Redaction"), "Records") == "1" && ((IDictionary)DeliveryCmdletCases.Member(stopped, "Completeness")!)["Analysis"] is false, "The report of a stopped call");
+
+                string root = Path.Combine(directory, "redacted-recall");
+                foreach (string capture in new[] { "'-Recall'", "'-SaveRecall','-RecallRoot',$args[1]" })
+                {
+                    Reset(runspace);
+                    try { Redacted(runspace, capture + ",'-Redact',{param($e,$r) [void]$global:quietNative.Add('ran')},'-OnComplete',{ [void]$global:quietNative.Add('ran') }", root); throw new InvalidOperationException("A redacted call took a capture: " + capture); }
+                    catch (Exception error) when (ConfigurationService.Innermost(error).Message == "RedactCannotCaptureRecall") { }
+                    Require(Collected(runspace).Count == 0 && !Directory.Exists(root), "A refused capture ran or was created: " + capture);
+                }
+                // A call nested in a redacted one is refused the same way: its capture would keep what the callbacks no longer see.
+                DeliveryCmdletCases.Script(runspace, "param($command) $global:quietChild = $command", [StubCommand("echo")]);
+                try
+                {
+                    PSObject nesting = Redacted(runspace, "'-Redact',{param($e,$r)},'-OnComplete',{ try { $c = Read-QuietArguments -Arguments (@('-AsObject','-Recall','-SuccessExitCodes',@(7),'-OnStdOut',{},'--') + $global:quietChild); "
+                        + "$null = Invoke-QuietCall $c; 'captured' } catch { $_.Exception.Message } }");
+                    Require(Text(nesting, "Outcome") == "Success" && Text(nesting, "Data").Contains("RedactCannotCaptureRecall", StringComparison.Ordinal), "A nested capture inside a redaction: " + Text(nesting, "Data"));
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "$global:quietChild = $null"); }
+                return Task.CompletedTask;
+            });
+
+            await run("a call nested in a redacted call shows the values nowhere either, its own callback leaves with it and its diagnostics are masked", () =>
+            {
+                DeliveryCmdletCases.Script(runspace, "param($command) $global:quietChild = $command + 'tok-s3cret'", [StubCommand("echo")]);
+                try
+                {
+                    Reset(runspace);
+                    PSObject outer = Redacted(runspace, "'-Redact',{param($e,$r) [void]$global:quietNative.Add('outer'); if ($e.Stream -eq 'command') { $r.Redact('s3cret','token') }},'-OnStdOut',{},'-OnComplete',{ "
+                        + "$first = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-Redact',{param($e,$r) [void]$global:quietNative.Add('inner')},"
+                        + "'-OnOutput',{param($e,$r) [void]$global:quietNative.Add('child=' + $e.Text + '|' + $r.ArgvString)},'--') + $global:quietChild); "
+                        + "$second = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-OnStdOut',{param($e) throw ('saw s3cret in ' + $e.Stream)},'--') + $global:quietChild); "
+                        + "@{ First = Invoke-QuietCall $first; Second = Invoke-QuietCall $second } }");
+                    var nested = (IDictionary)PSObject.AsPSObject(DeliveryCmdletCases.Member(outer, "Data")!).BaseObject;
+                    object first = nested["First"]!, second = nested["Second"]!;
+                    List<string> seen = Collected(runspace);
+                    // The caller's callback reads its command line, its two lines, the two lines of the first nested call and the line on which the second one fails.
+                    Require(seen.Count(item => item == "outer") == 6 && seen.Count(item => item == "inner") == 3, "The callbacks of a call tree ran " + seen.Count(item => item == "outer") + " and " + seen.Count(item => item == "inner") + " times");
+                    List<string> children = seen.Where(item => item.StartsWith("child=", StringComparison.Ordinal)).ToList();
+                    Require(children.Count == 2 && children.All(item => item.EndsWith("tok-[REDACTED:token]", StringComparison.Ordinal)) && children.Any(item => item.Contains("\"Arguments\":[\"tok-[REDACTED:token]\"]", StringComparison.Ordinal))
+                        && !string.Concat(seen).Contains("s3cret", StringComparison.Ordinal), "The output of a nested call: " + string.Join("|", children));
+                    Require(Text(first, "Outcome") == "Success" && Text(DeliveryCmdletCases.Member(first, "Redaction"), "Records") == "6" && DeliveryCmdletCases.Member(second, "Redaction") is null, "The reports of nested calls: " + Dump(first));
+                    Require(Text(second, "Outcome") == "Failed" && Dump(second).Contains("OutputCallbackFailed:OnStdOut: saw [REDACTED:token] in stdout", StringComparison.Ordinal) && !Dump(second).Contains("s3cret", StringComparison.Ordinal), "The diagnostics of a nested call: " + Dump(second));
+                    string execution = string.Join(";", Texts(DeliveryCmdletCases.Member(outer, "Execution")));
+                    Require(Text(outer, "Outcome") == "Failed" && execution.Contains("saw [REDACTED:token] in stdout", StringComparison.Ordinal) && !execution.Contains("s3cret", StringComparison.Ordinal), "The issues of the caller: " + execution);
+                    object report = DeliveryCmdletCases.Member(outer, "Redaction")!;
+                    Require(Text(report, "Records") == "7" && Text(report, "Replacements") == "3", "The report of the caller: " + Text(report, "Records") + " " + Text(report, "Replacements"));
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "$global:quietChild = $null"); }
+                return Task.CompletedTask;
+            });
+
+            await run("a capture replayed inside a redacted call is masked like the output of a tool", () =>
+            {
+                PSObject captured = Redacted(runspace, "'-Recall','-OnStdOut',{}");
+                DeliveryCmdletCases.Script(runspace, "param($capture) $global:quietChild = $capture", DeliveryCmdletCases.Member(captured, "Recall")!);
+                try
+                {
+                    PSObject outer = Redacted(runspace, "'-Redact',{param($e,$r) if ($e.Stream -eq 'command') { $r.Redact('s3cret','token') }},'-OnStdOut',{},"
+                        + "'-OnComplete',{ Invoke-QuietRecall $global:quietChild -OnStdOut {param($e) throw ('s3cret/' + $e.Text)} }");
+                    object replay = DeliveryCmdletCases.Member(outer, "Data")!;
+                    Require(Dump(replay).Contains("OutputCallbackFailed:OnStdOut: [REDACTED:token]/{", StringComparison.Ordinal) && Dump(replay).Contains("tok-[REDACTED:token]", StringComparison.Ordinal) && !Dump(replay).Contains("s3cret", StringComparison.Ordinal),
+                        "A replay inside a redaction: " + Dump(replay));
+                    // Outside a redaction the same capture still holds what the tool wrote.
+                    string raw = DeliveryCmdletCases.Script(runspace, "$r = Invoke-QuietRecall $global:quietChild -Data ([Collections.Generic.List[string]]::new()) -OnStdOut {param($e,$rt) $rt.Data.Add($e.Text)}; -join $r.Data").Single().ToString();
+                    Require(raw.Contains("tok-s3cret", StringComparison.Ordinal), "A capture taken outside a redaction: " + raw);
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "$global:quietChild = $null"); }
+                return Task.CompletedTask;
+            });
+
             await run("version probes run through a factory and refuse a malformed, failing or silent probe", () =>
             {
                 (string Factory, string Expected)[] probes =
@@ -549,8 +649,21 @@ internal static class NativeCmdletCases
         return DeliveryCmdletCases.Script(runspace, script, [command, .. extra]).Single();
     }
 
+    /// <summary>Runs the echo stub with one more argument, which holds a value to redact; options read extra arguments from $args[1].</summary>
+    private static PSObject Redacted(Runspace runspace, string options, params object[] extra) =>
+        DeliveryCmdletCases.Script(runspace, "$o = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7)," + options + ",'--') + $args[0] + 'tok-s3cret'); Invoke-QuietCall $o", [StubCommand("echo"), .. extra]).Single();
+
     /// <summary>The stub child's command line in one mode, executable first.</summary>
     private static string[] StubCommand(string mode) => [EngineCaseHost.FileName, .. EngineCaseHost.PrefixArguments, EngineDiagnosticsCases.StubArgument, mode];
+
+    /// <summary>Every text a frozen value holds, through its dictionaries and sequences.</summary>
+    private static IEnumerable<string> Texts(object? value) => value switch
+    {
+        string text => [text],
+        IDictionary map => map.Values.Cast<object?>().SelectMany(Texts),
+        IEnumerable list => list.Cast<object?>().SelectMany(Texts),
+        _ => [],
+    };
 
     /// <summary>Converts a member to invariant text.</summary>
     private static string Text(object? container, string name) => Convert.ToString(DeliveryCmdletCases.Member(container!, name), System.Globalization.CultureInfo.InvariantCulture) ?? "";

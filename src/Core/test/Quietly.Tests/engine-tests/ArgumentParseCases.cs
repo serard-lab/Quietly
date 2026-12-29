@@ -104,6 +104,9 @@ internal static class ArgumentParseCases
                 ("InvalidLogFile: name a file.", ["-LogFile", "logs/", "exe"]),
                 ("InvalidLogFile: name a file.", ["-Script", "s.ps1", "-LogFile", " ", "-OnOutput", block, "exe"]),
                 ("RecallReplayCannotExecute", ["-RecallId", "r", "-OnOutput", block, "-LogFile", "my.log"]),
+                ("CallbackMustBeScriptBlock: Redact", ["-Redact", "text", "exe"]),
+                ("CallbackMustBeScriptBlock: Redact", ["-Redact", null, "exe"]),
+                ("RecallReplayCannotExecute", ["-RecallId", "r", "-OnOutput", block, "-Redact", block]),
                 ("EmptyRecordDelimiter", ["-RecordDelimiter", "", "exe"]),
                 ("EmptyRecordDelimiter", ["-RecordDelimiter", null, "exe"]),
                 (InvalidDelimiter, ["-RecordDelimiter", "\n", "exe"]),
@@ -184,6 +187,21 @@ internal static class ArgumentParseCases
             // A saved script keeps the caller's spelling: the path is read again, from the caller's directory, when the script runs.
             Hashtable script = ReadQuietArgumentsCommand.Parse(["-Script", "s.ps1", "-LogFile", "logs/my.log", "-OnOutput", block, "exe"], caller, caller);
             Require(Equals(script["LogFile"], "logs/my.log"), "A script export changed the log file it was given: " + script["LogFile"]);
+            return Task.CompletedTask;
+        });
+
+        await run("the facade parser frames a redacted call in lines unless the caller frames it, and keeps the callback", () =>
+        {
+            Hashtable lines = ReadQuietArgumentsCommand.Parse(["-AsObject", "-redact", block, "exe"], directory, directory);
+            Require(ReferenceEquals(lines["Redact"], block) && Equals(lines["RecordDelimiter"], "LF") && !lines.ContainsKey("RecordByte"), "A redacted call without framing: " + lines["RecordDelimiter"]);
+            Hashtable pairs = ReadQuietArgumentsCommand.Parse(["-Redact", PSObject.AsPSObject(block), "-RecordDelimiter", "crlf", "exe"], directory, directory);
+            Require(Equals(pairs["RecordDelimiter"], "CRLF"), "A redacted call lost its delimiter: " + pairs["RecordDelimiter"]);
+            Hashtable split = ReadQuietArgumentsCommand.Parse(["-Redact", block, "-RecordByte", 0, "exe"], directory, directory);
+            Require(split["RecordByte"] is 0 && !split.ContainsKey("RecordDelimiter"), "A redacted call framed on a byte got lines as well");
+            Require(!ReadQuietArgumentsCommand.Parse(["-AsObject", "-OnOutput", block, "exe"], directory, directory).ContainsKey("RecordDelimiter"), "A call without -Redact was framed");
+            // A saved script keeps what the caller wrote: the default is applied again when the script runs.
+            Hashtable script = ReadQuietArgumentsCommand.Parse(["-Script", "s.ps1", "-Redact", block, "-OnOutput", block, "exe"], directory, directory);
+            Require(ReferenceEquals(script["Redact"], block) && !script.ContainsKey("RecordDelimiter"), "A script export framed the redacted call it saves");
             return Task.CompletedTask;
         });
 

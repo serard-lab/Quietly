@@ -8,7 +8,7 @@ Without an explicit capture option, stdout/stderr are read once, counted, dispat
 
 `-OnOutput`, `-OnStdOut` and `-OnStdErr` receive `(event, runtime)`. Each event goes to `-OnOutput` first and then to its matching stream callback when supplied. PTY delivers merged `terminal` events through `-OnOutput`. The callbacks share the same decoding and framing. Store required business information in `runtime.Data` and use `[void]` to discard method return values.
 
-`-OnComplete` receives the runtime and returns at most one business value. Use the unary comma to return an array as one value. If it returns no value, the existing `Data` is preserved. Each of the four options also accepts [several blocks](#attach-several-handlers). All callbacks can read the same `$runtime.Mode` and `$runtime.ArgvString`. The latter shows the supplied executable and native arguments, with quoting that preserves their boundaries.
+`-OnComplete` receives the runtime and returns at most one business value. Use the unary comma to return an array as one value. If it returns no value, the existing `Data` is preserved. Each of the four options also accepts [several blocks](#attach-several-handlers). All callbacks can read the same `$runtime.Mode` and `$runtime.ArgvString`. The latter shows the supplied executable and native arguments, with quoting that preserves their boundaries; under [`-Redact`](#redact-output) the registered values are masked in it.
 
 `$runtime.IsRecall` is a read-only Boolean. It is true during offline replay and false during a live invocation, including one that records with `-Recall` or `-SaveRecall`.
 
@@ -93,6 +93,7 @@ $result.Data
 - `Start()` checks the options as `quiet` does and stops with the same codes. The error of `Start()` wraps that of `quiet`: in a `catch` block, read the code in `$_.Exception.GetBaseException().Message`.
 - The call runs in `Script` mode unless you set `Mode`. Results come back when the call ends. To receive each result of a repeated call as it completes, use `quiet` with `-Timer`, `-Watch` or `-KeyPress`.
 - You can start the same call again. It then reuses the same `Data` object: set `DataFactory` instead to begin with a new one each time.
+
 ## Frame records
 
 Without a framing option, `-OnOutput` alone receives each native block as it was read: decoded text chunks, or raw blocks with `-Encoding Bytes`. With `-OnStdOut` or `-OnStdErr`, text is [cut into lines](#read-lines). Two options choose how a stream is cut into records. Use one or the other, never both (`RecordFramingConflict`).
@@ -138,7 +139,7 @@ $build = quiet -AsObject -LogFile ./build.log -RecordDelimiter LF -Data @{ Warni
 $restore = quiet -AsObject -LogFile ./restore.log dotnet restore
 ```
 
-- **The file holds the bytes the tool wrote.** A framed record is written as UTF-8 with the terminator the tool used: a line feed, a carriage return and a line feed, or the record byte. A last record that nothing ended gets no terminator. Without framing, each decoded chunk or raw block is written as it was read. Standard output and standard error, or the merged terminal stream, follow each other in the order Core read them. Nothing is added: no time, no stream name.
+- **The file holds the bytes the tool wrote.** A framed record is written as UTF-8 with the terminator the tool used: a line feed, a carriage return and a line feed, or the record byte. A last record that nothing ended gets no terminator. Without framing, each decoded chunk or raw block is written as it was read. Standard output and standard error, or the merged terminal stream, follow each other in the order Core read them. Text read with `-Encoding Utf16` is written as UTF-8 too. Nothing is added: no time, no stream name.
 - **Nothing else of the call changes.** `-LogFile` implies no framing and no stream mode, and the callbacks receive what they receive without it.
 - **The file is appended to.** It is created when missing, a later call writes after an earlier one, and each cycle of a [Watch](../src/Core/src/Quietly/README.md#watch-a-command) adds its output. The file is handed to the operating system after every native block, so it can be read while the call runs. Give each concurrent call its own file: Windows refuses a second writer, other systems do not.
 - **A relative path starts from the caller's location**, not from `-WorkingDirectory`. A [reusable script](#reusable-scripts) keeps the path as written and reads it from the location of whoever runs the script.
@@ -147,7 +148,57 @@ $restore = quiet -AsObject -LogFile ./restore.log dotnet restore
 - **The log stops with the analysis.** A record is written before the callbacks receive it. Once a callback has thrown, or a record could not be decoded or framed, nothing more is dispatched and nothing more is written: `Completeness.Analysis` is false and the file is partial.
 - **A call that a handler serves logs the handler's business calls.** The file receives what Core read from each inner call of role `Business`, in order. That is the machine format the handler asked the tool for, not what the tool prints for a person. Probes and observations are not logged. A `quiet` call made from a callback is another call: it logs only with a `-LogFile` of its own.
 - **A replay has nothing to log.** `-LogFile` with `-RecallId` fails with `RecallReplayCannotExecute`.
-- **The file is a raw copy of the output.** It holds whatever the tool printed, secrets included, and Quietly never deletes it.
+- **The file is a copy of the output.** It holds whatever the tool printed, secrets included unless [`-Redact`](#redact-output) masks them, and Quietly never deletes it.
+
+## Redact output
+
+`-Redact` names values that nothing of the call may show. Its callback registers a value with `$runtime.Redact(<value>, <label>)`. From then on Core writes `[REDACTED:<label>]` in its place, before any other callback, the log, a diagnostic or a delivery reads the output.
+
+```powershell
+$deploy = quiet -AsObject -Redact {
+    param($event, $runtime)
+    # The command line comes first, before the tool starts.
+    if ($event.Stream -eq 'command') { $runtime.Redact($env:API_TOKEN, 'token') }
+    # Then each line: a value found in one is masked in that line and in everything after it.
+    if ($event.Text -match '^session=(\S+)') { $runtime.Redact($Matches[1], 'session') }
+} -LogFile ./deploy.log -Data ([Collections.Generic.List[string]]::new()) -OnOutput {
+    param($event, $runtime)
+    $runtime.Data.Add($event.Text)        # 'session=[REDACTED:session]'
+} -OnComplete { param($runtime) , $runtime.Data.ToArray() } my-tool deploy --token $env:API_TOKEN
+
+$deploy.Redaction.Replacements            # values replaced in the output
+$deploy.Redaction.Labels['token']         # of which under one label
+```
+
+Core works in this order on every native block:
+
+1. It masks every registered value in the bytes, on every stream, in the [encoding](#choose-the-encoding-of-each-stream) of that stream. A value cut by two blocks is masked like any other: the end of a block that could be the start of a value waits for the bytes that settle it.
+2. It decodes and [frames](#frame-records) the block.
+3. It hands each record to `-Redact`, then masks in that record whatever the callback registered.
+4. It writes the record to [`-LogFile`](#log-output-to-a-file) and hands it to `-OnOutput`, `-OnStdOut` and `-OnStdErr`.
+
+- **The callback first reads the command line.** The event has `Stream` `command` and the `Text` that `$runtime.ArgvString` shows. It runs before any process starts, a version probe of a handler included. Afterwards `$runtime.ArgvString` shows the registered values masked.
+- **Then it reads each record**, with `Stream`, `Text` and `Bytes`. The `Bytes` of a text record are its UTF-8 form, whatever the encoding of the stream. A byte record that is no UTF-8 has no `Text`. `-Redact` frames text streams in lines, as `-RecordDelimiter LF` does, unless the call names a framing itself.
+- **A stream without records is never handed to the callback.** That is a `Bytes` stream without `-RecordByte`. Only values registered earlier are masked there: register them on the command line event.
+- **A value is masked from its registration on.** In the record being read, in every later block of every stream, in `$runtime.ArgvString` and in the `Error` messages of the call. What a callback or the log received before is not taken back. Register on the command line event every value known in advance.
+- **Matching is exact, on bytes.** A `Bytes` stream is matched as UTF-8: a tool that writes UTF-16 needs `-Encoding Utf16`. Another letter case, a decomposed accent, Base64, URL or JSON escapes are other values: register each form the tool can print. A line break inside a value matches a line feed and a carriage return with a line feed. A value of several lines is found in the bytes only, so register it before its first line is read.
+- **The longest value wins, and overlapping values go together.** Where two values start at the same place, the longer one is replaced. Values that overlap are replaced by one marker, the one of the first, so no part of a value stays readable beside the marker of another.
+- **A label is 1 to 64 letters, digits, underscores, dots or hyphens** (`InvalidRedactionLabel`). A value keeps one label; registering it again under the same label changes nothing.
+- **A value is a non-empty text that no marker contains** (`InvalidRedactionValue`). `RED`, `:` or the label itself cannot be redacted, and a label whose marker would contain a registered value is refused.
+- **A call tree redacts at most 256 values and 65536 bytes** of UTF-8, each line-ending form counted (`RedactionLimitExceeded`).
+- **A callback that fails stops the analysis.** A callback that throws, emits output or gets a refusal from `Redact` adds `RedactCallbackFailed` (phase `Redact`) and clears `Completeness.Analysis`. The record it was reading reaches no log and no callback, nothing is dispatched after it, and the tool is still read to its end. On the command line event nothing starts at all. The message is the code of the refusal, or the type of the exception and its script line. It is never the callback's own message, which could quote the record.
+- **Nested calls and handlers share the redaction.** Every `quiet` call made while the redacted call runs, from a callback or by the handler that serves it, masks the same values, and the records it frames go through `-Redact` as well. A nested call can pass a `-Redact` of its own: the caller's callback runs first, the nested one reads what it left and leaves with its call. The values stay for the whole tree. `$runtime.Redact` works in any callback of the tree and fails with `RedactUnavailable` outside one.
+- **`Redaction` on the result reports counts, never a value.** `Records`: command lines and records the callbacks read. `Replacements`: values replaced in the output. `Labels`: replacements per label, in the order of first use. Only a call that passed `-Redact` has the property, and a JSON or YAML delivery does not carry it.
+- **A redacted call takes no capture.** `-Recall` and `-SaveRecall` fail with `RedactCannotCaptureRecall`, also on a nested call, and `-Redact` with `-RecallId` fails with `RecallReplayCannotExecute`. A capture replayed by a callback of a redacted call is masked like the output of a tool.
+- **`Internal.Request` of the local result keeps the arguments as given.** It is never delivered or persisted.
+
+Redaction keeps known values out of what Quietly hands out. It is no boundary against the tool:
+
+- A value the callback did not register, or one the tool prints in another form, is shown.
+- The memory of the PowerShell session and of the tool still holds the values.
+- Core matches the bytes it reads. Over PTY those are the bytes the terminal layer produced, which can break a long value at the edge of the terminal.
+- The end of a block that could start a value is delivered late. A prompt that ends that way appears only when more output follows or the stream ends.
+- A mask inside something a handler must parse, such as a number or an identifier, makes that parse fail. That is the intended outcome.
 
 ## Pass a value to handlers and callbacks
 
@@ -340,6 +391,7 @@ supplies both event emission and per-machine presentation.
 - **Emit nothing from `-OnOutput`.** Incidental pipeline output is an error. Discard method return values with `[void]`.
 - **Return at most one value from each `-OnComplete` block.** Use the unary comma (`,$array`) to return an array as a single value.
 - **Know how records are cut.** `-OnStdOut` and `-OnStdErr` [read lines](#read-lines). `-OnOutput` alone receives chunks: set `-RecordDelimiter LF` for line-oriented tools, or `-RecordByte` for another separator: see [Frame records](#frame-records). Unfinished records are bounded by `MaxRecordBytes`.
+- **Register a secret before it is read.** [`-Redact`](#redact-output) masks a value from its registration on: register on the `command` event what is known in advance.
 - **Fail on unknown records.** Throw instead of guessing; an analyzer failure is reported through `Completeness.Analysis`.
 - **Callbacks must cooperate with cancellation.** A timeout stops the native process, but cannot forcibly interrupt a blocked PowerShell callback.
 

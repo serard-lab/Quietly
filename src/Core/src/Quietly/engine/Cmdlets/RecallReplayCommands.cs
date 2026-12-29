@@ -120,6 +120,7 @@ internal static class RecallReplayer
             if (!runtime.CompleteInvoked) runtime.CompleteAnalysis();
         }
         finally { QuietCallState.RecallDepth--; }
+        runtime.MaskErrors();
         bool analysisComplete = runtime.AnalysisComplete && capture.CaptureComplete && capture.SourceComplete && readComplete;
         object? original = native is not null && PSObject.AsPSObject(native).Properties["Execution"] is { } property ? property.Value : capture.SourceStatus;
         object? execution = CallerMetadata.Freeze(new Hashtable { ["State"] = "Finalized", ["Kind"] = "Recall", ["ElapsedMs"] = watch.Elapsed.TotalMilliseconds, ["Native"] = null, ["Original"] = original }, MetadataAdapter.Instance);

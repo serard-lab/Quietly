@@ -56,6 +56,7 @@
     <File Path="test/Quietly.Tests/Recall.Rtk.ps1" />
     <File Path="test/Quietly.Tests/Recall.Tests.ps1" />
     <File Path="test/Quietly.Tests/Recall.Tools.ps1" />
+    <File Path="test/Quietly.Tests/Redaction.Tests.ps1" />
     <File Path="test/Quietly.Tests/Script.Tests.ps1" />
     <File Path="test/Quietly.Tests/SecondPass.Tests.ps1" />
     <File Path="test/Quietly.Tests/Startup.Probe.ps1" />
