@@ -187,7 +187,9 @@ function Invoke-QuietConfigurationDeliveryEngine {
             $buildProperties=@('-p:TargetFrameworks=net11.0','-p:UseAppHost=false','--artifacts-path',([IO.Path]::Combine($directory,'artifacts')))
             $phases=[ordered]@{
                 Restore=@('restore',$project,'-p:NuGetAudit=false','--source',$offlineFeed,'--nologo')+$buildProperties
-                Build=@('build',$project,'--no-restore','-f','net11.0','-c','Release','-o',([IO.Path]::Combine($directory,'out')),'--nologo')+$buildProperties
+                # A mutant may leave code unreachable (CS0162). The cases judge it, not the compiler, so only this build relaxes
+                # the TreatWarningsAsErrors of the copied Directory.Build.props.
+                Build=@('build',$project,'--no-restore','-f','net11.0','-c','Release','-o',([IO.Path]::Combine($directory,'out')),'--nologo','-p:TreatWarningsAsErrors=false')+$buildProperties
             }
             foreach($phase in $phases.Keys){
                 $diagnostics=[Collections.Generic.Queue[string]]::new()

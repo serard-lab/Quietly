@@ -102,7 +102,7 @@ Relative YAML paths resolve against the configuration file directory. Only a lea
 ./scripts/Invoke-WorkspaceCi.ps1 -Suite ConfigurationDelivery -SkipBuild
 ```
 
-The suite uses owned temporary configuration and database files, both hosting modes, generated Unicode and scalar properties, malformed YAML/UTF-8 inputs, and targeted PowerShell/C# source mutants. It also exercises historical SQLite fixtures and transaction conflicts for the [delivery measurement contract](README-measurements-delivery-identity.md). See the [local test guide](README-qualification-local.md) for the visible monitor and reports.
+The suite uses owned temporary configuration and database files, both hosting modes, generated Unicode and scalar properties, malformed YAML/UTF-8 inputs, and targeted PowerShell/C# source mutants. It also exercises historical SQLite fixtures and transaction conflicts for the [delivery measurement contract](README-measurements-delivery-identity.md). A C# mutant may leave code unreachable, so only the mutant builds pass `TreatWarningsAsErrors=false`; the product build stays strict. See the [local test guide](README-qualification-local.md) for the visible monitor and reports.
 
 <!-- credits:begin -->
 ## Credits
