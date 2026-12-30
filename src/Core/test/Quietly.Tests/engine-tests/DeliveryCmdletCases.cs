@@ -28,6 +28,8 @@ internal static class DeliveryCmdletCases
             ("Read-QuietArguments", typeof(ReadQuietArgumentsCommand)), ("New-QuietCall", typeof(NewQuietCallCommand)),
             ("Invoke-QuietCall", typeof(InvokeQuietCallCommand)), ("Export-QuietCallScript", typeof(ExportQuietCallScriptCommand)), ("Invoke-QuietRecall", typeof(InvokeQuietRecallCommand)),("Register-QuietHandler", typeof(RegisterQuietHandlerCommand)), ("Unregister-QuietHandler", typeof(UnregisterQuietHandlerCommand)),
             ("Get-QuietHandler", typeof(GetQuietHandlerCommand)), ("Resolve-QuietHandler", typeof(ResolveQuietHandlerCommand)),
+            ("Register-QuietOutputHandler", typeof(RegisterQuietOutputHandlerCommand)), ("Unregister-QuietOutputHandler", typeof(UnregisterQuietOutputHandlerCommand)),
+            ("Get-QuietOutputHandler", typeof(GetQuietOutputHandlerCommand)),
             ("Get-QuietlyGain", typeof(GetQuietlyGainCommand)), ("Repair-QuietlyMeasurementPrivacy", typeof(RepairQuietlyMeasurementPrivacyCommand)),
             ("Add-QuietAgentInstruction", typeof(AddQuietAgentInstructionCommand)), ("Get-QuietAgentInstruction", typeof(GetQuietAgentInstructionCommand)), ("New-QuietModule", typeof(NewQuietModuleCommand)) })
             state.Commands.Add(new SessionStateCmdletEntry(name, type, null));

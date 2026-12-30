@@ -62,7 +62,7 @@ Tests independently prepared repositories, hook counts and local bare push targe
         $schema=[IO.Path]::Combine($WorkspaceRoot,'src/Git/src/Quietly.Git/metadata/Git.ArgumentSchema.json')
         $r=quiet -AsObject -Data ([Text.StringBuilder]::new()) -OnOutput {param($event,$runtime)if($event.Stream -eq 'stdout'){[void]$runtime.Data.Append($event.Text)}} -OnComplete {param($runtime)$runtime.Data.ToString()|ConvertFrom-Json} $dotnet $assembly $schema
         Assert-QuietEqual $r.Outcome Success 'Compiled Git suite process'
-        Assert-QuietEqual $r.Data.Passed 67 'Compiled Git independent cases'
+        Assert-QuietEqual $r.Data.Passed 73 'Compiled Git independent cases'
         Assert-QuietEqual $r.Data.Failed 0 'Compiled Git independent failures'
     }
     $cases['status distinguishes unborn state and Unicode untracked paths']={
