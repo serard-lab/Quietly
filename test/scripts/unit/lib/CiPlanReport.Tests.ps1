@@ -120,4 +120,15 @@ Unselected scopes were not tested. Build/cache preparation is separate from qual
         @(Get-ChildItem -LiteralPath $directory -Force).Name | Should -BeExactly @('plan.md')
         [IO.Directory]::Exists($target) | Should -BeTrue
     }
+
+    It 'refuses a step summary without the bundle directory it belongs to, and writes nothing' {
+        $target=[IO.Path]::Combine($TestDrive,'alone','plan.md')
+        $summary=[IO.Path]::Combine($TestDrive,'alone','summary.md')
+        { Write-QuietCiPlanReport -Plan (& $newPlan) -MarkdownPath $target -SummaryPath $summary -Confirm:$false } | Should -Throw -ErrorId 'AmbiguousParameterSet,Write-QuietCiPlanReport'
+        [IO.Directory]::Exists([IO.Path]::GetDirectoryName($target)) | Should -BeFalse
+    }
+
+    It 'asks for the bundle directory when neither a directory nor a Markdown path is given' {
+        { Write-QuietCiPlanReport -Plan (& $newPlan) -Confirm:$false } | Should -Throw -ErrorId 'MissingMandatoryParameter,Write-QuietCiPlanReport'
+    }
 }

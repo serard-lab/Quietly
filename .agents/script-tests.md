@@ -32,6 +32,7 @@ pwsh -NoProfile -File scripts/Invoke-ContainerScriptsTests.ps1 -Coverage # Linux
 | `support/` | seeded property and fuzz helpers | replay with `-Seed` |
 
 - Import a library with `Import-QuietTestLibrary -Name <Library>`, never through a relative path.
+- Write the name of each `support/` module that the test loads in the test file, as `'Generators.psm1'` or `'Generators'`. A change of a script that the module names selects the test, and the mutation targets it judges, [through that name](../docs/scripts/lib/ScriptsImpact.md#support-modules).
 - Test an argument completer with `Get-QuietTestCompletion`. Never call `TabExpansion2` in the test process.
 - Test a preview with `Invoke-QuietTestScript` too. Only `pwsh -File` makes `-WhatIf` the preference of the global scope, which every library and imported module reads; `Invoke-QuietTestEntryPoint` calls the entry point and leaves it off.
 - Test fixtures preserve the imported library graph. Module-bound doubles and mutations run in their owning module and restore adapters after use.
@@ -64,9 +65,11 @@ A header sits on a line of its own near the top of the test file.
 - Every new export is covered by a test, or explicitly baselined in `coverage.inventory.json`. That list may only shrink (`ScriptsInventory` check).
 - A new or changed library is a module of `test/scripts/psmutant.config.json`, mutated by PSMutant with all 14 operators against its unit tests. Every module scores 100 % with no survivor (`thresholds.break`).
 - A new module goes at the end of `mutate`. Declare `_minutes` only for a module measured at two minutes or more on GitHub, and list under `_windows` a module with Windows-only lines. How `tooling-ci.yml` batches the modules: the configuration linked below.
+- PSMutant judges a default or a validation of `param()` only when the first statement of the body shares that line: [why](../docs/scripts/Invoke-ScriptsMutation.md#configuration). Write it so in a module you change.
 - Kill a surviving mutant with a test. Prove a true equivalent once, under `equivalents` or with an [inline PSMutant-Equivalent comment](../docs/scripts/Invoke-ScriptsMutation.md#configuration). PSMutant rejects stale declarations.
 - List the survivors a CI run counts from its downloaded batch artifacts, on a checkout of the tested revision: `scripts/Get-ScriptMutationSurvivors.ps1 -ReportRoot <dir>`.
 - Mutation judges the unit and integration tests, it does not replace them: a module's `tests` are its unit tests only.
+- A mutant runs the `tests` of its module in their order, until one fails. Keep the tests that start a child process in files of their own, listed last, as `ScriptsTestWorkers.Processes.Tests.ps1`: [why](../docs/scripts/Invoke-ScriptsMutation.md#configuration). Review checks it.
 - `ScriptAnalyzer` blocks new PSScriptAnalyzer findings and stale baseline entries.
 
 ```json

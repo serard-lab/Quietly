@@ -349,12 +349,47 @@ Describe 'Get-QuietScriptsImpact' {
             $reasonOf={param($Impact,[string]$Name)@($Impact.Reasons|Where-Object Name -CEQ $Name|ForEach-Object {$_.Reason}) -join '|'}
         }
 
-        It 'selects everything as a runner change when a support module names the changed script' {
-            $variantRoot=& $variant @{'test/scripts/support/Helper.psm1'="Import-QuietTestLibrary -Name B`nfunction Get-H { }"}
-            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/B.psm1')
-            $impact.AllTests|Should -BeTrue
-            $impact.AllTargets|Should -BeTrue
-            & $reasonOf $impact 'unit/C.Tests.ps1'|Should -BeExactly 'scripts/lib/B.psm1: TestRunnerChanged'
+        It 'selects, for a script that a support module names, the tests that hold the name of that module: <Case>' -ForEach @(
+            @{Case='its file name';Holder="Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'..','support','Helper.psm1'))";Reached=$true}
+            @{Case='its name without the extension, for a path built at run time';Holder="foreach(`$name in 'Helper'){Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'..','support',`$name+'.psm1'))}";Reached=$true}
+            @{Case='the name of a support module that holds it';Holder="Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'..','support','Relay.psm1'))";Reached=$true}
+            @{Case='the name of another support module';Holder="Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'..','support','Apart.psm1'))";Reached=$false}
+            @{Case='its name in another case';Holder="Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'..','support','helper.psm1'))";Reached=$false}
+            @{Case='no name of a support module';Holder='';Reached=$false}
+        ) {
+            $variantRoot=& $variant @{
+                # The module holds its own name too.
+                'test/scripts/support/Helper.psm1'="# Helper`nImport-QuietTestLibrary -Name Unused`nfunction Get-H { }"
+                'test/scripts/support/Relay.psm1'="Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'Helper.psm1'))"
+                'test/scripts/support/Apart.psm1'='function Get-P { }'
+                'test/scripts/unit/C.Tests.ps1'=$Holder+"`n`$null=Import-QuietTestLibrary 'C'`nDescribe c { }"
+            }
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/Unused.psm1')
+            $impact.AllTests|Should -BeFalse -Because 'a support module is not the test runner'
+            $impact.AllTargets|Should -BeFalse
+            $impact.TestFiles -join ','|Should -BeExactly $(if($Reached){'unit/All.Tests.ps1,unit/C.Tests.ps1'}else{'unit/All.Tests.ps1'})
+            $impact.MutationTargets -join ','|Should -BeExactly $(if($Reached){'C'}else{''}) -Because 'a target follows its unit tests'
+            & $reasonOf $impact 'unit/C.Tests.ps1'|Should -BeExactly $(if($Reached){'scripts/lib/Unused.psm1: ReachesScript'}else{''})
+            & $reasonOf $impact 'C'|Should -BeExactly $(if($Reached){'scripts/lib/Unused.psm1: ReachesTarget'}else{''})
+        }
+
+        It 'takes no test file that another test names for a support module' {
+            $variantRoot=& $variant @{'test/scripts/unit/A.Tests.ps1'="# The same cases as C.Tests.ps1.`nImport-QuietTestLibrary -Name A`nDescribe a { }"}
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/D.psm1')
+            $impact.TestFiles -join ','|Should -BeExactly 'unit/All.Tests.ps1,unit/C.Tests.ps1' -Because 'only the modules of support/ are reached by their name'
+            $impact.MutationTargets -join ','|Should -BeExactly 'C'
+        }
+
+        It 'selects every test that holds the name of the support module, and no other' {
+            $load="Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'..','support','Helper.psm1'))`n"
+            $variantRoot=& $variant @{
+                'test/scripts/support/Helper.psm1'="Import-QuietTestLibrary -Name Unused`nfunction Get-H { }"
+                'test/scripts/unit/A.Tests.ps1'=$load+"Import-QuietTestLibrary -Name A`nDescribe a { }"
+                'test/scripts/integration/Entry.Tests.ps1'=$load+'Describe e { }'
+            }
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/Unused.psm1')
+            $impact.TestFiles -join ','|Should -BeExactly 'integration/Entry.Tests.ps1,unit/A.Tests.ps1,unit/All.Tests.ps1'
+            $impact.MutationTargets -join ','|Should -BeExactly 'A'
         }
 
         It 'selects a target whose module alone reaches the changed script' {

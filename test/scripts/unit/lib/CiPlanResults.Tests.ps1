@@ -102,6 +102,23 @@ Describe 'Assert-QuietCiPlanResults' {
         (Assert-QuietCiPlanResults -Needs $needs).Ready|Should -BeTrue
     }
 
+    It 'requires prepared images for a plan that asks for them: <Label>' -ForEach @(
+        @{Label='skipped';Images='skipped';Asked='true';Expected='CiPlanImagesRequired'}
+        @{Label='absent';Images='<absent>';Asked='true';Expected='CiPlanImagesRequired'}
+        @{Label='failed';Images='failure';Asked='true';Expected="CiPlanImagesRequired`nCiPlanJobFailed: images"}
+        @{Label='written in another case';Images='Success';Asked='true';Expected="CiPlanImagesRequired`nCiPlanJobFailed: images"}
+        @{Label='prepared';Images='success';Asked='true';Expected=''}
+        @{Label='not asked for';Images='skipped';Asked='false';Expected=''}
+        @{Label='asked for in another case, which asks for nothing';Images='skipped';Asked='True';Expected=''}
+    ) {
+        $flag=@{};$result=@{}
+        foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}
+        $needs=& $newNeeds @{plan='success';'source-checks'='success'} $flag $result $(if($Images -ceq '<absent>'){@{}}else{@{images=$Images}})
+        $needs.plan.outputs['run_images']=$Asked
+        $observed=& $observedIssues $needs
+        (@($observed) -join "`n")|Should -BeExactly $Expected
+    }
+
     It 'reads the jobs as the dictionaries that Assert-CiPlanResults.ps1 parses from JSON' {
         $flag=@{};$result=@{}
         foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}

@@ -36,7 +36,7 @@ Get-QuietScriptMutationSurvivors -Modules $config.Modules -Results @(Read-QuietS
 | --- | --- |
 | `no report` | PSMutant wrote no report. |
 | `mode <mode>` | The run was `Partial` (deadline) or `Changed`, not a full run. |
-| `<Name> <score>, <n> survived` | A module has a survivor, or a score below 100 %. PSMutant rounds a score to one decimal, so a module with one survivor among thousands of mutants can show `100 %`: the survivors decide. |
+| `<Name> <score>, <n> survived` | A module has a survivor, or a score below 100 %. The survivors decide: before 0.10 PSMutant rounded a score to one decimal, so a module with one survivor among thousands of mutants showed `100 %`. |
 | `unselected file <path>` | The report scores a file outside the selection. The comparison is case-sensitive. |
 | `<n> stale equivalents` | Declared equivalents that no longer match a mutant. |
 | `<n> runtime errors` | Mutants whose test run failed to start. |

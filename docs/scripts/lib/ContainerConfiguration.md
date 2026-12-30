@@ -53,7 +53,7 @@ scriptsTests:
   - `container` runs a snapshot of the checkout in the image through [ContainerScriptsTests.psm1](ContainerScriptsTests.md), pulling a missing image. It fails without a runtime (`ScriptsTestContainerUnavailable`).
   - `auto` uses a container only for an interactive run, when a runtime is found and the image is already local, and never pulls. A `-Headless` (CI) run stays on the host its workflow chose.
   - A selection by name or tag, or another scripts root (a mutant copy), stays on the host; `container` then fails (`ScriptsTestContainerUnsupported`).
-  - On Windows, the tests the container skipped run again on the host afterwards: see [Invoke-ScriptsTests.psm1](Invoke-ScriptsTests.md).
+  - On Windows, the tests the container skipped run again on the host afterwards: see [ScriptsTestLocation.psm1](ScriptsTestLocation.md).
 - **`scriptsTests.quietly`**
   - `auto` runs each work item through `Invoke-Quietly` when the checkout's Core engine is built and current.
   - `on` fails before any effect without that engine (`ScriptsTestQuietlyUnavailable`).

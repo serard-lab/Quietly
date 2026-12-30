@@ -349,7 +349,7 @@ Describe 'Get-QuietCiImpact' {
     It 'runs every companion and the full tooling for an input that every qualification job reads' {
         $null=Invoke-QuietProperty -Name 'impact-shared' -Seed $seed -Count 30 -Generator {param($random)
             $name=New-QuietRandomString $random
-            $path=Get-QuietRandomItem $random @(('.github/actions/'+$name+'/action.yml'),('.github/containers/'+$name),('build-deps-powershell/'+$name+'.lock'),'build/companions.yaml','build/zig.lock.json','.gitattributes','LICENSE')
+            $path=Get-QuietRandomItem $random @(('.github/containers/'+$name),('build-deps-powershell/'+$name+'.lock'),'build/companions.yaml','build/zig.lock.json','.gitattributes','LICENSE')
             [pscustomobject]@{Catalogue=(& $newCatalogue $random);Path=$path}
         } -Property {param($case)
             $result=& $impact $case.Catalogue @($case.Path)
@@ -421,8 +421,9 @@ Describe 'Get-QuietCiImpact' {
         @{Path='.github/workflows/zzz-ci.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='.github/workflows/Tooling-ci.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='.github/workflows/tooling-ci.ymlx.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
-        # The entry point of a pull request run, even when the checkout does not hold it.
-        @{Path='.github/workflows/companions-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
+        # The entry point of a pull request run, even when the checkout does not hold it: every companion, and the
+        # script tests that read its file, but no full tooling.
+        @{Path='.github/workflows/companions-ci.yml';ScriptInput=$true;Workflow=$true;Tooling=$false;Full='Core,Git';Conservative=$true}
         @{Path='scripts/New-RunProfile.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/Invoke-RunProfile.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/lib/RunProfileStore.psm1';Script=$true;Tooling=$false;Full='';Conservative=$false}
@@ -459,8 +460,9 @@ Describe 'Get-QuietCiImpact' {
         @{Path='build/development-workstation.lock.json';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='build/script-shouldprocess.json';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='build/vscode-extensions.json';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        # An action that no workflow of this checkout uses: only the script tests read it.
+        @{Path='.github/actions/bootstrap/action.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
         # Read by every qualification job.
-        @{Path='.github/actions/bootstrap/action.yml';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='.github/containers/build-powershell.sh';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='build/companions.yaml';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='build/ci-images.lock.json';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
@@ -494,6 +496,9 @@ Describe 'Get-QuietCiImpact' {
         # So is a file that only the scripts and their tests read.
         (@($result.ScriptInputPaths) -join ',')|Should -BeExactly $(if($ScriptInput){$Path}else{''})
         ,$result.ScriptInputPaths|Should -BeOfType [string[]]
+        # Only a changed workflow of the pull request run leaves companions to WorkflowSuites.
+        (@($result.WorkflowSuites) -join ',')|Should -BeExactly $(if($Workflow){$Full}else{''})
+        ,$result.WorkflowSuites|Should -BeOfType [string[]]
         if($Shared){(@($result.Reasons|ForEach-Object {$_.Input+'|'+$_.Companion+'|'+$_.Action+'|'+$_.Reason}) -join ',')|Should -BeExactly ($Path+'|*|full|SharedInputChanged')}
     }
 
@@ -655,18 +660,58 @@ Describe 'Get-QuietCiImpact' {
             @($names) -join ','|Should -BeExactly 'companions-ci.yml'
         }
 
-        It 'qualifies everything for <File>, which a pull request run executes' -ForEach @(
+        It 'qualifies every companion for <File>, which a pull request run executes, and hands it to the script tests without the full tooling' -ForEach @(
             @{File='companions-ci.yml'},@{File='ci.yml'},@{File='nested.yml'},@{File='gone.yml'},@{File='deep-er_1.x.yml'}
         ) {
             $script:catalogue=$workflowCatalogue
             $path='.github/workflows/'+$File
             $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths @($path)
             (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
-            $result.RunTooling|Should -BeTrue
+            (@($result.WorkflowSuites) -join ',')|Should -BeExactly 'Core,Git' -Because 'nothing but the workflow selected them'
+            $result.RunProducts|Should -BeTrue
+            $result.RunTooling|Should -BeFalse -Because 'a workflow holds no script that the mutation judges'
             $result.ConservativeFull|Should -BeTrue
             @($result.SmokeSuites).Count|Should -Be 0
-            @($result.ScriptInputPaths).Count|Should -Be 0
+            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly $path
             (@($result.Reasons|ForEach-Object {$_.Input+'|'+$_.Companion+'|'+$_.Action+'|'+$_.Reason}) -join ',')|Should -BeExactly ($path+'|*|full|QualificationWorkflowChanged')
+        }
+
+        It 'leaves to WorkflowSuites <Workflow>, which <Label> does not select beside a workflow of the pull request run' -ForEach @(
+            @{Label='a Git source';Paths=@('.github/workflows/ci.yml','src/Git/src/Quietly.Git/a.ps1');Workflow='Core'}
+            @{Label='a Core source listed first';Paths=@('src/Core/src/Quietly/a.ps1','.github/workflows/ci.yml');Workflow='Git'}
+            @{Label='a source of each companion';Paths=@('src/Core/src/Quietly/a.ps1','.github/workflows/ci.yml','src/Git/src/Quietly.Git/a.ps1');Workflow=''}
+            @{Label='a shared input';Paths=@('.github/workflows/ci.yml','build/companions.yaml');Workflow=''}
+            @{Label='a repository script';Paths=@('scripts/lib/A.psm1','.github/workflows/ci.yml');Workflow='Core,Git'}
+            @{Label='a second workflow of the run';Paths=@('.github/workflows/nested.yml','.github/workflows/ci.yml');Workflow='Core,Git'}
+        ) {
+            $script:catalogue=$workflowCatalogue
+            $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths $Paths
+            (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
+            (@($result.SelectedSuites) -join ',')|Should -BeExactly 'Core,Git'
+            $result.Suite|Should -BeExactly 'Selected'
+            @($result.SmokeSuites).Count|Should -Be 0 -Because 'a companion that the workflow qualifies in full is never smoked'
+            (@($result.WorkflowSuites) -join ',')|Should -BeExactly $Workflow
+            ,$result.WorkflowSuites|Should -BeOfType [string[]]
+        }
+
+        It 'leaves no companion to WorkflowSuites for <Label>' -ForEach @(
+            @{Label='a Core source';Paths=@('src/Core/src/Quietly/a.ps1')}
+            @{Label='a shared input';Paths=@('build/companions.yaml')}
+            @{Label='a workflow that no pull request run executes';Paths=@('.github/workflows/other.yml')}
+            @{Label='the workflow of the tooling';Paths=@('.github/workflows/tooling-ci.yml')}
+            @{Label='a documentation file';Paths=@('docs/a.md')}
+        ) {
+            $script:catalogue=$workflowCatalogue
+            $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths $Paths
+            $result.WorkflowSuites.Count|Should -Be 0
+            ,$result.WorkflowSuites|Should -BeOfType [string[]]
+        }
+
+        It 'leaves no companion to WorkflowSuites on a manual dispatch' {
+            $script:catalogue=$workflowCatalogue
+            $result=Get-QuietCiDispatchImpact -WorkspaceRoot $workflowRoot -Suite all
+            $result.WorkflowSuites.Count|Should -Be 0
+            ,$result.WorkflowSuites|Should -BeOfType [string[]]
         }
 
         It 'hands <File>, which no pull request run executes, to the script tests' -ForEach @(
@@ -686,11 +731,166 @@ Describe 'Get-QuietCiImpact' {
             $script:catalogue=$workflowCatalogue
             Mock -ModuleName CiImpact Get-QuietCiPullRequestWorkflows {,[Collections.Generic.HashSet[string]]::new([string[]]@('companions-ci.yml','ci.yml'),[StringComparer]::Ordinal)}
             $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths @('.github/workflows/other.yml','.github/workflows/ci.yml','.github/workflows/unreached.yml')
-            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly '.github/workflows/other.yml,.github/workflows/unreached.yml'
+            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly '.github/workflows/other.yml,.github/workflows/ci.yml,.github/workflows/unreached.yml'
             $result.ConservativeFull|Should -BeTrue
+            (@($result.Reasons|ForEach-Object {$_.Input+'|'+$_.Reason}) -join ',')|Should -BeExactly '.github/workflows/ci.yml|QualificationWorkflowChanged'
             Should -Invoke -ModuleName CiImpact Get-QuietCiPullRequestWorkflows -Times 1 -Exactly -ParameterFilter {$WorkspaceRoot -ceq $workflowRoot}
             $null=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths @('docs/a.md','.github/workflows/tooling-ci.yml','.github/workflows/core-ci.yml','build/companions.yaml')
             Should -Invoke -ModuleName CiImpact Get-QuietCiPullRequestWorkflows -Times 1 -Exactly
+        }
+    }
+
+    Context 'local actions of a pull request run' {
+        BeforeAll {
+            # companions-ci.yml calls linux-images.yml and ci.yml. other.yml is called by none. layers and inner use each
+            # other, as loop-a and loop-b do. gone has no file. A comment uses nothing.
+            $actionRoot=[IO.Path]::Combine($TestDrive,'action-closure')
+            $actionFiles=[ordered]@{
+                '.github/workflows/companions-ci.yml'="jobs:`n  images:`n    uses: ./.github/workflows/linux-images.yml`n  products:`n    uses: ./.github/workflows/ci.yml`n  plan:`n    steps:`n      - uses: ./.github/actions/setup`n      - name: quoted`n        uses: `"./.github/actions/quoted`"   # with a comment`n      # - uses: ./.github/actions/commented`n      - uses: ./.github/actions/gone`n      - uses: ./.github/Actions/cased`n      - uses: ./.github/actions/trailing and more`n      - uses: x/.github/actions/elsewhere`n"
+                '.github/workflows/linux-images.yml'="jobs:`n  prepare:`n    steps:`n      - uses: ./.github/actions/setup`n`t- uses: ./.github/actions/layers/`r`n      - uses: './.github/actions/group/deep'`n"
+                '.github/workflows/ci.yml'="jobs:`n  test:`n    steps:`n      - uses: ./.github/actions/loop-a`n"
+                '.github/workflows/other.yml'="jobs:`n  other:`n    steps:`n      - uses: ./.github/actions/unreached`n"
+                '.github/actions/setup/action.yml'="runs:`n  steps:`n    - uses: actions/checkout@0000000000000000000000000000000000000000 # v1`n"
+                '.github/actions/layers/action.yml'="runs:`n  steps:`n    - uses: ./.github/actions/inner`n"
+                '.github/actions/inner/action.yaml'="runs:`n  steps:`n    - uses: ./.github/actions/layers`n    - uses: ./.github/actions/leaf`n"
+                '.github/actions/loop-a/action.yml'="runs:`n  steps:`n    - uses: ./.github/actions/loop-b`n"
+                '.github/actions/loop-b/action.yml'="runs:`n  steps:`n    - uses: ./.github/actions/loop-a`n"
+                '.github/actions/unreached/action.yml'="runs:`n  steps:`n    - uses: ./.github/actions/behind-unreached`n"
+            }
+            # Written as they are: linux-images.yml ends a use with CR LF, which New-QuietTestFile would turn into LF.
+            foreach($entry in $actionFiles.GetEnumerator()){
+                $file=[IO.Path]::Combine($actionRoot,$entry.Key)
+                $null=[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+                [IO.File]::WriteAllText($file,$entry.Value,[Text.UTF8Encoding]::new($false))
+            }
+            $actionCatalogue=[pscustomobject]@{Configuration=[pscustomobject]@{Path='c';SHA256=('0'*64);Base='Core';
+                Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';requires=@();Image='base'};Git=[pscustomobject]@{Name='Git';requires=@('Core');Image='overlay'}}
+                Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='T.Core'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='T.Git'}}}
+                Modules=@((New-QuietCiProject Core),(New-QuietCiProject Git))}
+            $newActionMap={param([Collections.IDictionary]$Users)
+                $map=[Collections.Generic.Dictionary[string,Collections.Generic.HashSet[string]]]::new([StringComparer]::Ordinal)
+                foreach($key in $Users.Keys){$map.Add($key,[Collections.Generic.HashSet[string]]::new([string[]]@($Users[$key]),[StringComparer]::Ordinal))}
+                ,$map
+            }
+        }
+
+        It 'maps every used action to the workflows that use it, directly or through another action' {
+            $map=& (Get-Module CiImpact) {param($Root)Get-QuietCiActionWorkflows -WorkspaceRoot $Root -Workflows (Get-QuietCiPullRequestWorkflows -WorkspaceRoot $Root)} $actionRoot
+            ,$map|Should -BeOfType ([Collections.Generic.Dictionary[string,Collections.Generic.HashSet[string]]])
+            $text=@(foreach($key in ($map.Keys|Sort-Object -CaseSensitive)){$key+'='+(@($map[$key]|Sort-Object -CaseSensitive) -join '+')}) -join ','
+            $text|Should -BeExactly (@(
+                '.github/actions/gone=companions-ci.yml','.github/actions/group/deep=linux-images.yml','.github/actions/inner=linux-images.yml'
+                '.github/actions/layers=linux-images.yml','.github/actions/leaf=linux-images.yml','.github/actions/loop-a=ci.yml','.github/actions/loop-b=ci.yml'
+                '.github/actions/quoted=companions-ci.yml','.github/actions/setup=companions-ci.yml+linux-images.yml'
+            ) -join ',')
+            $map.ContainsKey('.github/actions/Setup')|Should -BeFalse -Because 'an action directory keeps its case'
+            $map['.github/actions/setup'].Contains('CI.yml')|Should -BeFalse -Because 'a workflow file name keeps its case'
+        }
+
+        It 'maps nothing without workflows' {
+            $none=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            $map=& (Get-Module CiImpact) {param($Root,$Workflows)Get-QuietCiActionWorkflows -WorkspaceRoot $Root -Workflows $Workflows} $actionRoot $none
+            $map.Count|Should -Be 0
+            $map=& (Get-Module CiImpact) {param($Root)Get-QuietCiActionWorkflows -WorkspaceRoot $Root -Workflows (Get-QuietCiPullRequestWorkflows -WorkspaceRoot $Root)} ([IO.Path]::Combine($TestDrive,'no-actions'))
+            $map.Count|Should -Be 0
+        }
+
+        It 'reads <Path> as <Scope> for <Label>' -ForEach @(
+            @{Label='no action';Users=@{};Path='.github/actions/a/action.yml';Scope='None'}
+            @{Label='another action';Users=@{'.github/actions/b'='ci.yml'};Path='.github/actions/a/action.yml';Scope='None'}
+            @{Label='an action whose name starts alike';Users=@{'.github/actions/a'='ci.yml'};Path='.github/actions/ab/action.yml';Scope='None'}
+            @{Label='an action in another case';Users=@{'.github/actions/A'='ci.yml'};Path='.github/actions/a/action.yml';Scope='None'}
+            @{Label='the directory of an action itself';Users=@{'.github/actions/a'='ci.yml'};Path='.github/actions/a';Scope='None'}
+            @{Label='the image preparation alone';Users=@{'.github/actions/a'='linux-images.yml'};Path='.github/actions/a/action.yml';Scope='Images'}
+            @{Label='a file beside the action';Users=@{'.github/actions/a'='linux-images.yml'};Path='.github/actions/a/lib/run.sh';Scope='Images'}
+            @{Label='another workflow alone';Users=@{'.github/actions/a'='ci.yml'};Path='.github/actions/a/action.yml';Scope='Shared'}
+            @{Label='a workflow named like the image preparation';Users=@{'.github/actions/a'='Linux-Images.yml'};Path='.github/actions/a/action.yml';Scope='Shared'}
+            @{Label='the image preparation and another workflow';Users=@{'.github/actions/a'=@('linux-images.yml','ci.yml')};Path='.github/actions/a/action.yml';Scope='Shared'}
+            @{Label='another workflow and the image preparation';Users=@{'.github/actions/a'=@('ci.yml','linux-images.yml')};Path='.github/actions/a/action.yml';Scope='Shared'}
+            @{Label='an inner action of the image preparation below one that another workflow uses';Users=[ordered]@{'.github/actions/a/b'='linux-images.yml';'.github/actions/a'='ci.yml'};Path='.github/actions/a/b/action.yml';Scope='Shared'}
+            @{Label='an outer action that another workflow uses above one of the image preparation';Users=[ordered]@{'.github/actions/a'='ci.yml';'.github/actions/a/b'='linux-images.yml'};Path='.github/actions/a/b/action.yml';Scope='Shared'}
+            @{Label='two nested actions of the image preparation';Users=[ordered]@{'.github/actions/a'='linux-images.yml';'.github/actions/a/b'='linux-images.yml'};Path='.github/actions/a/b/action.yml';Scope='Images'}
+            @{Label='an image action beside one that another workflow uses';Users=[ordered]@{'.github/actions/a'='linux-images.yml';'.github/actions/b'='ci.yml'};Path='.github/actions/a/action.yml';Scope='Images'}
+        ) {
+            $map=& $newActionMap $Users
+            (& (Get-Module CiImpact) {param($Map,$Path)Get-QuietCiActionScope -ActionWorkflows $Map -Path $Path} $map $Path)|Should -BeExactly $Scope
+        }
+
+        It 'prepares the Linux images alone for <Path>, which the image preparation alone uses' -ForEach @(
+            @{Path='.github/actions/layers/action.yml'},@{Path='.github/actions/inner/action.yaml'},@{Path='.github/actions/leaf/run.sh'},@{Path='.github/actions/group/deep/action.yml'}
+        ) {
+            $script:catalogue=$actionCatalogue
+            $result=Get-QuietCiImpact -WorkspaceRoot $actionRoot -ChangedPaths @($Path)
+            $result.PrepareImages|Should -BeExactly $true
+            $result.RunProducts|Should -BeFalse
+            $result.RunTooling|Should -BeFalse
+            $result.ConservativeFull|Should -BeFalse
+            $result.Suite|Should -BeExactly 'None'
+            @($result.FullSuites).Count+@($result.SmokeSuites).Count+@($result.BuildProjects).Count+@($result.ScriptPaths).Count|Should -Be 0
+            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly $Path
+            (@($result.Reasons|ForEach-Object {$_.Input+'|'+($_.Package ?? '<null>')+'|'+($_.Project ?? '<null>')+'|'+$_.Companion+'|'+$_.Action+'|'+$_.Reason}) -join ',')|Should -BeExactly ($Path+'|<null>|<null>|Linux images|images|ImageActionChanged')
+        }
+
+        It 'hands <Path>, which no pull request run uses, to the script tests' -ForEach @(
+            @{Path='.github/actions/unreached/action.yml'},@{Path='.github/actions/behind-unreached/action.yml'},@{Path='.github/actions/commented/action.yml'}
+            @{Path='.github/actions/group/action.yml'},@{Path='.github/actions/group/other/action.yml'},@{Path='.github/actions/layersx/action.yml'}
+            @{Path='.github/actions/cased/action.yml'},@{Path='.github/actions/trailing/action.yml'},@{Path='.github/actions/elsewhere/action.yml'}
+        ) {
+            $script:catalogue=$actionCatalogue
+            $result=Get-QuietCiImpact -WorkspaceRoot $actionRoot -ChangedPaths @($Path)
+            $result.PrepareImages|Should -BeExactly $false
+            $result.RunProducts|Should -BeFalse
+            $result.RunTooling|Should -BeFalse
+            $result.ConservativeFull|Should -BeFalse
+            @($result.Reasons).Count|Should -Be 0
+            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly $Path
+        }
+
+        It 'qualifies everything for <Path>, which another workflow of a pull request run uses' -ForEach @(
+            @{Path='.github/actions/setup/action.yml'},@{Path='.github/actions/quoted/action.yml'},@{Path='.github/actions/gone/action.yml'}
+            @{Path='.github/actions/loop-a/action.yml'},@{Path='.github/actions/loop-b/action.yml'}
+        ) {
+            $script:catalogue=$actionCatalogue
+            $result=Get-QuietCiImpact -WorkspaceRoot $actionRoot -ChangedPaths @($Path)
+            $result.PrepareImages|Should -BeExactly $false
+            (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
+            $result.RunTooling|Should -BeTrue
+            $result.ConservativeFull|Should -BeTrue
+            @($result.ScriptInputPaths).Count|Should -Be 0
+            (@($result.Reasons|ForEach-Object {$_.Input+'|'+$_.Companion+'|'+$_.Action+'|'+$_.Reason}) -join ',')|Should -BeExactly ($Path+'|*|full|SharedInputChanged')
+        }
+
+        It 'keeps the image preparation of one action beside everything that another selects' {
+            $script:catalogue=$actionCatalogue
+            $result=Get-QuietCiImpact -WorkspaceRoot $actionRoot -ChangedPaths @('.github/actions/layers/action.yml','.github/actions/setup/action.yml','.github/actions/unreached/action.yml')
+            $result.PrepareImages|Should -BeExactly $true
+            $result.ConservativeFull|Should -BeTrue
+            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly '.github/actions/layers/action.yml,.github/actions/unreached/action.yml'
+            (@($result.Reasons|ForEach-Object {$_.Reason}) -join ',')|Should -BeExactly 'ImageActionChanged,SharedInputChanged'
+        }
+
+        It 'prepares no image for a change that names no action' {
+            $script:catalogue=$actionCatalogue
+            (Get-QuietCiImpact -WorkspaceRoot $actionRoot -ChangedPaths @('docs/a.md','build/companions.yaml','.github/containers/a.sh')).PrepareImages|Should -BeExactly $false
+            (Get-QuietCiDispatchImpact -WorkspaceRoot $actionRoot -Suite all).PrepareImages|Should -BeExactly $false
+        }
+
+        It 'reads the workflows and the actions once for several changed actions, and never for a change elsewhere' {
+            $script:catalogue=$actionCatalogue
+            Mock -ModuleName CiImpact Get-QuietCiPullRequestWorkflows {,[Collections.Generic.HashSet[string]]::new([string[]]@('linux-images.yml'),[StringComparer]::Ordinal)}
+            Mock -ModuleName CiImpact Get-QuietCiActionWorkflows {
+                $map=[Collections.Generic.Dictionary[string,Collections.Generic.HashSet[string]]]::new([StringComparer]::Ordinal)
+                $map.Add('.github/actions/mocked',[Collections.Generic.HashSet[string]]::new([string[]]@('linux-images.yml'),[StringComparer]::Ordinal))
+                ,$map
+            }
+            $result=Get-QuietCiImpact -WorkspaceRoot $actionRoot -ChangedPaths @('.github/actions/mocked/action.yml','.github/actions/setup/action.yml','.github/actions/mocked/run.sh')
+            $result.PrepareImages|Should -BeExactly $true
+            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly '.github/actions/mocked/action.yml,.github/actions/setup/action.yml,.github/actions/mocked/run.sh'
+            Should -Invoke -ModuleName CiImpact Get-QuietCiPullRequestWorkflows -Times 1 -Exactly -ParameterFilter {$WorkspaceRoot -ceq $actionRoot}
+            Should -Invoke -ModuleName CiImpact Get-QuietCiActionWorkflows -Times 1 -Exactly -ParameterFilter {$WorkspaceRoot -ceq $actionRoot -and $Workflows.Count -eq 1 -and $Workflows.Contains('linux-images.yml')}
+            $null=Get-QuietCiImpact -WorkspaceRoot $actionRoot -ChangedPaths @('docs/a.md','build/companions.yaml','.github/containers/a.sh','scripts/a.ps1')
+            Should -Invoke -ModuleName CiImpact Get-QuietCiPullRequestWorkflows -Times 1 -Exactly
+            Should -Invoke -ModuleName CiImpact Get-QuietCiActionWorkflows -Times 1 -Exactly
         }
     }
 

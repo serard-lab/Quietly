@@ -289,6 +289,11 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             $flow | Should -BeNullOrEmpty
         }
 
+        It 'asks for the version when neither a version nor a receipt to resume is given' {
+            { Invoke-QuietScriptInvokeQuietRelease -WorkspaceRoot $workspace -Confirm:$false } | Should -Throw -ErrorId 'MissingMandatoryParameter,Invoke-QuietScriptInvokeQuietRelease'
+            $flow | Should -BeNullOrEmpty
+        }
+
         It 'rejects the malformed <Parameter> <Value>' -ForEach @(
             @{ Parameter = 'Remote'; Value = '-upstream' }
             @{ Parameter = 'Remote'; Value = 'up stream' }

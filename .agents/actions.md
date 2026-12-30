@@ -24,6 +24,8 @@ Shared steps of the workflows. Workflow rules: [workflows](workflows.md).
 
 ## Rules
 
+- A change to an action qualifies what the workflows that use it run in a pull request: see the local actions of [CiImpact](../docs/scripts/lib/CiImpact.md). `cache-ci-layers` prepares the Linux images and runs the script tests; an action that a product, build or tooling job uses qualifies everything.
+
 - A runner job prepares the pinned host before its first repository PowerShell: `setup-powershell` or `bootstrap` after checkout, or its own `Initialize-PowerShellHost.ps1` step. `WorkflowHygiene.Tests.ps1` checks it.
 - Every Windows job runs `Enable-WindowsSymbolicLinks.ps1` right after the pinned host, through `setup-powershell` or its own step. `WorkflowHygiene.Tests.ps1` checks it.
 - GitHub execution jobs initialize their Docker preset after checkout: see [environment](environment.md). A job that also needs the resource archives and the stable host uses `./.github/actions/bootstrap` instead of the three steps.

@@ -353,6 +353,11 @@ Describe 'Companion generation in process' {
             [IO.File]::Exists([IO.Path]::Combine($workspace.Root, 'started-branch')) | Should -BeFalse
         }
 
+        It 'refuses a branch to create together with -NoGitBranch, before it plans anything' {
+            { Invoke-QuietScriptNewQuietCompanion -Name Packer -WorkspaceRoot $workspace.Root -NativeLicensePath $workspace.Credits -GitBranch 'companion/packer' -NoGitBranch -Confirm:$false } |
+                Should -Throw -ErrorId 'AmbiguousParameterSet,Invoke-QuietScriptNewQuietCompanion'
+        }
+
         It 'refuses <Name>' -ForEach @(
             @{ Name = 'an explicit -NoGitBranch:$false'; Case = 'switch'; Expected = 'CompanionNoGitBranchRequiresTrue' }
             @{ Name = 'a YAML resource that is not ready'; Case = 'yaml'; Expected = 'CompanionYamlResourceNotReady*' }

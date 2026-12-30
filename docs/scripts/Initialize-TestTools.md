@@ -10,7 +10,7 @@ Prepares the checksum-pinned script test tools in an isolated cache, without glo
 
 - Pester 6.3.0, for [Invoke-ScriptsTests](Invoke-ScriptsTests.md) and [Invoke-ScriptsMutation](Invoke-ScriptsMutation.md);
 - PSScriptAnalyzer 1.25.0, for the [ScriptAnalyzer check](Test-ScriptAnalysis.md);
-- PSMutant 0.9.2 (MIT, [Fortigi/PSMutant](https://github.com/Fortigi/PSMutant)), for [Invoke-ScriptsMutation](Invoke-ScriptsMutation.md).
+- PSMutant 0.10.1 (MIT, [Fortigi/PSMutant](https://github.com/Fortigi/PSMutant)), for [Invoke-ScriptsMutation](Invoke-ScriptsMutation.md).
 
 ```powershell
 ./scripts/Initialize-TestTools.ps1                    # the three tools into <workspace>/.cache/test-tools
@@ -30,7 +30,8 @@ Delegates to `Initialize-QuietTestTools` in [RunToolCache.psm1](lib/RunToolCache
 
 Side effects:
 
-- writes `<cache>/<Name>/<Name>.<Version>.nupkg`, the extracted module and `tool-receipt.json`;
+- writes `<cache>/<Name>/<Name>.<Version>.nupkg`, the extracted module, `<cache>/<Name>/extracted.sha256` and `tool-receipt.json`;
+- after a change of a pin, deletes the extracted files of the previous version before extracting the new archive, so an existing cache runs the pinned version from the next call;
 - returns `PesterModulePath`, `ScriptAnalyzerModulePath`, `PSMutantModulePath`, `Receipt` and `Directory`.
 
 `-WhatIf` prepares nothing. No module is installed or imported globally.
@@ -42,7 +43,7 @@ This is a thin entry point. Download, verification and extraction are shared wit
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Prepares the checksum-pinned script test tools (Pester 6.3.0, PSScriptAnalyzer 1.25.0, PSMutant 0.9.2) in an isolated cache, without global installation.
+Purpose: Prepares the checksum-pinned script test tools (Pester 6.3.0, PSScriptAnalyzer 1.25.0, PSMutant 0.10.1) in an isolated cache, without global installation.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 

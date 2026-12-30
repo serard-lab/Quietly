@@ -1,7 +1,7 @@
 #requires -Version 7.7
 <#
 .SYNOPSIS
-Prepares the checksum-pinned script test tools (Pester 6.3.0, PSScriptAnalyzer 1.25.0, PSMutant 0.9.2) in an isolated cache, without global installation.
+Prepares the checksum-pinned script test tools (Pester 6.3.0, PSScriptAnalyzer 1.25.0, PSMutant 0.10.1) in an isolated cache, without global installation.
 .PARAMETER WorkspaceRoot
 Repository root; defaults to the parent of this scripts directory.
 .PARAMETER OutputDirectory

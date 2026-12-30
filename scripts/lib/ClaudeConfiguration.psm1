@@ -202,6 +202,7 @@ function Invoke-QuietScriptRemoveDuplicateClaudeProject {
     .PARAMETER Path
     Configuration file; defaults to .claude.json in the user profile.
     #>
+    # PSMutant-Equivalent: 'Remove' -> '': without a default, PowerShell still binds a call that names neither -Keep nor -Undo to Remove, the only set with no mandatory parameter.
     [CmdletBinding(SupportsShouldProcess,DefaultParameterSetName='Remove')]
     param(
         [Parameter(ParameterSetName='Remove')][ValidateSet('Lower','Upper',IgnoreCase=$false)][string]$Keep='Lower',

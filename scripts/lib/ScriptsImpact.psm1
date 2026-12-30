@@ -68,9 +68,10 @@ function Get-QuietScriptsImpact {
     Selects the script test files and mutation targets that changed scripts or script tests can affect.
     .DESCRIPTION
     A test file is selected when it changed, when the scripts closure of its references (the scripts files that
-    Get-QuietScriptReferences finds from the file and the support modules, followed transitively) contains a changed
-    script, or, for any script change, when it declares '#ScriptsImpact: AllScripts' on a line of its own because it
-    reads every script (inventories, analyzers). A mutation target, one module of test/scripts/psmutant.config.json, is
+    Get-QuietScriptReferences finds from the file and from the support modules that it reaches, followed transitively)
+    contains a changed script, or, for any script change, when it declares '#ScriptsImpact: AllScripts' on a line of its
+    own because it reads every script (inventories, analyzers). A test file or a support module reaches the support
+    modules whose file name, without the extension, its text holds. A mutation target, one module of test/scripts/psmutant.config.json, is
     selected when a changed path is in its module closure, is one of its unit test files or matches its _inputs. A
     comparable change of that configuration (Compare-QuietScriptMutationConfig) selects the added or edited modules and
     their unit tests. Every test and every target is selected, with the reason, when a changed path is deleted, is a
@@ -137,7 +138,6 @@ function Get-QuietScriptsImpact {
     $enginePath=[IO.Path]::GetFullPath([IO.Path]::Combine($scriptsRoot,'Invoke-ScriptsMutation.ps1'))
     $order=[string[]]@($changed.Keys);[Array]::Sort($order,[StringComparer]::Ordinal)
     $reachers=[Collections.Generic.Dictionary[string,Collections.Generic.HashSet[string]]]::new([StringComparer]::Ordinal)
-    $everywhere=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     if($changed.Count){
         foreach($path in $runnerPath,$enginePath){if(![IO.File]::Exists($path)){throw ('ScriptsImpactEntryPointMissing: '+[IO.Path]::GetFileName($path))}}
         # Every closure starts from a test, a support module, a target module, the runner or the engine: those files and
@@ -145,7 +145,16 @@ function Get-QuietScriptsImpact {
         $namedBy=[Collections.Generic.Dictionary[string,Collections.Generic.List[string]]]::new([StringComparer]::Ordinal)
         $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         $pending=[Collections.Generic.Queue[string]]::new()
-        $starts=@($support)+@(foreach($file in $testFiles){[IO.Path]::GetFullPath([IO.Path]::Combine($testsRoot,$file))})+@(foreach($target in $targets){[IO.Path]::GetFullPath([IO.Path]::Combine($scriptsRoot,[string]$target.Module))})+@($runnerPath,$enginePath)
+        $testPaths=@(foreach($file in $testFiles){[IO.Path]::GetFullPath([IO.Path]::Combine($testsRoot,$file))})
+        # A test loads a support module from the tests root, where the scan resolves no name, and at times under a name
+        # that it builds: the test files and the support modules that hold the name of a support module, without its
+        # extension, are those that reach what it names.
+        foreach($module in $support){$namedBy[$module]=[Collections.Generic.List[string]]::new()}
+        foreach($holder in @($support)+$testPaths){
+            $text=[IO.File]::ReadAllText($holder)
+            foreach($module in $support){if($text.Contains([IO.Path]::GetFileNameWithoutExtension($module),[StringComparison]::Ordinal)){$namedBy[$module].Add($holder)}}
+        }
+        $starts=@($support)+$testPaths+@(foreach($target in $targets){[IO.Path]::GetFullPath([IO.Path]::Combine($scriptsRoot,[string]$target.Module))})+@($runnerPath,$enginePath)
         foreach($start in $starts){if($seen.Add($start)){$pending.Enqueue($start)}}
         [string]$node=$null
         while($pending.TryDequeue([ref]$node)){
@@ -164,8 +173,6 @@ function Get-QuietScriptsImpact {
                 if($namedBy.TryGetValue($node,[ref]$list)){foreach($name in $list){if($found.Add($name)){$pending.Enqueue($name)}}}
             }
             $reachers[$target]=$found
-            # The support modules start every closure.
-            if($found.Overlaps($support)){[void]$everywhere.Add($target)}
         }
     }
     # The changed path, in ordinal order of the full paths, that the closure of Starts and of ModulePath (itself
@@ -173,7 +180,7 @@ function Get-QuietScriptsImpact {
     $closureHit={param([string[]]$Starts,[string]$ModulePath)
         foreach($target in $order){
             $found=$reachers[$target]
-            if($everywhere.Contains($target) -or $ModulePath -ceq $target -or $found.Contains($ModulePath)){return $changed[$target]}
+            if($ModulePath -ceq $target -or $found.Contains($ModulePath)){return $changed[$target]}
             foreach($start in $Starts){if($found.Contains($start)){return $changed[$target]}}
         }
     }

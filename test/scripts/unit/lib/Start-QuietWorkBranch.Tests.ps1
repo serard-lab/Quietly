@@ -168,6 +168,11 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
             { Invoke-WorkBranch @{ Remote = $Remote } } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptStartQuietWorkBranch'
         }
 
+        It 'asks for the branch when neither a branch nor a kind and a name are given' {
+            { Invoke-QuietScriptStartQuietWorkBranch -WorkspaceRoot $workspace -Confirm:$false } | Should -Throw -ErrorId 'MissingMandatoryParameter,Invoke-QuietScriptStartQuietWorkBranch'
+            $gitCalls.Count | Should -Be 0
+        }
+
         It 'previews against the default checkout without loading modules or running Git' {
             $text = Get-BranchHostText { Invoke-QuietScriptStartQuietWorkBranch -Kind doc -Name multi-version -WhatIf }
             $text | Should -Match ([regex]::Escape('Shelve pending work, pull origin/develop and create doc/multi-version'))

@@ -131,25 +131,31 @@ foreach($call in Get-QuietCompanionsCiComponentChecks -Products $rows -SmokeSuit
     & $componentCheck -WorkspaceRoot $sourceTree @call -ValidateOnly -Confirm:$false
 }
 $values="suite=$($plan.Suite)`nrun_products=$($plan.RunProducts.ToString().ToLowerInvariant())`nrun_tooling=$(($scope -cne 'none').ToString().ToLowerInvariant())`n"
-# ReadyToRun also consumes Core. A renewal-only PR prepares every declared image chain.
+# ReadyToRun also consumes Core. A renewal or an action of the image preparation alone prepares every declared image chain.
 $imageSuites=@(@($plan.FullSuites)+$(if($plan.RunReadyToRun){'Core'}) | Where-Object {$_} | Sort-Object -Unique)
-if($plan.RenewImageCaches -and !$imageSuites.Count){
+if(($plan.RenewImageCaches -or $plan.PrepareImages) -and !$imageSuites.Count){
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
     $imageSuites=@((Read-QuietCiCompanions $sourceTree).Companions.Keys | Sort-Object -Unique)
 }
 $engineCoverage=[bool]($plan.RunProducts -and 'Core' -cin @($plan.FullSuites))
+# A changed workflow alone qualifies Core on sources that the campaign of the engine has already judged.
+$engineMutation=$engineCoverage -and 'Core' -cnotin @($plan.WorkflowSuites)
 $outputs=@{
     image_suites=(ConvertTo-Json -InputObject $imageSuites -Compress)
     renew_image_caches=$plan.RenewImageCaches.ToString().ToLowerInvariant()
+    # The image job runs for the products and ReadyToRun that load its images, for a renewal, and for a changed action
+    # that its jobs alone use.
+    run_images=([bool]($plan.RunProducts -or $plan.RunReadyToRun -or $plan.RenewImageCaches -or $plan.PrepareImages)).ToString().ToLowerInvariant()
     matrix=(@{include=$rows}|ConvertTo-Json -Depth 6 -Compress)
     smoke_suites=(ConvertTo-Json -InputObject @($plan.SmokeSuites) -Compress)
     run_smokes=($plan.SmokeSuites.Count -gt 0).ToString().ToLowerInvariant()
     run_readytorun=$plan.RunReadyToRun.ToString().ToLowerInvariant()
-    # The C# engine is measured with Core: its coverage and its mutation campaign on every run that qualifies Core.
-    # Checking Engine mutation testing adds the campaign to a pull request that does not qualify Core. The required
-    # check waits for both, and a run that measures the coverage starts the campaign only once the coverage passed.
+    # The C# engine is measured with Core: its coverage on every run that qualifies Core, and its mutation campaign
+    # too, unless a changed workflow alone selected Core. Checking Engine mutation testing adds the campaign to any
+    # other pull request. The required check waits for both, and a run that measures the coverage starts the campaign
+    # only once the coverage passed.
     run_engine_coverage=$engineCoverage.ToString().ToLowerInvariant()
-    run_engine_mutation=($engineCoverage -or $plan.RunEngineMutation).ToString().ToLowerInvariant()
+    run_engine_mutation=($engineMutation -or $plan.RunEngineMutation).ToString().ToLowerInvariant()
     companion_checks=(@{include=$plan.CompanionChecks}|ConvertTo-Json -Depth 4 -Compress)
     run_companion_checks=($plan.CompanionChecks.Count -gt 0).ToString().ToLowerInvariant()
     mutation_parallel=$plan.MutationParallel.ToString().ToLowerInvariant()
@@ -179,7 +185,7 @@ $plan|Add-Member -NotePropertyName Draft -NotePropertyValue ([bool]$Draft)
 if($Draft){
     # A draft still gets its plan and its source checks. Every campaign waits until the pull request
     # is ready for review: the selection above stays in the report, only the outputs that start a job are turned off.
-    foreach($key in @('run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_shared_build','run_engine_coverage','run_engine_mutation')){$outputs[$key]='false'}
+    foreach($key in @('run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_images','run_shared_build','run_engine_coverage','run_engine_mutation')){$outputs[$key]='false'}
     $values="suite=$($plan.Suite)`nrun_products=false`nrun_tooling=false`n"
 }
 if($localPreview -or $MarkdownPath){

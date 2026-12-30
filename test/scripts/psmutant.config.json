@@ -1,5 +1,5 @@
 {
-  "_comment": "PSMutant configuration of the scripts/lib modules. _minutes (duration hints that balance the CI batches), _inputs (files outside scripts and test/scripts that the tests read, which invalidate cached verdicts) and _windows (modules with lines that only Windows runs, which CI mutates on Windows as well as on Linux) belong to scripts/Invoke-ScriptsMutation.ps1; PSMutant ignores keys that start with an underscore.",
+  "_comment": "PSMutant configuration of the scripts/lib modules. A mutant runs the test files of its module in the order of tests, until a test fails: list the fastest files first. _minutes (duration hints that balance the CI batches), _inputs (files outside scripts and test/scripts that the tests read, which invalidate cached verdicts) and _windows (modules with lines that only Windows runs, which CI mutates on Windows as well as on Linux) belong to scripts/Invoke-ScriptsMutation.ps1; PSMutant ignores keys that start with an underscore.",
   "mutate": [
     "scripts/lib/AgentInstructions.psm1",
     "scripts/lib/BinaryHeaders.psm1",
@@ -139,7 +139,11 @@
     "scripts/lib/TestConfiguration.psm1",
     "scripts/lib/Watch-Tests.psm1",
     "scripts/lib/WorkspacePublication.psm1",
-    "scripts/lib/WorkspaceSolutions.psm1"
+    "scripts/lib/WorkspaceSolutions.psm1",
+    "scripts/lib/ScriptsTestEngine.psm1",
+    "scripts/lib/ScriptsTestFailures.psm1",
+    "scripts/lib/ScriptsTestLocation.psm1",
+    "scripts/lib/ScriptsTestWorkers.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
@@ -562,6 +566,21 @@
     ],
     "scripts/lib/WorkspaceSolutions.psm1": [
       "test/scripts/unit/lib/WorkspaceSolutions.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsTestEngine.psm1": [
+      "test/scripts/unit/lib/ScriptsTestEngine.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsTestFailures.psm1": [
+      "test/scripts/unit/lib/ScriptsTestFailures.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsTestLocation.psm1": [
+      "test/scripts/unit/lib/ScriptsTestLocation.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsTestWorkers.psm1": [
+      "test/scripts/unit/lib/ScriptsTestWorkers.Tests.ps1",
+      "test/scripts/unit/lib/ScriptsTestWorkers.Processes.Tests.ps1",
+      "test/scripts/unit/lib/ScriptsTestWorkers.ParallelProcess.Tests.ps1",
+      "test/scripts/unit/lib/ScriptsTestWorkers.ParallelCoverage.Tests.ps1"
     ]
   },
   "operators": [
@@ -614,7 +633,6 @@
     "scripts/lib/Gallery.psm1": 13,
     "scripts/lib/Invoke-ContainerRuntimeDiagnosis.psm1": 2,
     "scripts/lib/Invoke-ScriptsMutation.psm1": 2,
-    "scripts/lib/Invoke-ScriptsTests.psm1": 89,
     "scripts/lib/Measure-ColdStart.psm1": 2,
     "scripts/lib/Merge-PullRequest.psm1": 4,
     "scripts/lib/New-CorePerformanceReport.psm1": 8,

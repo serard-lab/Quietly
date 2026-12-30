@@ -795,8 +795,22 @@ Describe 'Invoke-QuietReleaseFlow' {
         (& $fail).Exception.Message|Should -BeExactly 'ReleaseVersionsDivergedSinceCommit: the committed selection differs from the planned one.'
     }
 
-    It 'refuses a module selection together with a resume' {
-        {Invoke-QuietReleaseFlow -WorkspaceRoot $root -Resume 'none.json' -Module Core @callbacks -Confirm:$false}|Should -Throw -ErrorId 'AmbiguousParameterSet,Invoke-QuietReleaseFlow'
+    It 'refuses the start option <Parameter> together with a resume' -ForEach @(
+        @{Parameter='Module';Value='Core'}
+        @{Parameter='Preview';Value=4}
+        @{Parameter='PreviewSpecified';Value=$true}
+        @{Parameter='NextPreview';Value=$true}
+        @{Parameter='Message';Value='Release'}
+        @{Parameter='Remote';Value='upstream'}
+        @{Parameter='DeliveryBranch';Value='main'}
+        @{Parameter='Repository';Value='owner/name'}
+    ) {
+        $arguments=@{WorkspaceRoot=$root;Resume='none.json';Confirm=$false;$Parameter=$Value}
+        {Invoke-QuietReleaseFlow @arguments @callbacks}|Should -Throw -ErrorId 'AmbiguousParameterSet,Invoke-QuietReleaseFlow'
+    }
+
+    It 'asks for the version when neither a version nor a receipt to resume is given' {
+        {Invoke-QuietReleaseFlow -WorkspaceRoot $root @callbacks -Confirm:$false}|Should -Throw -ErrorId 'MissingMandatoryParameter,Invoke-QuietReleaseFlow'
     }
 
     It 'refuses a push that the remote does not show' {

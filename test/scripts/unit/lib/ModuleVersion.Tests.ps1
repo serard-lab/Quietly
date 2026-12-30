@@ -27,6 +27,11 @@ Describe 'Invoke-QuietScriptNewVersion' {
     (Get-FileHash -LiteralPath $core,$git).Hash | Should -BeExactly $before
     @(Get-ChildItem -LiteralPath $root -Recurse -File).Count | Should -Be 2
   }
+  It 'asks for the version when neither a version nor a bump is given, and changes no byte' {
+    $before = (Get-FileHash -LiteralPath $core,$git).Hash
+    { Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Confirm:$false } | Should -Throw -ErrorId 'MissingMandatoryParameter,Invoke-QuietScriptNewVersion'
+    (Get-FileHash -LiteralPath $core,$git).Hash | Should -BeExactly $before
+  }
   It 'deduplicates aliases and full names and applies only the selected version' {
     $plan = @(Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Version 2.0.0-preview3 -Module core,Quietly)
     $plan.Count | Should -Be 1

@@ -255,3 +255,71 @@ Describe 'CiFixtures' {
         (ConvertTo-Json (New-QuietCiCatalogue (New-QuietRandom 11)) -Depth 6)|Should -BeExactly (ConvertTo-Json (New-QuietCiCatalogue (New-QuietRandom 11)) -Depth 6)
     }
 }
+
+Describe 'ScriptsTestRunnerFixture' {
+    BeforeAll {
+        Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','ScriptsTestRunnerFixture.psm1')) -Force -DisableNameChecking -ErrorAction Stop
+        # Stands for the ScriptsTestWorkers library: a plan, a worker that reads its request, changes what a worker changes
+        # and saves a status, and a worker that does not stop.
+        $script:library=New-Module -Name QuietRunnerFixtureLibrary -ScriptBlock {
+            function Get-QuietScriptsTestPlan{param($TestsRoot,$Kind,$Name)[pscustomobject]@{Files=@($TestsRoot);Kind=$Kind;Name=$Name}}
+            function Invoke-FixtureWorker{
+                param($RequestPath)
+                $request=Get-Content -LiteralPath $RequestPath -Raw -ErrorAction Stop|ConvertFrom-Json
+                $PSStyle.OutputRendering=if($PSStyle.OutputRendering -eq 'Ansi'){'PlainText'}else{'Ansi'}
+                $env:QUIETLY_TEST_SEED='changed';$env:QUIETLY_SCRIPTS_ROOT='changed';$env:QUIETLY_WORKSPACE_ROOT='changed'
+                Write-Host "seed $($request.Seed) of $($request.Label)"
+                [IO.File]::WriteAllText([IO.Path]::Combine($request.RunDirectory,'status.json'),'{"State":"Success"}')
+            }
+            function Invoke-FixtureIdleWorker{param($RequestPath)}
+        }
+        # Stands for the same library once another one lists the failures for it, as ScriptsTestFailures does.
+        $script:splitLibrary=New-Module -Name QuietRunnerFixtureSplitLibrary -ScriptBlock {
+            $null=New-Module -Name QuietRunnerFixtureFailures -ScriptBlock {function Write-QuietScriptsTestFailures{param($Text) Write-Host "failure $Text"}}
+            function Get-QuietScriptsTestPlan{param($TestsRoot,$Kind)[pscustomobject]@{Files=@($TestsRoot);Kind=$Kind}}
+            function Invoke-FixtureWorker{param($RequestPath) Write-Host 'worker line';Write-QuietScriptsTestFailures -Text 'listed'}
+        }
+    }
+    It 'creates a new workspace each time, with a unit test, an integration test and a library, and no run directory' {
+        $first=New-QuietTestRunnerFixture -Root $TestDrive;$second=New-QuietTestRunnerFixture -Root $TestDrive
+        $first.Root|Should -Not -BeExactly $second.Root
+        [IO.Path]::GetDirectoryName($first.Root)|Should -BeExactly ([IO.Path]::GetFullPath($TestDrive))
+        $first.Tests|Should -BeExactly ([IO.Path]::Combine($first.Root,'test','scripts'))
+        foreach($file in @([IO.Path]::Combine($first.Tests,'unit','A.Tests.ps1'),[IO.Path]::Combine($first.Tests,'integration','B.Tests.ps1'),[IO.Path]::Combine($first.Scripts,'lib','Target.psm1'))){[IO.File]::Exists($file)|Should -BeTrue -Because $file}
+        $first.Run|Should -BeExactly ([IO.Path]::Combine($first.Root,'run'))
+        [IO.Directory]::Exists($first.Run)|Should -BeFalse
+    }
+    It 'names the symbol of each outcome' {
+        $symbols=Get-QuietTestRunnerSymbols
+        (@($symbols.Keys|Sort-Object) -join ',')|Should -BeExactly 'Failed,Inconclusive,Passed,Skipped'
+        $symbols.Passed|Should -BeExactly ([string][char]0x2713)
+    }
+    It 'returns the lines of the library that lists the failures too' {
+        $run=Invoke-QuietTestRunnerWorker -Module $splitLibrary -Root $TestDrive -Worker 'Invoke-FixtureWorker'
+        $run.Lines|Should -Be @('worker line','failure listed')
+        & $splitLibrary {(Get-Command Write-QuietScriptsTestFailures).Module}|ForEach-Object {& $_ {Get-Alias -Name Write-Host -Scope Script -ErrorAction Ignore}}|Should -BeNullOrEmpty -Because 'the double is removed'
+    }
+    It 'runs a worker over the default request and the given keys, returns what it saved and printed, and restores what it changed' {
+        $saved=@{Rendering=$PSStyle.OutputRendering;Seed=$env:QUIETLY_TEST_SEED;Scripts=$env:QUIETLY_SCRIPTS_ROOT;Workspace=$env:QUIETLY_WORKSPACE_ROOT}
+        $run=Invoke-QuietTestRunnerWorker -Module $library -Root $TestDrive -Worker 'Invoke-FixtureWorker' -Request @{Label='given'} -Filter @{Name='kept'}
+        $run.Lines|Should -Be @('seed 77 of given')
+        $run.Status.State|Should -BeExactly 'Success'
+        $run.Summary|Should -BeNullOrEmpty
+        $run.Plan.Kind,$run.Plan.Name|Should -Be @('All','kept')
+        [IO.File]::Exists([IO.Path]::Combine($run.Run,'request.json'))|Should -BeTrue
+        $PSStyle.OutputRendering|Should -Be $saved.Rendering
+        $env:QUIETLY_TEST_SEED,$env:QUIETLY_SCRIPTS_ROOT,$env:QUIETLY_WORKSPACE_ROOT|Should -Be @($saved.Seed,$saved.Scripts,$saved.Workspace)
+    }
+    It 'gives the worker the doubles of the caller, which replace its own' {
+        $script:printed=[Collections.Generic.List[string]]::new()
+        $run=Invoke-QuietTestRunnerWorker -Module $library -Root $TestDrive -Worker 'Invoke-FixtureWorker' -Doubles @{'Write-Host'={param($Object)$script:printed.Add("own: $Object")}}
+        $run.Lines|Should -BeNullOrEmpty
+        $printed|Should -Be @('own: seed 77 of ')
+    }
+    It 'returns the error id of a worker that cannot read its request, and none for a worker that does not stop' {
+        $rendering=$PSStyle.OutputRendering
+        Get-QuietTestRunnerRequestError -Module $library -Root $TestDrive -Worker 'Invoke-FixtureWorker'|Should -BeExactly 'PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand'
+        Get-QuietTestRunnerRequestError -Module $library -Root $TestDrive -Worker 'Invoke-FixtureIdleWorker'|Should -BeExactly 'none'
+        $PSStyle.OutputRendering|Should -Be $rendering
+    }
+}

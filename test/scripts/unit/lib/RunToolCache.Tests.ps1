@@ -12,12 +12,12 @@ BeforeAll {
 }
 
 Describe 'Get-RunTestToolPackages' {
-    It 'pins Pester 6.3.0, PSScriptAnalyzer 1.25.0 and PSMutant 0.9.2 by SHA-256 in catalogue order' {
+    It 'pins Pester 6.3.0, PSScriptAnalyzer 1.25.0 and PSMutant 0.10.1 by SHA-256 in catalogue order' {
         $packages=@(Get-RunTestToolPackages)
         $packages.Name|Should -Be @('Pester','PSScriptAnalyzer','PSMutant')
         $packages[0].Version|Should -BeExactly '6.3.0'
         $packages[1].Version|Should -BeExactly '1.25.0'
-        $packages[2].Version|Should -BeExactly '0.9.2'
+        $packages[2].Version|Should -BeExactly '0.10.1'
         $packages.Entrypoint|Should -Be @('Pester.psd1','PSScriptAnalyzer.psd1','PSMutant.psd1')
         foreach($package in $packages){$package.SHA256|Should -Match '^[0-9A-F]{64}$';$package.Url|Should -BeLike 'https://www.powershellgallery.com/api/v2/package/*'}
     }
@@ -210,7 +210,7 @@ Describe 'Initialize-RunToolCache verification, extraction and receipt' {
         [IO.File]::WriteAllBytes([IO.Path]::Combine($directory,'Eta','Eta.1.0.0.nupkg'),[byte[]]@(1,2,3))
         {Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -Offline}|Should -Throw -ExpectedMessage 'ProfilerCacheDigestMismatch'
     }
-    It 'does not extract again a package whose entry point is there' {
+    It 'does not extract again a package whose marker names its archive' {
         $one=& $newPackage 'Theta' 'Theta.psd1'
         $directory=[IO.Path]::Combine($TestDrive,'extracted')
         $first=Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -DownloadBytes ({param($url),$one.Bytes}.GetNewClosure())
@@ -230,6 +230,47 @@ Describe 'Initialize-RunToolCache verification, extraction and receipt' {
         $result=Initialize-RunToolCache -OutputDirectory $directory -Packages @($package) -DownloadBytes ({param($url),$bytes}.GetNewClosure())
         [IO.File]::Exists($result.Paths['Iota'])|Should -BeTrue
         [IO.File]::ReadAllText($notes)|Should -BeLike 'fresh*'
+    }
+    It 'extracts the pinned archive in place of the files of another version, and keeps both archives' {
+        $pack={param([string]$Version,[hashtable]$Files)
+            $stage=[IO.Path]::Combine($TestDrive,'stage-'+[guid]::NewGuid().ToString('N'))
+            foreach($name in $Files.Keys){$null=New-QuietTestFile ([IO.Path]::Combine($stage,$name)) $Files[$name]}
+            [IO.Compression.ZipFile]::CreateFromDirectory($stage,$stage+'.zip');$bytes=[IO.File]::ReadAllBytes($stage+'.zip')
+            [pscustomobject]@{Bytes=$bytes;Package=@{Name='Kappa';Version=$Version;Url="https://example.invalid/Kappa/$Version";SHA256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes));Entrypoint='Kappa.psd1'}}
+        }
+        $old=& $pack '1.0.0' @{'Kappa.psd1'="@{ModuleVersion='1.0.0'}";'only-old.txt'='old';'old/inner/deep.txt'='old'}
+        $new=& $pack '2.0.0' @{'Kappa.psd1'="@{ModuleVersion='2.0.0'}";'only-new.txt'='new'}
+        $directory=[IO.Path]::Combine($TestDrive,'bumped');$home1=[IO.Path]::Combine($directory,'Kappa')
+        $null=Initialize-RunToolCache -OutputDirectory $directory -Packages @($old.Package) -DownloadBytes ({param($url),$old.Bytes}.GetNewClosure())
+        [IO.File]::ReadAllText([IO.Path]::Combine($home1,'extracted.sha256'))|Should -BeExactly $old.Package.SHA256
+        $result=Initialize-RunToolCache -OutputDirectory $directory -Packages @($new.Package) -DownloadBytes ({param($url),$new.Bytes}.GetNewClosure())
+        [IO.File]::ReadAllText($result.Paths['Kappa'])|Should -BeLike "*'2.0.0'*" -Because 'the entry point of the previous version was still there'
+        @([IO.Directory]::GetFileSystemEntries($home1)|ForEach-Object {[IO.Path]::GetFileName($_)}|Sort-Object)|Should -Be @('extracted.sha256','Kappa.1.0.0.nupkg','Kappa.2.0.0.nupkg','Kappa.psd1','only-new.txt')
+        [IO.File]::ReadAllText([IO.Path]::Combine($home1,'extracted.sha256'))|Should -BeExactly $new.Package.SHA256
+    }
+    It 'extracts again over <Case>' -ForEach @(
+        @{Case='files without a marker, as an earlier version of this cache left them';Content=$null}
+        @{Case='a marker that names another archive';Content='0'*64}
+        @{Case='a marker that names the archive in lowercase';Content='lowercase'}
+    ) {
+        $one=& $newPackage 'Lambda' 'Lambda.psd1'
+        $directory=[IO.Path]::Combine($TestDrive,'marker-'+[guid]::NewGuid().ToString('N'))
+        $first=Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -DownloadBytes ({param($url),$one.Bytes}.GetNewClosure())
+        $marker=[IO.Path]::Combine($directory,'Lambda','extracted.sha256')
+        # The case names its text Content: a variable named Marker would be the path below, whatever its case.
+        if($null -eq $Content){[IO.File]::Delete($marker)}else{[IO.File]::WriteAllText($marker,$(if($Content -ceq 'lowercase'){$one.Package.SHA256.ToLowerInvariant()}else{$Content}))}
+        [IO.File]::WriteAllText($first.Paths['Lambda'],'changed')
+        $null=Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -Offline
+        [IO.File]::ReadAllText($first.Paths['Lambda'])|Should -BeExactly '@{}'
+        [IO.File]::ReadAllText($marker)|Should -BeExactly $one.Package.SHA256
+    }
+    It 'extracts again a package whose entry point is gone' {
+        $one=& $newPackage 'Mu' 'Mu.psd1'
+        $directory=[IO.Path]::Combine($TestDrive,'gone')
+        $first=Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -DownloadBytes ({param($url),$one.Bytes}.GetNewClosure())
+        [IO.File]::Delete($first.Paths['Mu'])
+        $null=Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -Offline
+        [IO.File]::Exists($first.Paths['Mu'])|Should -BeTrue
     }
     It 'names the profiler and the trace tool in its result and in a receipt that ends with a line feed' {
         $profiler=& $newPackage 'Profiler' 'Profiler.psd1';$trace=& $newPackage 'dotnet-trace' 'tools/dotnet-trace.dll'

@@ -500,12 +500,15 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         @{Path='.wsl/podman-machine-default.wsl.conf';Targets='["Podman"]'}
         @{Path='.github/workflows/impact-fixture.yml';Targets='[]'}
         @{Path='.github/workflows/release-tags.yml';Targets='[]'}
+        # An action that no workflow of a pull request run uses.
+        @{Path='.github/actions/impact-fixture/action.yml';Targets='[]'}
     ) {
         $observed=& $plan (& $commit $Path)
         $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
         $observed.Values['suite']|Should -BeExactly 'None'
         $observed.Values['run_products']|Should -BeExactly 'false'
         $observed.Values['run_smokes']|Should -BeExactly 'false'
+        $observed.Values['run_images']|Should -BeExactly 'false'
         $observed.Values['run_tooling']|Should -BeExactly 'true'
         $observed.Values['tooling_scope']|Should -BeExactly 'scripts'
         $observed.Values['script_tests']|Should -BeExactly 'all'
@@ -517,19 +520,71 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
     }
 
     It 'runs every companion and the tooling when <Path> changes, which <Why>' -ForEach @(
-        @{Path='.github/actions/impact-fixture/action.yml';Why='every qualification job reads';Reason='SharedInputChanged'}
-        @{Path='.github/workflows/quietly-readytorun.yml';Why='a pull request run executes';Reason='QualificationWorkflowChanged'}
+        @{Path='.github/actions/bootstrap/action.yml';Why='the qualification jobs use';Reason='SharedInputChanged'}
     ) {
         $observed=& $plan (& $commit $Path)
         $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
         [IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))|Should -Match ('\| '+[regex]::Escape($Path)+' \|[^\r\n]*\| '+$Reason+' \|')
         (& $suites $observed.Values) -join ','|Should -BeExactly ((@($catalogue.Companions.Keys)|Sort-Object -CaseSensitive) -join ',')
         (& $images $observed.Values) -join ','|Should -BeExactly ((& $suites $observed.Values) -join ',')
+        $observed.Values['run_images']|Should -BeExactly 'true'
         $observed.Values['run_tooling']|Should -BeExactly 'true'
         $observed.Values['tooling_scope']|Should -BeExactly 'full'
         $observed.Values['script_tests']|Should -BeExactly 'all'
         $observed.Values['script_mutation_targets']|Should -BeExactly 'all'
         @(& $smokes $observed.Values).Count|Should -Be 0 -Because 'a fully selected suite is never smoked'
+        $observed.Values['run_engine_mutation']|Should -BeExactly 'true' -Because 'the campaign of the engine reads the actions of its jobs'
+    }
+
+    It 'runs every companion and every script test, the mutation targets <Targets> and the engine campaign <Mutation>, when a workflow of the pull request run changes <With>' -ForEach @(
+        @{With='alone';Paths=@('.github/workflows/quietly-readytorun.yml');Targets='[]';Mutation='false'}
+        @{With='with a script library';Paths=@('scripts/lib/CiPlanResults.psm1','.github/workflows/quietly-readytorun.yml');Targets='["CiPlanResults"]';Mutation='false'}
+        @{With='with a Core source';Paths=@('.github/workflows/quietly-readytorun.yml','src/Core/src/Quietly/Private/WorkflowImpactFixture.ps1');Targets='[]';Mutation='true'}
+    ) {
+        $null=& $git @('checkout','-q','--detach',$baseRevision)
+        foreach($path in $Paths){
+            $null=New-QuietTestFile ([IO.Path]::Combine($workspace,$path)) "# impact fixture`n"
+            $null=& $git @('add','--',$path)
+        }
+        $null=& $git @('commit','-q','-m','touch a workflow of the pull request run')
+        $observed=& $plan (& $git @('rev-parse','HEAD')) @() 'pull_request'
+        $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
+        $report=[IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))
+        $report|Should -Match '\| \.github/workflows/quietly-readytorun\.yml \|[^\r\n]*\| \* \| full \| QualificationWorkflowChanged \|'
+        $report|Should -Match '\| \.github/workflows/quietly-readytorun\.yml \|  \| [^|]+ \| Scripts \| script-test \| ScriptInputChanged \|'
+        (& $suites $observed.Values) -join ','|Should -BeExactly ((@($catalogue.Companions.Keys)|Sort-Object -CaseSensitive) -join ',')
+        (& $images $observed.Values) -join ','|Should -BeExactly ((& $suites $observed.Values) -join ',')
+        @(& $smokes $observed.Values).Count|Should -Be 0 -Because 'a fully selected suite is never smoked'
+        $observed.Values['run_images']|Should -BeExactly 'true'
+        $observed.Values['run_tooling']|Should -BeExactly 'true'
+        $observed.Values['tooling_scope']|Should -BeExactly 'scripts' -Because 'a workflow holds no script that the mutation judges'
+        $observed.Values['script_tests']|Should -BeExactly 'all' -Because 'the script tests read every workflow'
+        $observed.Values['script_mutation_targets']|Should -BeExactly $Targets -Because 'only the targets that the change reaches start a batch'
+        $observed.Values['run_engine_coverage']|Should -BeExactly 'true' -Because 'Core is qualified'
+        $observed.Values['run_engine_mutation']|Should -BeExactly $Mutation -Because 'the campaign follows a change of what it reads, not the workflow alone'
+    }
+
+    It 'prepares the Linux images and runs the script tests, without any product, when an action of the image preparation alone changes' {
+        $path='.github/actions/cache-ci-layers/action.yml'
+        $observed=& $plan (& $commit $path) @() 'pull_request'
+        $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
+        $observed.Values['suite']|Should -BeExactly 'None'
+        $observed.Values['run_images']|Should -BeExactly 'true'
+        $observed.Values['renew_image_caches']|Should -BeExactly 'false'
+        # The shared build follows the script tests, some of which need the engine.
+        foreach($key in 'run_products','run_smokes','run_readytorun','run_companion_checks','run_engine_coverage','run_engine_mutation'){
+            $observed.Values[$key]|Should -BeExactly 'false' -Because $key
+        }
+        @(& $suites $observed.Values).Count|Should -Be 0
+        (& $images $observed.Values) -join ','|Should -BeExactly ((@($catalogue.Companions.Keys)|Sort-Object -CaseSensitive) -join ',')
+        $observed.Values['tooling_scope']|Should -BeExactly 'scripts'
+        $observed.Values['script_tests']|Should -BeExactly 'all'
+        $observed.Values['script_mutation_targets']|Should -BeExactly '[]'
+        $report=[IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))
+        $report|Should -Match ('\| '+[regex]::Escape($path)+' \|[^\r\n]*\| Linux images \| images \| ImageActionChanged \|')
+        $draft=& $plan (& $commit $path) @('-Draft') 'pull_request'
+        $draft.Run.ExitCode|Should -Be 0 -Because ($draft.Run.Output+$draft.Run.Error)
+        $draft.Values['run_images']|Should -BeExactly 'false'
     }
 
     It 'passes the cache checkbox without expanding the selected script mutation targets' {
@@ -650,6 +705,7 @@ if($Suite -ceq $env:QUIETLY_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Suit
         $observed=& $plan (& $commit 'docs/README-ci-image-renewal.md') @('-PullRequestBody',$body) 'pull_request'
         $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
         $observed.Values['renew_image_caches']|Should -BeExactly 'true'
+        $observed.Values['run_images']|Should -BeExactly 'true'
         $observed.Values['run_products']|Should -BeExactly 'false'
         $observed.Values['run_shared_build']|Should -BeExactly 'false'
         (& $images $observed.Values) -join ','|Should -BeExactly ((@($catalogue.Companions.Keys)|Sort-Object -CaseSensitive) -join ',')
@@ -666,7 +722,7 @@ if($Suite -ceq $env:QUIETLY_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Suit
         $draft=& $plan $revision @('-Draft') 'pull_request'
         $draft.Run.ExitCode|Should -Be 0 -Because ($draft.Run.Output+$draft.Run.Error)
         $draft.Values['draft']|Should -BeExactly 'true'
-        foreach($key in 'run_products','run_tooling','run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_shared_build','run_engine_coverage','run_engine_mutation'){
+        foreach($key in 'run_products','run_tooling','run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_images','run_shared_build','run_engine_coverage','run_engine_mutation'){
             $draft.Values[$key]|Should -BeExactly 'false' -Because $key
         }
         (& $suites $draft.Values) -join ','|Should -BeExactly 'Git' -Because 'the plan still explains what the ready pull request will run'
@@ -722,7 +778,7 @@ if($Suite -ceq $env:QUIETLY_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Suit
     It 'writes every output key once, in a stable order' {
         $observed=& $plan (& $commit 'docs/README-impact-keys.md')
         $observed.Values['script_mutation_no_input_cache']|Should -BeExactly 'false'
-        @($observed.Values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,draft,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_engine_coverage,run_engine_mutation,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_test_workers,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
+        @($observed.Values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,draft,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_engine_coverage,run_engine_mutation,run_images,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_test_workers,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
     }
 
     It 'qualifies <Expected> in full on a manual dispatch of <Suite>, without reading a diff' -ForEach @(
@@ -748,7 +804,7 @@ if($Suite -ceq $env:QUIETLY_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Suit
         $engine=$(if(','+$full+',' -clike '*,Core,*'){'true'}else{'false'})
         $values['run_engine_coverage']|Should -BeExactly $engine
         $values['run_engine_mutation']|Should -BeExactly $engine -Because 'a manual run measures the whole engine'
-        @($values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,draft,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_engine_coverage,run_engine_mutation,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_test_workers,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
+        @($values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,draft,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_engine_coverage,run_engine_mutation,run_images,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_test_workers,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
         $report=[IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))
         $report|Should -Match 'Base: manual-dispatch;'
         $report|Should -Match '\| workflow_dispatch \|.*\| full \| ManualDispatch \|'

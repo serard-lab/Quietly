@@ -8,7 +8,7 @@ Plans CI for an immutable Base/Revision pair using the complete `git diff --no-r
 
 Use `-MarkdownPath` to write a standalone Markdown forecast, independently of the standard job outputs and report bundle. Relative paths are resolved from `-WorkspaceRoot`. In revision mode, `-SourceRoot` optionally selects a materialized tree of the specified revision for reading definitions while Git history remains in `-WorkspaceRoot`. [Automatic post-commit plan](Commit-Workspace.md)
 
-For both `pull_request` and `push`, the planner selects affected suites from the diff and declared dependencies. A shared input selects every companion and the full tooling. Mixed paths combine their requirements.
+For both `pull_request` and `push`, the planner selects affected suites from the diff and declared dependencies. A shared input selects every companion and the full tooling. A workflow that a pull request run executes selects every companion and every script test, and starts no mutation campaign of its own (see [Mutation campaigns follow what they read](#mutation-campaigns-follow-what-they-read)). Mixed paths combine their requirements.
 
 Every changed path must fall under a rule of [CiImpact](lib/CiImpact.md#every-path-falls-under-a-rule). A path that no rule names fails the plan with `CiImpactPathUnclassified: <paths>`, before any output or report is written: in GitHub the `plan` job fails, and the required check with it. The planner does not run everything instead, because that would hide the missing rule. Add the rule in `scripts/lib/CiImpact.psm1`, then plan again. The plan that [Commit-Workspace](Commit-Workspace.md) writes after a commit fails the same way, as `CommitWorkspacePlanUnavailable` with this code in its message: the commit exists, and the rule goes into the next one, before the push. A local preview (`-WorkingTree`) shows the error before any commit.
 
@@ -73,8 +73,11 @@ Outputs are written once each, in a stable order:
 | --- | --- |
 | `suite`, `run_products`, `matrix` | The product qualification. |
 | `run_tooling` | Whether `tooling-ci.yml` runs at all. |
-| `image_suites` | JSON array of suites needed by the shared Linux producer. Fully qualified suites contribute their image chains. Selecting ReadyToRun also includes Core. A renewal-only PR selects all declared product image chains. |
+| `image_suites` | JSON array of suites needed by the shared Linux producer. Fully qualified suites contribute their image chains. Selecting ReadyToRun also includes Core. A renewal-only PR selects all declared product image chains, and so does a change to a local action that only the image preparation uses. |
 | `renew_image_caches` | `true` when the PR requests a fresh Linux image cache. |
+| `run_images` | Whether the shared Linux image job runs: a selected product, ReadyToRun, a cache renewal, or a changed local action that only the image preparation uses (`PrepareImages` of [CiImpact](lib/CiImpact.md)). |
+| `run_engine_coverage` | Whether the engine coverage is measured: the plan qualifies Core in full. |
+| `run_engine_mutation` | Whether the engine mutation campaign starts: the plan qualifies Core for a reason other than a changed workflow alone, or the PR checks **Engine mutation testing**. |
 | `run_shared_build` | A selected product, smoke, benchmark, companion campaign (mutation included), engine mutation campaign or tooling check uses shared compiled binaries. |
 | `tooling_requires_build` | Complete tooling or a selected script test needs compiled binaries. |
 | `draft` | `true` for a draft pull request (`-Draft`). Every `run_*` flag, and `renew_image_caches`, is then `false`: the selections stay in the outputs and in the report, and no campaign starts. |
@@ -84,7 +87,7 @@ Outputs are written once each, in a stable order:
 | `script_mutation_targets`, `script_tests` | `all`, or the compact JSON array of the selected names. |
 | `tooling_scope` | `full`, `scripts` or `none`. |
 
-The test file `test/scripts/integration/entrypoints/New-CiImpactPlan.Tests.ps1` runs the script on a fresh Git copy of the working tree. It covers each companion, documentation, script tests, repository scripts, the test runner, script inputs, a shared input, a workflow that a pull request run executes, a module directory removed below a companion and below no companion, unclassified paths, manual dispatches, draft pull requests and every parameter rejection. `-Draft` is accepted for a `pull_request` event only (`CiImpactDraftRequiresPullRequest`).
+The test file `test/scripts/integration/entrypoints/New-CiImpactPlan.Tests.ps1` runs the script on a fresh Git copy of the working tree. It covers each companion, documentation, script tests, repository scripts, the test runner, script inputs, a shared input, a workflow that a pull request run executes (alone, with a script library and with a Core source), a module directory removed below a companion and below no companion, unclassified paths, manual dispatches, draft pull requests and every parameter rejection. `-Draft` is accepted for a `pull_request` event only (`CiImpactDraftRequiresPullRequest`).
 
 ## Repository scripts select only their script tests
 
@@ -94,11 +97,24 @@ Repository scripts (`scripts/**`) and their tests (`test/scripts/**`) select no 
 | --- | --- | --- |
 | A tooling or shared path, or a manual `Tooling` or `all` dispatch | `full` | `all` |
 | Only script paths that reach at least one test or target | `scripts` | A targeted selection, or `all` for shared inputs such as the test runner |
-| A script input (`ScriptInputPaths`), such as a workflow that no pull request run executes | `scripts` | `all` tests; the targets whose `_inputs` match, or `[]` |
+| A script input (`ScriptInputPaths`), such as a workflow, whether a pull request run executes it or not | `scripts` | `all` tests; the targets that a changed script reaches or whose `_inputs` match, or `[]` |
 | Only ignored paths, such as `docs/**` | `none` | `[]` |
 | A path that no rule names | none: the plan fails with `CiImpactPathUnclassified` | none |
 
 The planner reads the baseline mutation catalogue from Git when that file changes. A comparable addition or edit selects the affected mutation shard and its unit tests. A missing or unusable baseline, or a removed target, retains the shared-input selection. The report records the reason for each selection.
+
+## Mutation campaigns follow what they read
+
+A workflow file holds no code that a mutation campaign judges. A pull request that changes `companions-ci.yml`, or a workflow it calls, therefore gets:
+
+| Campaign | Selection |
+| --- | --- |
+| products, engine coverage | every companion (`QualificationWorkflowChanged`) |
+| script tests | `all`, with coverage: they read every workflow |
+| script mutation | the targets that the changed scripts of the same diff reach, and those whose `_inputs` name the workflow. `tooling-ci.yml` deals them into their batches, and a batch without a selected target gets no job |
+| engine mutation | none, unless another changed path selects Core, or the PR checks **Engine mutation testing** |
+
+`WorkflowSuites` of [CiImpact](lib/CiImpact.md) names the companions that the workflow alone selected. The engine campaign is left out when `Core` is one of them. `tooling-ci.yml` itself keeps the full tooling.
 
 ## Manual dispatch
 

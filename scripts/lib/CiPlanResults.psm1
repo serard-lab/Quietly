@@ -55,6 +55,8 @@ function Assert-QuietCiPlanResults {
         $issues.Add('CiPlanImageCacheRenewalRequired')
     }
     if($isDraft -and $renew){$issues.Add('CiPlanDraftStartsCampaign: images')}
+    # A plan that asks for the images, for a changed action of their preparation alone too, needs them prepared.
+    if($outputs['run_images'] -ceq 'true' -and (& $member $Needs['images'] 'result') -cne 'success'){$issues.Add('CiPlanImagesRequired')}
     foreach($name in @($Needs.Keys|Sort-Object)){
         if($name -cnotin @('plan','source-checks') -and !$requirements.Contains($name) -and (& $member $Needs[$name] 'result') -cnotin @('success','skipped')){$issues.Add('CiPlanJobFailed: '+$name)}
     }

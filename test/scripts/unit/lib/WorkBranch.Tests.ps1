@@ -71,6 +71,10 @@ Describe 'Resolve-QuietWorkBranchName' {
         {Resolve-QuietWorkBranchName -Branch $Branch}|Should -Throw -ExpectedMessage $Message
     }
 
+    It 'asks for the branch when neither a branch nor a kind and a name are given' {
+        {Resolve-QuietWorkBranchName}|Should -Throw -ErrorId 'MissingMandatoryParameter,Resolve-QuietWorkBranchName'
+    }
+
     It 'accepts a name of exactly 100 characters' {
         (Resolve-QuietWorkBranchName -Kind chore -Name ('a'*100)).Name.Length|Should -Be 100
     }

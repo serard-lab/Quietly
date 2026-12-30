@@ -40,7 +40,7 @@ throws before producing a successful receipt; skipped or incomplete required wor
 
 The `draft` output is required (`CiPlanOutputMissing: draft`). A draft plan selects no job: any selected job, or an image cache renewal, is rejected with `CiPlanDraftStartsCampaign: <job>`. Its receipt has `QualificationMode` `draft` and `Ready` false; a plan that is not a draft has `selected` and true. The receipt schema version is 2.
 
-Image preparation must succeed when the plan requests a cache renewal. For other plans, the aggregated check accepts an omitted execution scope with a successful or skipped result and rejects a failed or cancelled job (`CiPlanJobFailed: images`). Product and ReadyToRun consumers also require successful preparation before running.
+Image preparation must succeed when the plan requests a cache renewal (`CiPlanImageCacheRenewalRequired`), and when its `run_images` output is exactly `true` (`CiPlanImagesRequired`): a plan that prepares the images for a changed action of their preparation alone is not satisfied by a skipped job. A plan without that output asks for nothing. For other plans, the aggregated check accepts an omitted execution scope with a successful or skipped result and rejects a failed or cancelled job (`CiPlanJobFailed: images`). Product and ReadyToRun consumers also require successful preparation before running.
 
 ## Critical review
 

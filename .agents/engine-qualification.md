@@ -27,7 +27,8 @@ pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation 
 
 - CI runs it. On the workstation, run it only when the user asks: see [testing](testing.md).
 - `companions-ci.yml` measures coverage and runs the campaign in batches (`-Batch`, `-BatchCount`, merged with `-Merge`) whenever it qualifies Core.
-- Checking **Engine mutation testing** adds the campaign to a pull request without Core.
+- When a changed workflow alone qualifies Core, only the coverage is measured: see [ci](ci.md).
+- Checking **Engine mutation testing** adds the campaign to a pull request without Core, or to one that only changes a workflow.
 - Both are part of `Quietly required CI`, at 100 %. The batches start only once the merged coverage passed.
 
 ## Batches
