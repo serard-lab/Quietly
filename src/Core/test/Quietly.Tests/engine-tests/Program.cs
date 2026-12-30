@@ -236,6 +236,7 @@ internal static class Program
         await RecordLogCases.RunAsync(Case);
         await RedactionRegistryCases.RunAsync(Case);
         await RuntimeRedactionCases.RunAsync(Case);
+        await RuntimeOutputHandlerCases.RunAsync(Case);
         await InvocationFakeCases.RunAsync(Case);
         await EngineServerCases.RunAsync(Case, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
         await ProtocolClientCases.RunAsync(Case);

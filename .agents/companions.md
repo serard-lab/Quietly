@@ -44,6 +44,8 @@ Register-QuietHandler -Id 'Quietly.Vagrant.Up' -Definition @{
 - A handler passes on from `$Runtime.Request` the options that suit its tool, and its README names them.
 - A plan declares its framing: `RecordDelimiter` for lines, or `RecordByte` with `Bytes` streams. Core cuts the records and hands one per event. Never cut native blocks in a handler: `-Redact` would not read those records.
 - A companion never redacts. Core masks every native block before a parser reads it, on each call made through `InvokeCompanionCommand`. A handler never starts the tool another way.
+- A parser never decodes a quoted or escaped form of a value: decoded after the mask, it would show what the caller redacted. The module registers an output handler (`Register-QuietOutputHandler`, `git.v1` in Git) that decodes the record before Core masks it.
+- An output handler decodes only where the format is certain. It matches redacted calls only, unless every caller wants the decoded form. `OnRemove` unregisters it.
 - A form that copies native bytes where Core does not read them (an artifact file) is refused when `$Runtime.IsRedacted`, with a coded message such as `BlobArtifactRefusedUnderRedact`.
 - A parser that meets a marker where it expects an identifier or a number fails with its own code. Never accept a marker as a valid value.
 - A probe complete callback returns what the tool said. Core masks a kept version for a redacted call and does not keep a version that a redaction masked.

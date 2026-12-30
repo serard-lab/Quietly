@@ -41,7 +41,7 @@ public sealed partial class InvokeQuietCallCommand
                     if (QuietRuntime.HasAnalysisCallback(request))
                     {
                         runtime.HandlerArguments = original["HandlerArguments"];
-                        runtime.RunNative();
+                        RunDirect(runtime);
                     }
                     else outcome = RunCompanion(runtime, original);
                 }

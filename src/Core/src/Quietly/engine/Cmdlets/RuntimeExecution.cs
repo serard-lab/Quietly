@@ -58,13 +58,14 @@ public sealed partial class QuietRuntime
         AddError("LogFileWriteFailed", "LogFile", failure);
     }
 
-    /// <summary>Appends one framed text record to the log, then hands it to the callbacks; neither once the analysis has failed.</summary>
+    /// <summary>Runs the output handlers of the call on one framed text record, appends it to the log, then hands it to the callbacks; nothing once the analysis has failed.</summary>
     /// <param name="stream">Native stream name.</param>
     /// <param name="record">Record and the terminator the tool wrote.</param>
     private void DeliverText(string stream, TextRecord record)
     {
         if (!AnalysisComplete) return;
         string text = record.Text;
+        if (!Rewrite(stream, ref text)) return;
         if (Redaction is { } scope)
         {
             if (!RedactText(scope, stream, ref text)) return;
@@ -75,13 +76,14 @@ public sealed partial class QuietRuntime
         DispatchOutput(stream, NewEvent(stream, "Text", null, text, null));
     }
 
-    /// <summary>Appends one byte record to the log, then hands it to the callbacks; neither once the analysis has failed.</summary>
+    /// <summary>Runs the output handlers of the call on one byte record, appends it to the log, then hands it to the callbacks; nothing once the analysis has failed.</summary>
     /// <param name="stream">Native stream name.</param>
     /// <param name="record">Record without its terminator.</param>
     /// <param name="terminator">Record byte that ended it; null for the last record of a stream that no terminator ended.</param>
     private void DeliverBytes(string stream, byte[] record, byte? terminator)
     {
         if (!AnalysisComplete) return;
+        if (!Rewrite(stream, ref record)) return;
         if (Redaction is { } scope)
         {
             if (!RedactBytes(scope, stream, ref record)) return;

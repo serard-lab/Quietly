@@ -87,5 +87,39 @@ function Get-QuietGitRedactionCases {
         $told=[pscustomobject]@{Error=$masked.Error;Issues=$masked.Execution.Issues}|ConvertTo-Json -Depth 6 -Compress
         if(!$told.Contains('MalformedLogObjectId',[StringComparison]::Ordinal) -or $told.Contains($short,[StringComparison]::Ordinal)){throw "A mask inside an object ID: $told"}
     }.GetNewClosure()
+    $cases['redaction reads the paths Git quotes as their bytes on a direct call, and leaves the body of a patch and an unredacted call as Git wrote them']={
+        $name='été k4nar1.txt'
+        $path=& $factory $RootDirectory $Environment
+        [IO.File]::WriteAllText([IO.Path]::Combine($path,$name),"one`n",$utf8)
+        & $prepare $path @('add','--',$name) $Environment;& $prepare $path @('commit','-m','an accented file') $Environment
+        # A line of the file that looks like a quoted path: in the body of a patch it is content, which the output handler leaves alone.
+        $content='"k4nar1\\dir"'
+        [IO.File]::WriteAllText([IO.Path]::Combine($path,$name),"one`n$content`n",$utf8)
+        $register={param($event,$runtime) if($event.Stream -ceq 'command'){$runtime.Redact('été k4nar1','name')}}
+        $out={param($event,$runtime) if($event.Stream -ceq 'stdout'){$runtime.Data.Add($event.Text)}}
+        # The lines the caller read, then the output handlers Core ran on them.
+        $done={param($runtime) ,@($runtime.Data.ToArray()+('handlers='+($runtime.OutputHandlers -join ',')))}
+        # The caller reads the lines itself, so no handler of the module serves these calls: Core runs the module's output handler on them all the same.
+        # core.quotePath is Git's default, stated here: Git then writes the accented name quoted, in octal.
+        $status=quiet -AsObject -Redact $register -RecordDelimiter LF -Data ([Collections.Generic.List[string]]::new()) -OnOutput $out -OnComplete $done -WorkingDirectory $path -Environment $Environment git -c core.quotePath=true status --porcelain
+        & $assert $status.Outcome Success
+        & $assert (@($status.Data) -join '|') ' M [REDACTED:name].txt|handlers=git.v1'
+        & $assert $status.Redaction.Labels['name'] 1
+        $list=quiet -AsObject -Redact $register -RecordDelimiter LF -Data ([Collections.Generic.List[string]]::new()) -OnOutput $out -OnComplete $done -WorkingDirectory $path -Environment $Environment git -c core.quotePath=true diff --name-status
+        & $assert $list.Outcome Success
+        & $assert (@($list.Data) -join '|') "M`t[REDACTED:name].txt|handlers=git.v1"
+        $patch=quiet -AsObject -Redact $register -RecordDelimiter LF -Data ([Collections.Generic.List[string]]::new()) -OnOutput $out -OnComplete $done -WorkingDirectory $path -Environment $Environment git -c core.quotePath=true diff
+        & $assert $patch.Outcome Success
+        $lines=@($patch.Data|ForEach-Object {$_.TrimEnd("`t")})
+        foreach($expected in 'diff --git a/[REDACTED:name].txt b/[REDACTED:name].txt','--- a/[REDACTED:name].txt','+++ b/[REDACTED:name].txt',('+'+$content)){
+            if($lines -cnotcontains $expected){throw "A redacted patch read by its caller lacks the line <$expected>: $($lines -join ' | ')"}
+        }
+        $told=[pscustomobject]@{Status=$status.Data;List=$list.Data;Patch=$patch.Data}|ConvertTo-Json -Depth 4 -Compress
+        if($told.Contains('été',[StringComparison]::Ordinal) -or $told.Contains('303',[StringComparison]::Ordinal)){throw "A redacted path is shown to the caller of git, plainly or quoted: $told"}
+        # Outside a redaction the output handler reads nothing: the caller receives what Git wrote.
+        $plain=quiet -AsObject -RecordDelimiter LF -Data ([Collections.Generic.List[string]]::new()) -OnOutput $out -OnComplete $done -WorkingDirectory $path -Environment $Environment git -c core.quotePath=true status --porcelain
+        & $assert $plain.Outcome Success
+        & $assert (@($plain.Data) -join '|') ' M "\303\251t\303\251 k4nar1.txt"|handlers='
+    }.GetNewClosure()
     $cases
 }

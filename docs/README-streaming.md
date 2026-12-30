@@ -177,14 +177,15 @@ Core works in this order on every native block:
 
 1. It masks every registered value in the bytes, on every stream, in the [encoding](#choose-the-encoding-of-each-stream) of that stream. A value cut by two blocks is masked like any other: the end of a block that could be the start of a value waits for the bytes that settle it.
 2. It decodes and [frames](#frame-records) the block.
-3. It hands each record to `-Redact`, then masks in that record whatever the callback registered.
-4. It writes the record to [`-LogFile`](#log-output-to-a-file) and to the capture of `-Recall` and `-SaveRecall`, then hands it to `-OnOutput`, `-OnStdOut` and `-OnStdErr`.
+3. It runs the [output handlers](#decode-output-before-it-is-read) registered for the tool on each record, and masks what each one produced.
+4. It hands each record to `-Redact`, then masks in that record whatever the callback registered.
+5. It writes the record to [`-LogFile`](#log-output-to-a-file) and to the capture of `-Recall` and `-SaveRecall`, then hands it to `-OnOutput`, `-OnStdOut` and `-OnStdErr`.
 
 - **The callback first reads the command line.** The event has `Stream` `command` and the `Text` that `$runtime.ArgvString` shows. It runs before any process starts, a version probe of a handler included. Afterwards `$runtime.ArgvString` shows the registered values masked.
 - **Then it reads each record**, with `Stream`, `Text` and `Bytes`. The `Bytes` of a text record are its UTF-8 form, whatever the encoding of the stream. A byte record that is no UTF-8 has no `Text`. `-Redact` frames text streams in lines, as `-RecordDelimiter LF` does, unless the call names a framing itself.
 - **A stream without records is never handed to the callback.** That is a `Bytes` stream without `-RecordByte`. Only values registered earlier are masked there: register them on the command line event.
 - **A value is masked from its registration on.** In the record being read, in every later block of every stream, in `$runtime.ArgvString` and in the `Error` messages of the call. What a callback or the log received before is not taken back. Register on the command line event every value known in advance.
-- **Matching is exact, on bytes.** A `Bytes` stream is matched as UTF-8: a tool that writes UTF-16 needs `-Encoding Utf16`. Another letter case, a decomposed accent, Base64, URL or JSON escapes are other values: register each form the tool can print. A line break inside a value matches a line feed and a carriage return with a line feed. A value of several lines is found in the bytes only, so register it before its first line is read.
+- **Matching is exact, on bytes.** A `Bytes` stream is matched as UTF-8: a tool that writes UTF-16 needs `-Encoding Utf16`. Another letter case, a decomposed accent, Base64, URL or JSON escapes are other values: register each form the tool can print, or let an [output handler](#decode-output-before-it-is-read) decode the form the tool uses before Core masks the record. A line break inside a value matches a line feed and a carriage return with a line feed. A value of several lines is found in the bytes only, so register it before its first line is read.
 - **The longest value wins, and overlapping values go together.** Where two values start at the same place, the longer one is replaced. Values that overlap are replaced by one marker, the one of the first, so no part of a value stays readable beside the marker of another.
 - **A label is 1 to 64 letters, digits, underscores, dots or hyphens** (`InvalidRedactionLabel`). A value keeps one label; registering it again under the same label changes nothing.
 - **A value is a non-empty text that no marker contains** (`InvalidRedactionValue`). `RED`, `:` or the label itself cannot be redacted, and a label whose marker would contain a registered value is refused.
@@ -194,16 +195,55 @@ Core works in this order on every native block:
 - **A handler reads masked output and nothing else.** `quiet -Redact { ... } git log` masks the bytes of every call the handler makes before its parser reads them, the version probe included. The handler needs no change: see [Caller options on a handler-served call](#caller-options-on-a-handler-served-call).
 - **The dashboard of `-UI` draws masked lines.** `$runtime.Ui` works as on any call. On a redacted call the dashboard draws nothing until the callback has read the command line. Then each frame shows its heading, its lanes and their keys with every value registered so far masked, in lines written earlier too. The heading names the working directory, and the one of a Watch names the command line: register on the command line event what they hold. A dashboard whose callback failed on that event draws nothing. A completed Watch frame keeps the masks of its own cycle.
 - **`Redaction` on the result reports counts, never a value.** `Records`: command lines and records the callbacks read. `Replacements`: values replaced in the output. `Labels`: replacements per label, in the order of first use. Only a call that passed `-Redact` has the property, and a JSON or YAML delivery does not carry it.
-- **A capture of a redacted call holds redacted output only.** `-Recall` and `-SaveRecall` retain the records of step 4, never a native block, on the call and on every call nested in it. The capture says `Redacted` and counts its markers in `Redactions`: see [Redacted captures](README-recall.md#redacted-captures). `-Redact` with `-RecallId` fails with `RecallReplayCannotExecute`. A capture replayed by a callback of a redacted call is masked like the output of a tool.
+- **A capture of a redacted call holds redacted output only.** `-Recall` and `-SaveRecall` retain the records of step 5, never a native block, on the call and on every call nested in it. The capture says `Redacted` and counts its markers in `Redactions`: see [Redacted captures](README-recall.md#redacted-captures). `-Redact` with `-RecallId` fails with `RecallReplayCannotExecute`. A capture replayed by a callback of a redacted call is masked like the output of a tool.
 - **`Internal.Request` of the local result keeps the arguments as given.** It is never delivered or persisted.
 
 Redaction keeps known values out of what Quietly hands out. It is no boundary against the tool:
 
-- A value the callback did not register, or one the tool prints in another form, is shown.
+- A value the callback did not register, or one the tool prints in a form that no output handler decodes, is shown.
 - The memory of the PowerShell session and of the tool still holds the values.
 - Core matches the bytes it reads. With `-Transport Pty` the tool writes to a terminal of a given width. Where a line of that terminal is full, the terminal layer of Windows, or a tool that draws for a terminal, can put a line break or cursor codes in the middle of a long value. The value is then no longer in the output as one run of bytes, and is not masked. Use the default `Pipe` transport when a value can be longer than what is left of a line, or give a wider `-TerminalSize`.
 - The end of a block that could start a value is delivered late. A prompt that ends that way appears only when more output follows or the stream ends.
 - A mask inside something a handler must parse, such as a number or an identifier, makes that parse fail. That is the intended outcome.
+
+## Decode output before it is read
+
+A tool can write a value in a form of its own: Git quotes a path that holds an accent, another tool escapes or percent-encodes a name. An output handler turns each record back into plain text or bytes before anything else reads it. A module registers one for the tool it knows, and every call that runs that tool goes through it.
+
+```powershell
+Register-QuietOutputHandler -Handler 'my-tool.v1' -Binary 'my-tool' -StdOut {
+    param($event, $runtime)
+    # $event.Text is the record as the handlers before this one left it; $event.Original.Text is the record of the tool.
+    [uri]::UnescapeDataString($event.Text)      # the new record; return nothing to leave it as it is
+} -StdErr {
+    param($event, $runtime)
+    if ($event.Text.StartsWith('warning: ')) { $event.Text.Substring(9) }
+}
+
+$run = quiet -AsObject -RecordDelimiter LF -Redact {
+    param($event, $runtime)
+    if ($event.Stream -eq 'command') { $runtime.Redact('Stéphane', 'name') }
+} -Data ([Collections.Generic.List[string]]::new()) -OnOutput {
+    param($event, $runtime)
+    $runtime.Data.Add($event.Text)              # 'user=[REDACTED:name]' where the tool wrote 'user=St%C3%A9phane'
+} -OnComplete { param($runtime) , $runtime.Data.ToArray() } my-tool whoami
+
+Get-QuietOutputHandler my-tool                  # Id, Binary, VersionRange, Streams, in the order they run
+Unregister-QuietOutputHandler -Handler 'my-tool.v1'
+```
+
+- **`-StdOut` and `-StdErr` each rewrite the records of one stream.** A handler gives one or both. The block receives the event and the runtime of the call. It returns the new record, or nothing to leave the record as it is: a text for a text record, a byte array for a byte record (`, $bytes`). One record in, one record out.
+- **Handlers form a pipeline.** Every handler registered for the tool runs, in registration order. `$event.Text` or `$event.Bytes` is what the handler before it produced. `$event.Original` is the record as Core framed it, the same for every handler. `$event.State` is a hashtable that one handler keeps for one call, shared by its two blocks: use it to follow the structure of the output from one record to the next.
+- **A handler reads records, so the call must frame them.** `-RecordDelimiter`, `-RecordByte`, or the line framing that `-OnStdOut`, `-OnStdErr` and `-Redact` set. A stream without records goes through no handler, and neither does the single `terminal` stream of `-Transport Pty`.
+- **The result of the pipeline is what the call reads.** `-Redact`, `-LogFile`, the capture of a redacted call, `-OnOutput`, `-OnStdOut`, `-OnStdErr` and the plan of a handler all receive the last handler's record. `$runtime.OutputHandlers` names the handlers of the call, in order.
+- **On a redacted call Core masks before and after each handler.** A handler receives the record with the registered values already masked, and what it returns is masked before the next handler, the `-Redact` callback and everything else read it. A value that the tool wrote in a form of its own is thus masked once the handler has decoded it, and counted in `Redaction`.
+- **`-Binary` selects the tool** by the name of its executable, without extension. A handler also applies to the calls that a [handler](#callback-factories-for-companions) makes for that tool, and to the calls nested in callbacks.
+- **`-Match` selects the calls.** The block receives the request and the runtime and returns one Boolean, before any version is probed. A handler that only matters under a redaction returns `$runtime.IsRedacted`.
+- **`-TestVersion` selects the versions**, as it does for `Register-QuietHandler`: register several handlers for one tool, each with the versions it reads. It receives the version and returns one Boolean. The version comes from `-ProbeFactory`, which returns the `Arguments` and `Options` of the command to run, or from `-Probe`, which returns the version itself. Core probes once per executable and environment, as a call of the call that needed it, and reads the probe as the tool wrote it, through no output handler. A handler without `-TestVersion` reads every version and nothing is probed. `-VersionRange` is a text for `Get-QuietOutputHandler`.
+- **A handler that fails stops the analysis.** A block that throws, emits more than one value or returns something that is no record of its kind adds `OutputHandlerFailed` (phase `Output`) with the name of the handler, and clears `Completeness.Analysis`. Its record reaches no log and no callback, and nothing is dispatched after it. On a redacted call the message is the type of the exception and its script line, never the handler's own message, which could quote what it decoded. A `-Match` or a `-TestVersion` that fails, or a probe that fails, stops the call before the tool starts (`InvocationFailed`).
+- **A registration is checked when it is made.** `MissingOutputHandlerField` for a handler without `-StdOut` and `-StdErr`, or with `-TestVersion` and no probe; `OutputHandlerAlreadyRegistered` for a name in use. Registering starts no process.
+- **A replay runs no output handler.** A capture of a redacted call already holds what the handlers produced. A capture of raw output holds what the tool wrote, and its replay hands that to the callbacks.
+- **A handler changes what the call reads, on every call of the tool.** Decode only what is certain, leave every other record as it is, and prefer a `-Match` that limits the handler to the calls that need it. The Git companion registers `git.v1`, which reads the paths Git quotes, on redacted calls only: see its [README](../src/Git/src/Quietly.Git/README.md#options-of-the-caller-and-redaction).
 
 ## Pass a value to handlers and callbacks
 
@@ -265,6 +305,7 @@ $log.Redaction.Replacements
 | `-Context`, `-Listeners`, `-CollectEvents` | Applies it to the caller's call. A call of the handler inherits the context. It has no listener: the handler emits on the caller's runtime to be heard |
 | `-HandlerId`, `-HandlerArguments` | Uses them to select the handler and to brief it |
 | `-Redact` | Applies it to every call of the tree: the version probe, the calls of the handler and the calls nested in them |
+| A registered [output handler](#decode-output-before-it-is-read) of the tool | Runs it on the records of every call the handler makes that it matches, before the plan reads them |
 | `-LogFile` | Writes the records of the handler's `Business` calls, as the handler frames them. A probe or an observation is not logged |
 | The executable, `-Environment`, `-WorkingDirectory` | Hands them to every call of the handler. A plan that names a directory or an environment of its own replaces the caller's for that call |
 | `-TimeoutSeconds`, `-DrainTimeoutSeconds`, `-SuccessExitCodes`, `-MaxRecordBytes`, `-ReadBlockBytes`, `-Encoding`, `-StdOutEncoding`, `-StdErrEncoding`, `-RecordDelimiter`, `-RecordByte`, `-InputText`, `-InputBytes`, `-InputPath`, `-Interaction`, `-Transport`, `-TerminalSize`, `-CancellationFile`, `-CancellationToken` | Leaves them to the handler, which reads them in `$runtime.Request` and passes on those that suit its calls. Its README says which |

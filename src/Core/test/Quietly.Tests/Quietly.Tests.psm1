@@ -35,6 +35,7 @@ if($sourceWorkspace){
 . ([IO.Path]::Combine($PSScriptRoot,'LogFile.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Redaction.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'HandlerOptions.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'OutputHandlers.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'RedactionHosts.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Performance.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Import.Tests.ps1'))
@@ -107,6 +108,7 @@ Executes independent native byte and object invariants in a companion module.
     $cases['a log file keeps the bytes a tool wrote for every framing, appends, and refuses a destination it cannot use']={Test-QuietLogFile -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
     $cases['a redacted value reaches no callback, log, diagnostic, delivery or nested call, whatever cuts or frames the output']={Test-QuietRedaction -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
     $cases['a handler-served call applies, hands on or leaves to its handler each option of its caller, and captures nothing']={Test-QuietHandlerOptions -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
+    $cases['output handlers rewrite each record of their binary before the redaction, the log, the capture, the callbacks and the call of a handler read it']={Test-QuietOutputHandlers -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
     $cases['a redacted value reaches no callback, diagnostic, delivery or telemetry database in either engine host']={Test-QuietRedactionHosts -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
     $cases['PTY hands a redacted value to no record, log or command line']={Test-QuietRedactionTerminal -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
     $cases['Timer streams independent native results with bounded delivery and cancellation']={Test-QuietTimer -Fixture $fixture -Dotnet $dotnet}
@@ -677,6 +679,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
         'a log file keeps the bytes a tool wrote for every framing, appends, and refuses a destination it cannot use'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'a redacted value reaches no callback, log, diagnostic, delivery or nested call, whatever cuts or frames the output'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'a handler-served call applies, hands on or leaves to its handler each option of its caller, and captures nothing'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'output handlers rewrite each record of their binary before the redaction, the log, the capture, the callbacks and the call of a handler read it'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'a redacted value reaches no callback, diagnostic, delivery or telemetry database in either engine host'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'PTY hands a redacted value to no record, log or command line'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'redaction measures ten thousand lines and 64 MiB of bytes with 0, 1 and 256 values'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}

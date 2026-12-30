@@ -128,6 +128,8 @@ try {
 }
 ```
 
+An output handler is selected the same way. `Register-QuietOutputHandler` takes a `-TestVersion` and a `-ProbeFactory` or a `-Probe`, so a tool whose output format changed has one output handler per format, each reading the versions it knows: see [Decode output before it is read](README-streaming.md#decode-output-before-it-is-read).
+
 ```mermaid
 flowchart LR
     A["git 2.44.x / argv: version"] --> C["Before245"]

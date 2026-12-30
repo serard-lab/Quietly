@@ -444,7 +444,7 @@ For the concrete mechanics behind every rule in this section, and how a companio
 
 ## Companion modules and agent integration
 
-`Register-QuietHandler`, `Get-QuietHandler` and `Unregister-QuietHandler` manage reusable handlers. `New-QuietModule` scaffolds a companion module; executable semantics and independent assertions belong in that module and its test companion. The Git module is an example under development, with explicit coverage limits. See [companion modules](../../../../docs/README-modules.md).
+`Register-QuietHandler`, `Get-QuietHandler` and `Unregister-QuietHandler` manage reusable handlers. `Register-QuietOutputHandler`, `Get-QuietOutputHandler` and `Unregister-QuietOutputHandler` manage output handlers, which decode the records of a tool before a redaction, a log, a capture or a callback reads them: see [Decode output before it is read](../../../../docs/README-streaming.md#decode-output-before-it-is-read). `New-QuietModule` scaffolds a companion module; executable semantics and independent assertions belong in that module and its test companion. The Git module is an example under development, with explicit coverage limits. See [companion modules](../../../../docs/README-modules.md).
 
 To install agent instructions after Core is installed, use `Add-QuietAgentInstruction -Path ./project -Agents`. It copies the distributed rules/skill into the project's `.skills` directory and adds a managed reference to `AGENTS.md`, preserving existing text outside that block. `-WhatIf` previews changes; `Get-QuietAgentInstruction` reads the rules without writing files or starting the engine. These commands return text or file metadata, not native execution envelopes.
 

@@ -41,6 +41,7 @@
     <File Path="test/Quietly.Tests/Invoke-PersistentShellBenchmark.ps1" />
     <File Path="test/Quietly.Tests/Invoke-UiConsoleSmoke.ps1" />
     <File Path="test/Quietly.Tests/LogFile.Tests.ps1" />
+    <File Path="test/Quietly.Tests/OutputHandlers.Tests.ps1" />
     <File Path="test/Quietly.Tests/Performance.Tests.ps1" />
     <File Path="test/Quietly.Tests/PersistentShell.Support.ps1" />
     <File Path="test/Quietly.Tests/PersistentShell.Tests.ps1" />

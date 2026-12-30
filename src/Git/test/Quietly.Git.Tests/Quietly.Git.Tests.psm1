@@ -258,6 +258,7 @@ Tests independently prepared repositories, hook counts and local bare push targe
         'attribution reflog selectors messages predicates and explicit formats execute once'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'redaction masks a file name and an author in status log diff and blame before a Git parser reads them'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'redaction refuses an exact copy of a blob and a mask inside an object ID fails the parse'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
+        'redaction reads the paths Git quotes as their bytes on a direct call, and leaves the body of a patch and an unredacted call as Git wrote them'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'a Git record over 1 MiB is read whole and only the guard of the caller refuses one'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'a status of many changes is summarized under the output budgets and listed whole when the caller lifts them'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'queries ls-files preserves selected paths stages and requested formatting'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}

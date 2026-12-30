@@ -322,7 +322,7 @@ internal static class NativeCmdletCases
                     ("@{Arguments=$global:quietStub;Options=@{Output={}}}", "Failed|InvalidQuietHandlerPlanOption: Output"),
                     ("@{Arguments=$global:quietStub;Options=@{StdOut={}}}", "Failed|InvalidQuietHandlerPlanOption: StdOut"),
                     ("@{Arguments=$global:quietStub;Options=@{StdErr={}}}", "Failed|InvalidQuietHandlerPlanOption: StdErr"),
-                    ("@{Arguments=$global:quietStub;Options=@{Complete={}}}", "Failed|InvalidQuietHandlerPlanOption: Complete"),
+                    ("@{Arguments=$global:quietStub;Options=@{OnComplete={}}}", "Failed|InvalidQuietHandlerPlanOption: Complete"),
                 ("@{Arguments=$global:quietStub;Options=@{StdoutMode='Bytes'}}", "Failed|InvalidQuietHandlerPlanOption: StdoutMode"),
                 ("@{Arguments=$global:quietStub;Options=@{StderrMode='Bytes'}}", "Failed|InvalidQuietHandlerPlanOption: StderrMode"),
                     ("@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7)}}", "Failed|QuietHandlerPlanRequiresCallbacks"),
@@ -654,6 +654,180 @@ internal static class NativeCmdletCases
                     Require(Text(direct, "Outcome") == "Success" && calls.Contains("direct:True") && calls.Contains("nested:False") && !calls.Contains("nested:True"), "A call nested under lifted budgets: " + Dump(direct) + " " + string.Join("|", calls));
                 }
                 finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-budget; $global:quietChild = $null"); }
+                return Task.CompletedTask;
+            });
+
+            await run("an output handler is registered with the streams it reads and what selects it, listed in registration order and removed by name", () =>
+            {
+                try
+                {
+                    DeliveryCmdletCases.Script(runspace, "Register-QuietOutputHandler 'oh-a' -Binary tool -StdOut {} -Verbose:$false; "
+                        + "Register-QuietOutputHandler -Handler 'oh-b' -Binary other -VersionRange '>=2' -TestVersion {param($v) $true} -Probe {'2'} -Match {param($q,$r) $true} -StdOut {} -StdErr {}; "
+                        + "Register-QuietOutputHandler -Id 'oh-c' -Binary tool -TestVersion {param($v) $true} -ProbeFactory {} -StdErr {}");
+                    List<PSObject> listed = DeliveryCmdletCases.Script(runspace, "Get-QuietOutputHandler").Where(view => Text(view, "Id").StartsWith("oh-", StringComparison.Ordinal)).ToList();
+                    string Shown(PSObject view) => Text(view, "Id") + "/" + Text(view, "Binary") + "/" + (view.Properties["VersionRange"].Value ?? "null") + "/" + string.Join("+", (string[])view.Properties["Streams"].Value);
+                    Require(string.Join("|", listed.Select(Shown)) == "oh-a/tool/null/StdOut|oh-b/other/>=2/StdOut+StdErr|oh-c/tool/null/StdErr", "Listed output handlers: " + string.Join("|", listed.Select(Shown)));
+                    Require(listed.All(view => view.Properties.Count() == 4), "An output handler view shows more than its four fields");
+                    Require(string.Join("|", DeliveryCmdletCases.Script(runspace, "Get-QuietOutputHandler tool").Select(view => Text(view, "Id"))) == "oh-a|oh-c", "Output handlers of one binary");
+                    // Only what defines the handler is kept: a common parameter of the cmdlet is not part of it.
+                    var kept = (Hashtable)OutputHandlerRegistry.Handlers["oh-a"]!;
+                    Require(string.Join(",", kept.Keys.Cast<string>().Order(StringComparer.Ordinal)) == "Binary,Id,StdOut" && Equals(kept["Id"], "oh-a"), "A registered definition: " + string.Join(",", kept.Keys.Cast<string>().Order(StringComparer.Ordinal)));
+                    Require(string.Join(",", ((Hashtable)OutputHandlerRegistry.Handlers["oh-b"]!).Keys.Cast<string>().Order(StringComparer.Ordinal)) == "Binary,Id,Match,Probe,StdErr,StdOut,TestVersion,VersionRange", "A full definition lost a field");
+
+                    DeliveryCmdletCases.Expect(runspace, "OutputHandlerAlreadyRegistered: oh-a", "Register-QuietOutputHandler 'oh-a' -Binary tool -StdErr {}");
+                    DeliveryCmdletCases.Expect(runspace, "MissingOutputHandlerField: StdOut or StdErr", "Register-QuietOutputHandler 'oh-none' -Binary tool");
+                    DeliveryCmdletCases.Expect(runspace, "MissingOutputHandlerField: StdOut or StdErr", "Register-QuietOutputHandler 'oh-none' -Binary tool -StdOut $null -StdErr $null");
+                    DeliveryCmdletCases.Expect(runspace, "MissingOutputHandlerField: Probe or ProbeFactory", "Register-QuietOutputHandler 'oh-none' -Binary tool -TestVersion {param($v) $true} -StdOut {}");
+                    Require(!OutputHandlerRegistry.Handlers.Contains("oh-none") && Equals(((Hashtable)OutputHandlerRegistry.Handlers["oh-a"]!).ContainsKey("StdErr"), false), "A refused registration left something");
+
+                    DeliveryCmdletCases.Script(runspace, "Unregister-QuietOutputHandler oh-b; Unregister-QuietOutputHandler -Id oh-missing");
+                    Require(string.Join("|", DeliveryCmdletCases.Script(runspace, "Get-QuietOutputHandler").Select(view => Text(view, "Id")).Where(id => id.StartsWith("oh-", StringComparison.Ordinal))) == "oh-a|oh-c", "Output handlers after one left");
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "'oh-a','oh-b','oh-c','oh-none' | ForEach-Object { Unregister-QuietOutputHandler $_ }"); }
+                return Task.CompletedTask;
+            });
+
+            await run("a call runs the output handlers of its binary that match it, in registration order, also on the calls a handler makes, and leaves an unframed stream as written", () =>
+            {
+                string binary = Path.GetFileNameWithoutExtension(EngineCaseHost.FileName);
+                const string Read = "'-OnStdOut',{param($e,$r) [void]$global:quietNative.Add('out:' + $e.Text)},'-OnStdErr',{param($e,$r) [void]$global:quietNative.Add('err:' + $e.Text)}";
+                DeliveryCmdletCases.Script(runspace, "$global:quietMatch = $true; "
+                    + "Register-QuietOutputHandler 'oh-up' -Binary '" + binary + "' -Match {param($request,$runtime) [void]$global:quietNative.Add('match:' + ($request.ArgumentList -contains 'tok-s3cret') + ':' + $runtime.IsRedacted); $global:quietMatch} "
+                    + "-OnStdOut {param($e,$r) $e.Text.Replace('tok-','TOK-')} -OnStdErr {param($e,$r) 'E:' + $e.Text}; "
+                    + "Register-QuietOutputHandler 'oh-other' -Binary 'no-such-tool' -StdOut {param($e,$r) 'never'} -StdErr {param($e,$r) 'never'}; "
+                    + "Register-QuietOutputHandler 'oh-tail' -Binary '" + binary + "' -StdOut {param($e,$r) $e.Text + '|' + ($r.OutputHandlers -join ',')}; "
+                    + "Register-QuietHandler 'oh-served' @{Binary='" + binary + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};CallbackFactory={param($rt) [void]$global:quietNative.Add('served:' + ($rt.OutputHandlers -join ',')); "
+                    + "@{Arguments=@($global:quietStub) + 'tok-s3cret';Options=@{SuccessExitCodes=@(7);RecordDelimiter='LF';OnStdOut={param($e,$r) [void]$global:quietNative.Add('inner:' + $e.Text)}}}}}");
+                try
+                {
+                    // A direct call: both handlers of the binary, in the order they were registered, and the one of another binary never.
+                    // Selecting them leaves the call without a companion runner, as a direct call has none.
+                    Reset(runspace);
+                    PSObject matched = Redacted(runspace, "'-RecordDelimiter','LF'," + Read + ",'-OnComplete',{param($r) try { $null = $r.InvokeCompanionCommand(@{}) } catch { [void]$global:quietNative.Add('runner:' + $_.Exception.Message.Contains('CompanionCommandUnavailable')) }}");
+                    List<string> seen = Collected(runspace);
+                    Require(Text(matched, "Outcome") == "Success" && seen.Count(item => item.StartsWith("match:", StringComparison.Ordinal)) == 1 && seen.Contains("match:True:False")
+                        && seen.Count(item => item.StartsWith("out:", StringComparison.Ordinal)) == 1 && seen.Any(item => item.StartsWith("out:", StringComparison.Ordinal) && item.Contains("TOK-s3cret") && item.EndsWith("|oh-up,oh-tail", StringComparison.Ordinal))
+                        && seen.Contains("err:E:err") && seen.Contains("runner:True"), "A call through its output handlers: " + Dump(matched) + " " + string.Join("#", seen));
+
+                    // A handler whose Match refuses the call is not part of it.
+                    Reset(runspace);
+                    DeliveryCmdletCases.Script(runspace, "$global:quietMatch = $false");
+                    PSObject skipped = Redacted(runspace, "'-RecordDelimiter','LF'," + Read);
+                    seen = Collected(runspace);
+                    Require(Text(skipped, "Outcome") == "Success" && seen.Any(item => item.StartsWith("out:", StringComparison.Ordinal) && item.Contains("tok-s3cret") && item.EndsWith("|oh-tail", StringComparison.Ordinal)) && seen.Contains("err:err"),
+                        "A call that a handler does not match: " + string.Join("#", seen));
+
+                    // A Match that answers anything but one Boolean stops the call before its tool starts.
+                    Reset(runspace);
+                    DeliveryCmdletCases.Script(runspace, "$global:quietMatch = 'yes'");
+                    PSObject refused = Redacted(runspace, "'-RecordDelimiter','LF'," + Read);
+                    seen = Collected(runspace);
+                    Require(Text(refused, "Outcome") == "Failed" && Dump(refused).Contains("OutputHandlerMatchMustReturnOneBoolean") && !seen.Any(item => item.StartsWith("out:", StringComparison.Ordinal) || item.StartsWith("err:", StringComparison.Ordinal)),
+                        "A Match that answers a text: " + Dump(refused) + " " + string.Join("#", seen));
+
+                    // Without framing there is no record: the handlers are selected and read nothing.
+                    Reset(runspace);
+                    DeliveryCmdletCases.Script(runspace, "$global:quietMatch = $true");
+                    PSObject unframed = Redacted(runspace, Read);
+                    seen = Collected(runspace);
+                    string whole = string.Concat(seen.Where(item => item.StartsWith("out:", StringComparison.Ordinal)).Select(item => item[4..]));
+                    Require(Text(unframed, "Outcome") == "Success" && whole.Contains("tok-s3cret") && !whole.Contains("|oh-") && seen.Contains("match:True:False")
+                        && string.Concat(seen.Where(item => item.StartsWith("err:", StringComparison.Ordinal)).Select(item => item[4..])) == "err", "An unframed call: " + string.Join("#", seen));
+
+                    // A handler-served call runs no tool itself: the call its handler makes is the one the output handlers read.
+                    Reset(runspace);
+                    PSObject served = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='oh-served'}", EngineCaseHost.FileName).Single();
+                    seen = Collected(runspace);
+                    Require(Text(served, "Outcome") == "Success" && seen.Contains("served:") && seen.Count(item => item.StartsWith("match:", StringComparison.Ordinal)) == 1
+                        && seen.Any(item => item.StartsWith("inner:", StringComparison.Ordinal) && item.Contains("TOK-s3cret") && item.EndsWith("|oh-up,oh-tail", StringComparison.Ordinal)), "A call made by a handler: " + Dump(served) + " " + string.Join("#", seen));
+
+                    // Once removed, a handler reads nothing.
+                    Reset(runspace);
+                    DeliveryCmdletCases.Script(runspace, "Unregister-QuietOutputHandler oh-up; Unregister-QuietOutputHandler oh-tail");
+                    Redacted(runspace, "'-RecordDelimiter','LF'," + Read);
+                    seen = Collected(runspace);
+                    Require(seen.Any(item => item.StartsWith("out:", StringComparison.Ordinal) && item.Contains("tok-s3cret") && !item.Contains("|oh-")) && seen.Contains("err:err") && !seen.Any(item => item.StartsWith("match:", StringComparison.Ordinal)),
+                        "A call after its output handlers left: " + string.Join("#", seen));
+                }
+                finally
+                {
+                    DeliveryCmdletCases.Script(runspace, "'oh-up','oh-other','oh-tail' | ForEach-Object { Unregister-QuietOutputHandler $_ }; Unregister-QuietHandler oh-served; $global:quietMatch = $null");
+                }
+                return Task.CompletedTask;
+            });
+
+            await run("an output handler bound to a version probes once per binary, reads only the versions it accepts, and its probe is read as the tool wrote it", () =>
+            {
+                // The versions kept by an earlier run of this case would spare the probes it counts.
+                HandlerRegistry.ProbeCache.Clear();
+                string binary = Path.GetFileNameWithoutExtension(EngineCaseHost.FileName);
+                const string Read = "'-RecordDelimiter','LF','-OnStdOut',{param($e,$r) [void]$global:quietNative.Add('out:' + $e.Text)},'-OnStdErr',{param($e,$r) [void]$global:quietNative.Add('err:' + $e.Text)}";
+                DeliveryCmdletCases.Script(runspace, "$global:quietProbes = 0; $global:quietWanted = '2'; "
+                    // Registered first: it would rewrite the probe of the next one if a probe went through the output handlers.
+                    + "Register-QuietOutputHandler 'oh-all' -Binary '" + binary + "' -StdOut {param($e,$r) $e.Text.Replace('ver-','VER-')}; "
+                    + "Register-QuietOutputHandler 'oh-v2' -Binary '" + binary + "' -VersionRange '2.x' -ProbeFactory {param($rt) $global:quietProbes++; "
+                    + "@{Arguments=@($global:quietStub) + 'ver-2';Options=@{Role='Probe';SuccessExitCodes=@(7);RecordDelimiter='LF';Data=@{};OnStdOut={param($e,$r) $r.Data.Text = $e.Text};"
+                    + "OnComplete={param($r) [void]$global:quietNative.Add('probe:' + $r.Data.Text.Contains('ver-2') + ':' + ($r.OutputHandlers -join ',')); if ($r.Data.Text -match 'ver-(\\d)') { $Matches[1] } else { 'none' }}}}} "
+                    + "-TestVersion {param($v) [void]$global:quietNative.Add('test:' + $v); $v -eq $global:quietWanted} -OnStdOut {param($e,$r) $e.Text.Replace('tok-','V2-')}");
+                string Children(PSObject result) => DeliveryCmdletCases.Script(runspace, "param($r) $r.Execution.Children", result).Single().ToString();
+                string Probes() => DeliveryCmdletCases.Script(runspace, "$global:quietProbes").Single().ToString();
+                try
+                {
+                    // The first call probes, as a call of its own; the second reads the kept version.
+                    Reset(runspace);
+                    PSObject first = Redacted(runspace, Read);
+                    List<string> seen = Collected(runspace);
+                    Require(Text(first, "Outcome") == "Success" && seen.Contains("probe:True:") && seen.Contains("test:2") && seen.Any(item => item.StartsWith("out:", StringComparison.Ordinal) && item.Contains("V2-s3cret")),
+                        "A call that probes for its output handler: " + Dump(first) + " " + string.Join("#", seen));
+                    Require(Children(first) == "1" && Probes() == "1", "The probe of an output handler is not one call of the call that needed it");
+                    Reset(runspace);
+                    PSObject second = Redacted(runspace, Read);
+                    seen = Collected(runspace);
+                    Require(seen.Contains("test:2") && !seen.Any(item => item.StartsWith("probe:", StringComparison.Ordinal)) && seen.Any(item => item.StartsWith("out:", StringComparison.Ordinal) && item.Contains("V2-s3cret"))
+                        && Children(second) == "0" && Probes() == "1", "A second call probed again: " + string.Join("#", seen));
+
+                    // A version the handler refuses: the call goes on without it.
+                    Reset(runspace);
+                    DeliveryCmdletCases.Script(runspace, "$global:quietWanted = '3'");
+                    Redacted(runspace, Read);
+                    seen = Collected(runspace);
+                    Require(seen.Contains("test:2") && seen.Any(item => item.StartsWith("out:", StringComparison.Ordinal) && item.Contains("tok-s3cret")) && Probes() == "1", "A refused version: " + string.Join("#", seen));
+                    DeliveryCmdletCases.Script(runspace, "$global:quietWanted = '2'");
+
+                    // A handler of the same name keeps a version of its own: the two probes need not agree.
+                    DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'oh-v2' @{Binary='" + binary + "';VersionRange='*';TestVersion={param($v) $v -eq '9'};Probe={'9'};"
+                        + "CallbackFactory={param($rt) @{Arguments=@($global:quietStub) + 'tok-s3cret';Options=@{SuccessExitCodes=@(7);RecordDelimiter='LF';OnStdOut={param($e,$r) [void]$global:quietNative.Add('inner:' + $e.Text)}}}}}");
+                    Reset(runspace);
+                    PSObject served = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='oh-v2'}", EngineCaseHost.FileName).Single();
+                    seen = Collected(runspace);
+                    Require(Text(served, "Outcome") == "Success" && seen.Any(item => item.StartsWith("inner:", StringComparison.Ordinal) && item.Contains("V2-s3cret")), "A handler and an output handler of one name: " + Dump(served) + " " + string.Join("#", seen));
+
+                    // A Probe block answers the version itself, once; a TestVersion that answers no Boolean stops the call.
+                    DeliveryCmdletCases.Script(runspace, "Register-QuietOutputHandler 'oh-p' -Binary '" + binary + "' -Probe {param($rt) [void]$global:quietNative.Add('block:' + ($rt -is [Quietly.Cmdlets.QuietRuntime])); '2'} -TestVersion {param($v) $v -eq '2'} -StdErr {param($e,$r) 'P:' + $e.Text}");
+                    Reset(runspace);
+                    Redacted(runspace, Read);
+                    Redacted(runspace, Read);
+                    seen = Collected(runspace);
+                    Require(seen.Count(item => item == "block:True") == 1 && seen.Count(item => item == "err:P:err") == 2, "A Probe block: " + string.Join("#", seen));
+                    DeliveryCmdletCases.Script(runspace, "Register-QuietOutputHandler 'oh-odd' -Binary '" + binary + "' -Probe {'2'} -TestVersion {param($v) 'yes'} -StdOut {}");
+                    Reset(runspace);
+                    PSObject odd = Redacted(runspace, Read);
+                    seen = Collected(runspace);
+                    Require(Text(odd, "Outcome") == "Failed" && Dump(odd).Contains("VersionPredicateMustReturnOneBoolean") && !seen.Any(item => item.StartsWith("out:", StringComparison.Ordinal)), "A TestVersion that answers a text: " + Dump(odd));
+                    DeliveryCmdletCases.Script(runspace, "Unregister-QuietOutputHandler oh-odd");
+
+                    // A probe that fails stops the call before its tool starts, and names the handler.
+                    DeliveryCmdletCases.Script(runspace, "Register-QuietOutputHandler 'oh-bad' -Binary '" + binary + "' -ProbeFactory {param($rt) @{Arguments=@($global:quietStub);Options=@{OnComplete={param($r) '1'}}}} -TestVersion {param($v) $true} -StdOut {}");
+                    Reset(runspace);
+                    PSObject bad = Redacted(runspace, Read);
+                    seen = Collected(runspace);
+                    Require(Text(bad, "Outcome") == "Failed" && Dump(bad).Contains("VersionProbeFailed: oh-bad") && !seen.Any(item => item.StartsWith("out:", StringComparison.Ordinal)), "A failed probe of an output handler: " + Dump(bad));
+                }
+                finally
+                {
+                    DeliveryCmdletCases.Script(runspace, "'oh-all','oh-v2','oh-p','oh-odd','oh-bad' | ForEach-Object { Unregister-QuietOutputHandler $_ }; Unregister-QuietHandler oh-v2; $global:quietProbes = $null; $global:quietWanted = $null");
+                    HandlerRegistry.ProbeCache.Clear();
+                }
                 return Task.CompletedTask;
             });
 

@@ -31,7 +31,7 @@ This file is the whole production contract. It is not the Quietly repository's m
 | --- | --- |
 | Run | `Invoke-Quietly` (alias `quiet`), `New-QuietCall` (the same options as properties, then `.Start()`) |
 | Deliver | `Out-QuietResult`, `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` |
-| Handlers | `Register-QuietHandler`, `Get-QuietHandler`, `Unregister-QuietHandler`, `New-QuietModule`, `New-QuietByteRecordFramer` |
+| Handlers | `Register-QuietHandler`, `Get-QuietHandler`, `Unregister-QuietHandler`, `Register-QuietOutputHandler`, `Get-QuietOutputHandler`, `Unregister-QuietOutputHandler`, `New-QuietModule`, `New-QuietByteRecordFramer` |
 | Recall (evidence) | `Get-QuietRecall`, `Invoke-QuietRecall`, `New-QuietRecallReference`, `Save-QuietRecall`, `Get-QuietSavedRecall`, `Export-QuietRecall`, `Import-QuietRecall` |
 | Measure | `Get-QuietlyGain`, `Repair-QuietlyMeasurementPrivacy` |
 | Configuration | `Get-QuietlyConfiguration`, `Test-QuietlyConfiguration`, `New-QuietlyConfiguration`, `Import-QuietlyConfiguration` |
@@ -44,7 +44,7 @@ This file is the whole production contract. It is not the Quietly repository's m
   reported as partial. `-Recall` and `-SaveRecall` require explicit `-AsObject`. Durable evidence and ZIP
   exports include the original command text, which can contain sensitive arguments.
 - **Log.** `-LogFile <path>` appends the bytes the tool wrote to a file, with or without callbacks, and keeps the delivery small. The path is relative to your location and its directory must exist. The file is a copy of the output and can hold secrets.
-- **Redact.** `-Redact { param($event, $runtime) ... }` runs on the command line (`Stream` `command`), then on each line. `$runtime.Redact($value, 'label')` replaces the value by `[REDACTED:label]` from then on, in every callback, the log, `Error`, nested calls and the calls of a handler (`quiet -Redact { ... } git log`). Register known secrets on the `command` event. It masks only what you register. `-Recall` and `-SaveRecall` then capture redacted output only (`Recall.Redacted`).
+- **Redact.** `-Redact { param($event, $runtime) ... }` runs on the command line (`Stream` `command`), then on each line. `$runtime.Redact($value, 'label')` replaces the value by `[REDACTED:label]` from then on, in every callback, the log, `Error`, nested calls and the calls of a handler (`quiet -Redact { ... } git log`). Register known secrets on the `command` event. It masks only what you register, in the form the tool prints: an output handler of the tool (`Register-QuietOutputHandler`, such as the Git companion's `git.v1` for quoted paths) decodes each record before the mask. `-Recall` and `-SaveRecall` then capture redacted output only (`Recall.Redacted`).
 - **Budgets.** A tool is read whole, whatever it writes. Only a JSON or YAML delivery is bounded (20 items per list, 4096 bytes); `Truncation` says what was left out. Select with `-Projection` first. `-NoBudget` lifts every budget of one call, for an answer that is large on purpose (`quiet -AsJson -NoBudget git status` lists every changed file), and excludes `-MaxItems` and `-MaxOutputBytes`.
 - **Gains.** `Get-QuietlyGain` reports measured volumes only; native tokens and unmeasured sizes stay unknown. Byte savings are not an API bill.
 - **Configuration.** `QUIETLY_CONFIG_DIRECTORY` selects the directory holding `config.yaml`. Keep `engine.hosting` at `Auto`. A disposable configuration must also relocate the database and Recall root.

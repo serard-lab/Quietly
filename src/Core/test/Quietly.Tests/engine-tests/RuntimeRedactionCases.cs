@@ -340,7 +340,7 @@ internal static class RuntimeRedactionCases
     /// <param name="redact">Source of the redaction callback.</param>
     /// <param name="parent">Call whose redaction is joined, or null to start one.</param>
     /// <param name="options">Request options that replace the defaults; a null value removes one.</param>
-    private static (QuietRuntime Runtime, LogProbe Log) Redacting(string redact, QuietRuntime? parent = null, params (string Key, object? Value)[] options)
+    internal static (QuietRuntime Runtime, LogProbe Log) Redacting(string redact, QuietRuntime? parent = null, params (string Key, object? Value)[] options)
     {
         var probe = new LogProbe();
         var request = new Hashtable
@@ -360,10 +360,10 @@ internal static class RuntimeRedactionCases
     }
 
     /// <summary>What the callbacks of a runtime noted.</summary>
-    private static List<string> Data(QuietRuntime runtime) => (List<string>)runtime.Data!;
+    internal static List<string> Data(QuietRuntime runtime) => (List<string>)runtime.Data!;
 
     /// <summary>UTF-8 bytes of a text.</summary>
-    private static byte[] Bytes(string text) => Encoding.UTF8.GetBytes(text);
+    internal static byte[] Bytes(string text) => Encoding.UTF8.GetBytes(text);
 
     /// <summary>The message of an invalid-operation failure, or an empty text when the action succeeds.</summary>
     private static string Code(Action action)
@@ -373,13 +373,13 @@ internal static class RuntimeRedactionCases
     }
 
     /// <summary>Comma-joined code/phase pairs of the runtime errors.</summary>
-    private static string Phases(QuietRuntime runtime) => string.Join(",", runtime.Errors.Select(error => ((Hashtable)error)["Code"] + "/" + ((Hashtable)error)["Phase"]));
+    internal static string Phases(QuietRuntime runtime) => string.Join(",", runtime.Errors.Select(error => ((Hashtable)error)["Code"] + "/" + ((Hashtable)error)["Phase"]));
 
     /// <summary>The message of the first runtime error.</summary>
-    private static string Message(QuietRuntime runtime) => runtime.Errors.Count == 0 ? "" : (string)((Hashtable)runtime.Errors[0])["Message"]!;
+    internal static string Message(QuietRuntime runtime) => runtime.Errors.Count == 0 ? "" : (string)((Hashtable)runtime.Errors[0])["Message"]!;
 
     /// <summary>Runs an action with a full-language default runspace for script block callbacks.</summary>
-    private static void WithRunspace(Action action)
+    internal static void WithRunspace(Action action)
     {
         Runspace? previous = Runspace.DefaultRunspace;
         InitialSessionState state = InitialSessionState.Create();

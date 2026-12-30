@@ -219,7 +219,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
                 if (has) runtime.Data = value;
             }
             // Recording or logging is a use of the output: either one runs a call that no callback and no handler would read.
-            else if (!original.ContainsKey("HandlerArguments") && (LanguagePrimitives.IsTrue(runtime.Request["SaveRecall"]) || runtime.Request.ContainsKey("LogFile"))) runtime.RunNative();
+            else if (!original.ContainsKey("HandlerArguments") && (LanguagePrimitives.IsTrue(runtime.Request["SaveRecall"]) || runtime.Request.ContainsKey("LogFile"))) RunDirect(runtime);
             else
             {
                 runtime.Errors.Add(new Hashtable { ["Code"] = "HandlerNotFound", ["Phase"] = "Resolve", ["Message"] = "No compatible handler is registered. Supply -OnOutput, -OnStdOut, -OnStdErr or -OnComplete for direct execution." });
@@ -229,6 +229,18 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
         }
         // Stryker disable once Block,Statement : once the call returns its runtime is no longer current, which InvokeCompanionCommand refuses already; clearing only frees the closure sooner.
         finally { runtime.CompanionCommandRunner = null; }
+    }
+
+    /// <summary>Runs the tool of a call that reads its output itself, through the output handlers registered for its binary.</summary>
+    /// <param name="runtime">Active call with a resolved executable.</param>
+    private void RunDirect(QuietRuntime runtime)
+    {
+        // Selecting can probe a version: the probe runs through Core as a call of this one, as a handler's does.
+        Func<Hashtable, object>? bound = runtime.CompanionCommandRunner;
+        runtime.CompanionCommandRunner = command => RunCompanionCommand(command, runtime);
+        try { runtime.OutputStages = OutputHandlerRegistry.Select(runtime); }
+        finally { runtime.CompanionCommandRunner = bound; }
+        runtime.RunNative();
     }
 
     /// <summary>Executes a companion's prepared call through Core and finalizes its business result.</summary>
