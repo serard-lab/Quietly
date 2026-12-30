@@ -167,7 +167,7 @@ internal static class SecondPassCases
                 Check(rejected, "Invalid UTF-16 accepted: " + Convert.ToHexString(invalid));
             }
             Check(StreamEncodings.Names.SequenceEqual(new[] { "Utf8", "Utf16", "Bytes" }) && StreamEncodings.Names.Where(name => StreamEncodings.Text(name) is null).SequenceEqual(new[] { "Bytes" })
-                && new StreamEncodingNames().GetValidValues().SequenceEqual(StreamEncodings.Names) && StreamEncodings.Text("utf8") is null, "The encoding table changed");
+                && new StreamEncodingNames().GetValidValues().SequenceEqual(StreamEncodings.Names) && StreamEncodings.Text("utf8") is null && StreamEncodings.Text("Utf16")!.Preamble.IsEmpty, "The encoding table changed");
             return Task.CompletedTask;
         });
         await run("gain deduplicates sources and requires matching known root deliveries", () =>

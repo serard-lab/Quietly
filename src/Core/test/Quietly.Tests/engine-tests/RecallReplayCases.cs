@@ -276,6 +276,8 @@ internal static class RecallReplayCases
             ScriptBlock block = ScriptBlock.Create("1");
             RecallReplayOptions streams = RecallReplayOptions.Parse(new Hashtable { ["OnStdOut"] = block, ["OnStdErr"] = block, ["Encoding"] = "bytes", ["StdErrEncoding"] = "utf16", ["MaxRecordBytes"] = 1, ["Projection"] = block });
             Require(streams.OnStdOut!.Single() == block && streams.OnStdErr!.Single() == block && streams.OnOutput is null && streams.OnComplete is null && streams.StdOutEncoding == "Bytes" && streams.StdErrEncoding == "Utf16" && streams.MaxRecordBytes == 1 && streams.Data is null && streams.Projection == block, "ReplayStreamOptionsParsed");
+            RecallReplayOptions mirrored = RecallReplayOptions.Parse(new Hashtable { ["Encoding"] = "utf16", ["StdOutEncoding"] = "bytes" });
+            Require(mirrored.StdOutEncoding == "Bytes" && mirrored.StdErrEncoding == "Utf16", "The option of one stream did not win over -Encoding");
             Require(RecallReplayOptions.Parse(new Hashtable { ["MaxRecordBytes"] = (long)int.MaxValue }).MaxRecordBytes == int.MaxValue, "The largest framing budget was refused");
             return Task.CompletedTask;
         });

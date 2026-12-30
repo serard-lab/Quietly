@@ -245,6 +245,14 @@ internal static class RecallDurableCases
                 string directory = await Directory(manifest);
                 await RejectAsync(() => RecallStore.OpenDirectoryAsync(directory));
             }
+            // An unknown stored mode, a version 2 with the command, a version 3 without it.
+            foreach (string manifest in new[] { Stored("2", "", mixedModes.Replace("Text", "Utf8")), Stored("2", argv, mixedModes), Stored("3", "", mixedModes) })
+            {
+                string directory = await Directory(manifest), message = "";
+                try { await RecallStore.OpenDirectoryAsync(directory); }
+                catch (InvalidDataException error) { message = error.Message; }
+                Require(message == "RecallManifestInvalid", "Refused with '" + message + "': " + manifest);
+            }
             bool refused = false;
             try { JsonSerializer.Serialize(settings, new JsonSerializerOptions { Converters = { new RecallModeSettingsConverter() } }); }
             catch (NotSupportedException) { refused = true; }
