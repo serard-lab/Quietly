@@ -322,7 +322,7 @@ internal static class NativeCmdletCases
                     ("@{Arguments=$global:quietStub;Options=@{Output={}}}", "Failed|InvalidQuietHandlerPlanOption: Output"),
                     ("@{Arguments=$global:quietStub;Options=@{StdOut={}}}", "Failed|InvalidQuietHandlerPlanOption: StdOut"),
                     ("@{Arguments=$global:quietStub;Options=@{StdErr={}}}", "Failed|InvalidQuietHandlerPlanOption: StdErr"),
-                    ("@{Arguments=$global:quietStub;Options=@{OnComplete={}}}", "Failed|InvalidQuietHandlerPlanOption: Complete"),
+                    ("@{Arguments=$global:quietStub;Options=@{Complete={}}}", "Failed|InvalidQuietHandlerPlanOption: Complete"),
                 ("@{Arguments=$global:quietStub;Options=@{StdoutMode='Bytes'}}", "Failed|InvalidQuietHandlerPlanOption: StdoutMode"),
                 ("@{Arguments=$global:quietStub;Options=@{StderrMode='Bytes'}}", "Failed|InvalidQuietHandlerPlanOption: StderrMode"),
                     ("@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7)}}", "Failed|QuietHandlerPlanRequiresCallbacks"),
@@ -693,7 +693,7 @@ internal static class NativeCmdletCases
                 const string Read = "'-OnStdOut',{param($e,$r) [void]$global:quietNative.Add('out:' + $e.Text)},'-OnStdErr',{param($e,$r) [void]$global:quietNative.Add('err:' + $e.Text)}";
                 DeliveryCmdletCases.Script(runspace, "$global:quietMatch = $true; "
                     + "Register-QuietOutputHandler 'oh-up' -Binary '" + binary + "' -Match {param($request,$runtime) [void]$global:quietNative.Add('match:' + ($request.ArgumentList -contains 'tok-s3cret') + ':' + $runtime.IsRedacted); $global:quietMatch} "
-                    + "-OnStdOut {param($e,$r) $e.Text.Replace('tok-','TOK-')} -OnStdErr {param($e,$r) 'E:' + $e.Text}; "
+                    + "-StdOut {param($e,$r) $e.Text.Replace('tok-','TOK-')} -StdErr {param($e,$r) 'E:' + $e.Text}; "
                     + "Register-QuietOutputHandler 'oh-other' -Binary 'no-such-tool' -StdOut {param($e,$r) 'never'} -StdErr {param($e,$r) 'never'}; "
                     + "Register-QuietOutputHandler 'oh-tail' -Binary '" + binary + "' -StdOut {param($e,$r) $e.Text + '|' + ($r.OutputHandlers -join ',')}; "
                     + "Register-QuietHandler 'oh-served' @{Binary='" + binary + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};CallbackFactory={param($rt) [void]$global:quietNative.Add('served:' + ($rt.OutputHandlers -join ',')); "
@@ -725,10 +725,10 @@ internal static class NativeCmdletCases
                     Require(Text(refused, "Outcome") == "Failed" && Dump(refused).Contains("OutputHandlerMatchMustReturnOneBoolean") && !seen.Any(item => item.StartsWith("out:", StringComparison.Ordinal) || item.StartsWith("err:", StringComparison.Ordinal)),
                         "A Match that answers a text: " + Dump(refused) + " " + string.Join("#", seen));
 
-                    // Without framing there is no record: the handlers are selected and read nothing.
+                    // Without framing, and with neither -OnStdOut nor -OnStdErr, there is no record: the handlers are selected and read nothing.
                     Reset(runspace);
                     DeliveryCmdletCases.Script(runspace, "$global:quietMatch = $true");
-                    PSObject unframed = Redacted(runspace, Read);
+                    PSObject unframed = Redacted(runspace, "'-OnOutput',{param($e,$r) [void]$global:quietNative.Add($e.Stream.Substring(3) + ':' + $e.Text)}");
                     seen = Collected(runspace);
                     string whole = string.Concat(seen.Where(item => item.StartsWith("out:", StringComparison.Ordinal)).Select(item => item[4..]));
                     Require(Text(unframed, "Outcome") == "Success" && whole.Contains("tok-s3cret") && !whole.Contains("|oh-") && seen.Contains("match:True:False")
@@ -768,7 +768,7 @@ internal static class NativeCmdletCases
                     + "Register-QuietOutputHandler 'oh-v2' -Binary '" + binary + "' -VersionRange '2.x' -ProbeFactory {param($rt) $global:quietProbes++; "
                     + "@{Arguments=@($global:quietStub) + 'ver-2';Options=@{Role='Probe';SuccessExitCodes=@(7);RecordDelimiter='LF';Data=@{};OnStdOut={param($e,$r) $r.Data.Text = $e.Text};"
                     + "OnComplete={param($r) [void]$global:quietNative.Add('probe:' + $r.Data.Text.Contains('ver-2') + ':' + ($r.OutputHandlers -join ',')); if ($r.Data.Text -match 'ver-(\\d)') { $Matches[1] } else { 'none' }}}}} "
-                    + "-TestVersion {param($v) [void]$global:quietNative.Add('test:' + $v); $v -eq $global:quietWanted} -OnStdOut {param($e,$r) $e.Text.Replace('tok-','V2-')}");
+                    + "-TestVersion {param($v) [void]$global:quietNative.Add('test:' + $v); $v -eq $global:quietWanted} -StdOut {param($e,$r) $e.Text.Replace('tok-','V2-')}");
                 string Children(PSObject result) => DeliveryCmdletCases.Script(runspace, "param($r) $r.Execution.Children", result).Single().ToString();
                 string Probes() => DeliveryCmdletCases.Script(runspace, "$global:quietProbes").Single().ToString();
                 try
