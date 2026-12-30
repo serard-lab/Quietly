@@ -4,25 +4,105 @@
 
 How `quiet` consumes native output and how callbacks turn it into business data. Related: [Recall](README-recall.md), [Measurements](README-measurements.md), [Core module README](../src/Core/src/Quietly/README.md).
 
-Without an explicit capture option, stdout/stderr are read once, counted, dispatched through bounded transient buffers and released. No cumulative raw capture, output spool or content history is created. Native queues are bounded to 16 blocks of 16 KiB per invocation. Incremental UTF-8 decoding and delimiter framing run in C#; unfinished records are bounded by `MaxRecordBytes`. Invalid or incomplete UTF-8 and oversized records fail explicitly.
+Without an explicit capture option, stdout/stderr are read once, counted, dispatched through bounded transient buffers and released. No cumulative raw capture, output spool or content history is created. Native queues are bounded to 16 blocks of 16 KiB per invocation. Incremental decoding, in UTF-8 unless you [choose another encoding](#choose-the-encoding-of-each-stream), and delimiter framing run in C#; unfinished records are bounded by `MaxRecordBytes`. Invalid or incomplete text and oversized records fail explicitly.
 
-`-Output`, `-StdOut` and `-StdErr` receive `(event, runtime)`. Each event goes to `-Output` first and then to its matching stream callback when supplied. PTY delivers merged `terminal` events through `-Output`. The callbacks share text decoding, framing and byte-mode behavior. Store required business information in `runtime.Data` and use `[void]` to discard method return values.
+`-OnOutput`, `-OnStdOut` and `-OnStdErr` receive `(event, runtime)`. Each event goes to `-OnOutput` first and then to its matching stream callback when supplied. PTY delivers merged `terminal` events through `-OnOutput`. The callbacks share the same decoding and framing. Store required business information in `runtime.Data` and use `[void]` to discard method return values.
 
-`-Complete` receives the runtime and returns at most one business value. Use the unary comma to return an array as one value. If it returns no value, the existing `Data` is preserved. All callbacks can read the same `$runtime.Mode` and `$runtime.ArgvString`. The latter shows the supplied executable and native arguments, with quoting that preserves their boundaries.
+`-OnComplete` receives the runtime and returns at most one business value. Use the unary comma to return an array as one value. If it returns no value, the existing `Data` is preserved. Each of the four options also accepts [several blocks](#attach-several-handlers). All callbacks can read the same `$runtime.Mode` and `$runtime.ArgvString`. The latter shows the supplied executable and native arguments, with quoting that preserves their boundaries.
 
 `$runtime.IsRecall` is a read-only Boolean. It is true during offline replay and false during a live invocation, including one that records with `-Recall` or `-SaveRecall`.
 
 Without explicit callbacks, command execution requires a documented compatible registered handler. Unsupported commands are rejected before business execution. `-SaveRecall` also permits direct recording without a parser when `-HandlerArguments` is absent.
 
+## Read lines
+
+With `-OnStdOut` or `-OnStdErr` and no `-RecordDelimiter`, each text event holds one line. The line ending is removed, whether it is a line feed or a carriage return and a line feed. The last line needs no ending. `-OnOutput` receives the same lines when it is used with one of these two options.
+
+| You want | Use |
+| --- | --- |
+| Lines | `-OnStdOut` or `-OnStdErr` alone |
+| Records with another separator, or the exact text before a line feed | `-RecordDelimiter` |
+| Text as it arrives, not cut into records | `-OnOutput` without `-OnStdOut`, `-OnStdErr` and `-RecordDelimiter` |
+
+Text without a line ending, such as a prompt that waits for an answer, reaches `-OnStdOut` only when the output ends. To react to it earlier, for example with `$runtime.Exit(0)`, use `-OnOutput` alone.
+
+Byte streams are never cut into lines. A line longer than `MaxRecordBytes` fails the analysis with `RecordTooLarge`, as any other record does. A Recall replay follows the same rule.
+
+## Choose the encoding of each stream
+
+`-Encoding` sets how both streams are read. `-StdOutEncoding` and `-StdErrEncoding` set one stream and win over it. The merged `terminal` stream of a PTY follows `-StdOutEncoding`.
+
+| Encoding | `Kind` of the event | What the event holds |
+| --- | --- | --- |
+| `Utf8` (default) | `Text` | `Text`, decoded from UTF-8 |
+| `Utf16` | `Text` | `Text`, decoded from little-endian UTF-16, which some Windows tools write |
+| `Bytes` | `Bytes` | `Bytes` and `ByteCount`, exactly as read; `Text` is `$null` |
+
+```powershell
+$result = quiet -AsObject -Encoding Bytes -StdErrEncoding Utf8 -Data @{ Bytes = 0L; Errors = 0 } -OnStdOut {
+    param($chunk, $runtime)
+    $runtime.Data.Bytes += $chunk.ByteCount
+} -OnStdErr {
+    param($line, $runtime)
+    $runtime.Data.Errors++
+} git archive HEAD
+```
+
+Decoding is strict: bytes that are not valid in the chosen encoding stop the analysis with `DecodeOrFramingFailed`, and a character cut by the end of the output stops it with `DecodeIncomplete`. A byte order mark is not removed: it is the first character of the text. `MaxRecordBytes` always counts the UTF-8 size of the decoded record.
+
+The defaults come from `streams.stdoutEncoding` and `streams.stderrEncoding` in the [configuration](README-configuration.md).
+
+## Attach several handlers
+
+`-OnOutput`, `-OnStdOut`, `-OnStdErr` and `-OnComplete` each take one script block or a sequence of them. The blocks of one option run in order, and each receives the same event.
+
+`-OnComplete` is a pipeline. A block that returns a value replaces `$runtime.Data`, and the next block reads it. A block that returns nothing keeps the current value. This lets you share a completion block between calls:
+
+```powershell
+$addCommand = { param($runtime) $runtime.Data.Command = $runtime.ArgvString }
+$result = quiet -AsObject -Data @{ Lines = 0 } -OnStdOut {
+    param($line, $runtime)
+    $runtime.Data.Lines++
+} -OnComplete $addCommand, { param($runtime) [pscustomobject]$runtime.Data } dotnet --version
+$result.Data.Command
+```
+
+The first block that fails stops the blocks after it. With several blocks, the error says which one failed, counting from zero: `OnComplete[1]: <message>`. After a failed `-OnComplete` block, `Data` keeps the last value set.
+
+An empty sequence, or an item that is not a script block, stops with `CallbackMustBeScriptBlock: <option>` before the command runs.
+
+## Configure a call over several statements
+
+`New-QuietCall` returns a call to fill in step by step. It has one property per `quiet` option, under the same name, and `Start()` runs it.
+
+```powershell
+$q = New-QuietCall
+$q.FilePath = 'git'
+$q.ArgumentList = @('status', '--porcelain')
+$q.Data = @{ Lines = 0 }
+$q.OnStdOut.Add({ param($line, $runtime) $runtime.Data.Lines++ })
+$q.OnStdErr = { param($line, $runtime) throw "git: $($line.Text)" }
+$q.OnComplete.Add({ param($runtime) $runtime.Data.Command = $runtime.ArgvString })
+$q.AsObject = $true
+$result = $q.Start()
+$result.Data
+```
+
+- A property that you leave at `$null` is not set: the configuration or the built-in default applies.
+- `OnOutput`, `OnStdOut`, `OnStdErr`, `OnComplete` and `Listeners` start as empty lists. Add blocks to the list, or assign one block or an array.
+- `Start()` checks the options as `quiet` does and stops with the same codes. The error of `Start()` wraps that of `quiet`: in a `catch` block, read the code in `$_.Exception.GetBaseException().Message`.
+- The call runs in `Script` mode unless you set `Mode`. Results come back when the call ends. To receive each result of a repeated call as it completes, use `quiet` with `-Timer`, `-Watch` or `-KeyPress`.
+- You can start the same call again. It then reuses the same `Data` object: set `DataFactory` instead to begin with a new one each time.
+
 ## Pass a value to handlers and callbacks
 
 Put `-HandlerArguments` before the executable. It accepts a single PowerShell value, including a string, array, hashtable, dictionary or custom object. For example, with a registered handler for `my-bin`, `quiet -HandlerArguments @("first", "argument") my-bin` passes the array to the handler and supplies zero native arguments.
 
-Use the same option with direct callbacks. Here the listener and `-Complete` read the hashtable supplied to `-Output`. Only `--version` goes to `dotnet`.
+Use the same option with direct callbacks. Here the listener and `-OnComplete` read the hashtable supplied to `-OnOutput`. Only `--version` goes to `dotnet`.
 
 ```powershell
 $settings = @{ Label = 'SDK'; Versions = [Collections.Generic.List[string]]::new() }
-$result = quiet -AsObject -HandlerArguments $settings -RecordDelimiter "`n" -Output {
+$result = quiet -AsObject -HandlerArguments $settings -RecordDelimiter "`n" -OnOutput {
     param($event, $runtime)
     if ($event.Stream -eq 'stdout') {
         $runtime.Emit($runtime.HandlerArguments.Label, $event.Text.Trim())
@@ -30,7 +110,7 @@ $result = quiet -AsObject -HandlerArguments $settings -RecordDelimiter "`n" -Out
 } -Listeners {
     param($event, $runtime)
     $runtime.HandlerArguments.Versions.Add($event.Data)
-} -Complete {
+} -OnComplete {
     param($runtime)
     $runtime.HandlerArguments.Versions -join ', '
 } dotnet --version
@@ -41,21 +121,21 @@ $result.Data
 
 ## Callback factories for companions
 
-A handler registered with `Register-QuietHandler` can expose `CallbackFactory` alongside the existing `Execute` contract. Core selects the handler using its binary, version and match rules, then calls the factory with the caller's runtime. The factory returns a hashtable containing `Arguments` (the exact native argument vector) and `Options` (native input, stream and analysis options such as `Data`, `Output` and `Complete`). Core uses the resolved executable and runs the prepared request once. PowerShell invokes the scriptblocks, including closures, in the caller's runspace.
+A handler registered with `Register-QuietHandler` can expose `CallbackFactory` alongside the existing `Execute` contract. Core selects the handler using its binary, version and match rules, then calls the factory with the caller's runtime. The factory returns a hashtable containing `Arguments` (the exact native argument vector) and `Options` (native input, stream and analysis options such as `Data`, `OnOutput` and `OnComplete`). Core uses the resolved executable and runs the prepared request once. PowerShell invokes the scriptblocks, including closures, in the caller's runspace.
 
 An optional `Finish` scriptblock receives the completed Core result and returns the business value. Without it, the handler result uses the native call's `Data`. Optional `Cleanup` releases factory-owned state even when validation, execution or finalization fails. A factory can also return `@{ Data = $value }` for a classified answer that requires no business process, or yield no value to delegate the form to its existing `Execute` handler. Explicit caller analysis callbacks still take the direct execution path.
 
-A registered `ProbeFactory` returns `Arguments` and `Options` for version detection. Set `Options.Role = 'Probe'` and supply a `Complete` callback that returns the observed version. Core runs the probe, caches the successful version and passes it to `TestVersion` and `Match`. A legacy `Probe` callback can still provide the version directly.
+A registered `ProbeFactory` returns `Arguments` and `Options` for version detection. Set `Options.Role = 'Probe'` and supply a `OnComplete` callback that returns the observed version. Core runs the probe, caches the successful version and passes it to `TestVersion` and `Match`. A legacy `Probe` callback can still provide the version directly.
 
 A companion that needs an intermediate result can pass `@{ Arguments = $arguments; Options = $options }` to `$runtime.InvokeCompanionCommand(...)`. A factory can use it for discovery before returning the main command, and `Finish` can use it for follow-up commands selected from the main result. The call uses the resolved executable and defaults to the parent working directory and environment. The companion supplies the stream or completion scriptblocks. Core returns the complete local child result, including `Data`, `Execution` and `Completeness`. Each child contributes its sources and failures to the same parent invocation.
 
 Collection, retention, decoding, business analysis and delivery are separate responsibilities. `-AsObject` returns a local envelope without enumerating, serializing or transferring `Data` to the engine. Inspect `Outcome`, `Execution`, `Completeness` and errors alongside the business data. JSON/YAML delivery applies item, structural and encoded-byte budgets; a delivery projection can select only the information needed by the consumer.
 
-Nested native calls from callbacks have their own results and retain visible failures. Children inherit the measurement context, but do not implicitly inherit Recall retention or recording. After an analyzer failure, native drainage continues and `Complete` can finalize partial business data.
+Nested native calls from callbacks have their own results and retain visible failures. Children inherit the measurement context, but do not implicitly inherit Recall retention or recording. After an analyzer failure, native drainage continues and `OnComplete` can finalize partial business data.
 
-## Read execution metadata in `-Complete`
+## Read execution metadata in `-OnComplete`
 
-Quietly runs `-Complete` after draining the output and before building the result envelope. The callback can read the final native execution snapshot in a live call, or the recorded source status in a Recall replay.
+Quietly runs `-OnComplete` after draining the output and before building the result envelope. The callback can read the final native execution snapshot in a live call, or the recorded source status in a Recall replay.
 
 | Value | Live invocation | Recall replay |
 | --- | --- | --- |
@@ -85,15 +165,15 @@ $complete = {
     }
 }
 
-$live = quiet -AsObject -Recall -Complete $complete git --version
-$replay = Invoke-QuietRecall -InputObject $live -Complete $complete
+$live = quiet -AsObject -Recall -OnComplete $complete git --version
+$replay = Invoke-QuietRecall -InputObject $live -OnComplete $complete
 $live.Data
 $replay.Data
 ```
 
 ## Stop a running child from a callback
 
-Call `$runtime.Exit(0)` from `-Output`, `-StdOut` or `-StdErr` when the native command has produced enough information. Quietly terminates the owned process tree, drains pending output and runs `-Complete` once. The callback can keep running after the call returns.
+Call `$runtime.Exit(0)` from `-OnOutput`, `-OnStdOut` or `-OnStdErr` when the native command has produced enough information. Quietly terminates the owned process tree, drains pending output and runs `-OnComplete` once. The callback can keep running after the call returns.
 
 The first stop request applies while the child is running. If the child has already exited, Quietly uses its natural status. When the stop request applies, Quietly compares `RequestedExitCode` with `-SuccessExitCodes` to determine `Outcome`, and `Completeness.Source` is false. The system-reported `ExitCode` remains available and can differ from `RequestedExitCode`. If you share an output callback with Recall, check `!$runtime.IsRecall` before calling `.Exit()`.
 
@@ -111,10 +191,10 @@ JSON or YAML delivery. Explicit format switches take precedence in `User` and `S
 Recall evidence, supply `-AsObject` explicitly in `Script` or `User` mode.
 
 ```powershell
-quiet -Mode Agent -Data @{ Version = '' } -StdOut {
+quiet -Mode Agent -Data @{ Version = '' } -OnStdOut {
     param($event, $runtime)
     $runtime.Data.Version += $event.Text
-} -Complete {
+} -OnComplete {
     param($runtime)
     @{ Version = $runtime.Data.Version.Trim(); Command = $runtime.ArgvString }
 } dotnet --version
@@ -133,7 +213,7 @@ quiet -Mode Agent -Data @{ Version = '' } -StdOut {
 | `Completeness.Source` | Was the native output fully read? | `True`, or `False` when drainage was interrupted |
 | `Completeness.Analysis` | Did the analyzer see every record and finish? | `True`, or `False` after a callback failure |
 | `Error` | Which structured error codes were raised? | Empty on success; for example `HandlerNotFound` |
-| `Data` | The business result built by your callbacks or a handler | Whatever `-Complete` returned |
+| `Data` | The business result built by your callbacks or a handler | Whatever `-OnComplete` returned |
 | `Events` | Optional business-event snapshot | Present only with `-CollectEvents`; ordered values passed to `$runtime.Emit(...)` |
 
 ### Handle success and failure
@@ -173,7 +253,7 @@ The [agent failure table](../docs/agents/AGENTS.md) lists what to do for each no
 ## Callback pitfalls
 
 `-Listeners` accepts one scriptblock or an array of scriptblocks. Call `$runtime.Emit($kind, $data)` from
-`-Output`, `-Complete` or a handler to invoke every listener with `(event, runtime)`
+`-OnOutput`, `-OnComplete` or a handler to invoke every listener with `(event, runtime)`
 in registration order. Listener callbacks produce no pipeline output. A failing listener is disabled for
 that call and adds `ListenerFailed` to `Error`; other listeners and business analysis continue. Events
 are transient by default: `$runtime.Events` remains empty and the result omits `Events`.
@@ -190,7 +270,7 @@ Listeners and collection receive the same envelope. Data stays local by referenc
 enumeration or serialization during emission. Read payload fields through `$event.Data`.
 
 ```powershell
-# Inside an Output or Complete callback:
+# Inside an OnOutput or OnComplete callback:
 $runtime.Emit('Progress', [pscustomobject]@{ File = 'rapport.txt'; Percent = 75 })
 # A listener receives: $event.Type == 'Progress', $event.Data.Percent == 75
 ```
@@ -202,9 +282,9 @@ The [Vagrant companion](../src/Vagrant/src/Quietly.Vagrant/README.md)
 supplies both event emission and per-machine presentation.
 
 - **Options precede the executable.** `quiet -AsObject -C label git status`: Quietly options first, native arguments after, verbatim. For an exact argument vector use `-FilePath` and `-ArgumentList`.
-- **Emit nothing from `-Output`.** Incidental pipeline output is an error. Discard method return values with `[void]`.
-- **Return one value from `-Complete`.** Use the unary comma (`,$array`) to return an array as a single value.
-- **Frame records explicitly.** Set `-RecordDelimiter` (for example `` "`n" ``) for line-oriented tools; unfinished records are bounded by `MaxRecordBytes`.
+- **Emit nothing from `-OnOutput`.** Incidental pipeline output is an error. Discard method return values with `[void]`.
+- **Return at most one value from each `-OnComplete` block.** Use the unary comma (`,$array`) to return an array as a single value.
+- **Know how records are cut.** `-OnStdOut` and `-OnStdErr` [read lines](#read-lines). `-OnOutput` alone receives chunks: set `-RecordDelimiter` (for example `` "`n" ``) for line-oriented tools. Unfinished records are bounded by `MaxRecordBytes`.
 - **Fail on unknown records.** Throw instead of guessing; an analyzer failure is reported through `Completeness.Analysis`.
 - **Callbacks must cooperate with cancellation.** A timeout stops the native process, but cannot forcibly interrupt a blocked PowerShell callback.
 

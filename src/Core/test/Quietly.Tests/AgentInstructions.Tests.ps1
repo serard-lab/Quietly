@@ -164,7 +164,7 @@ function Invoke-QuietAgentInstructionTests {
         if((Get-FileHash ([IO.Path]::Combine($stage,'resources/agents/AGENTS.md')) -Algorithm SHA256).Hash -cne $expected){throw 'AgentPackageResourceMismatch'}
         $project=[IO.Path]::Combine($root,'installed-project');[void][IO.Directory]::CreateDirectory($project)
         $runner=[IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))
-        $result=quiet -AsObject -Role Infrastructure -RecordDelimiter "`n" -Data @{Success=$false} -Output {
+        $result=quiet -AsObject -Role Infrastructure -RecordDelimiter "`n" -Data @{Success=$false} -OnOutput {
             param($event,$runtime)
             if($event.Stream -eq 'stdout' -and $event.Text.StartsWith('@@AGENT@@')){$reply=$event.Text.Substring(9)|ConvertFrom-Json;$runtime.Data.Success=$reply.Success -and !$reply.EngineStarted}
         } -FilePath $runner -ArgumentList @('-NoProfile','-NoLogo','-NonInteractive','-File',([IO.Path]::Combine($PSScriptRoot,'AgentInstructions.Probe.ps1')),'-Manifest',([IO.Path]::Combine($stage,'Quietly.psd1')),'-Project',$project,'-ExpectedHash',$expected)

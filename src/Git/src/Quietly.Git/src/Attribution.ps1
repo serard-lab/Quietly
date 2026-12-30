@@ -46,7 +46,7 @@ function Invoke-QuietGitReflog {
     $operation='show';$arguments=@($Request.Arguments)
     if($arguments.Count -and $arguments[0] -cin @('show','list','exists','delete','expire','drop','write')){$operation=$arguments[0];$arguments=if($arguments.Count -gt 1){@($arguments[1..($arguments.Count-1)])}else{@()}}
     if($operation -ceq 'exists'){
-        $r=Invoke-QuietGitNative $Runtime ($Prefix+@('reflog','exists')+$arguments) -Data $null -SuccessExitCodes @(0,1) -Output {param($event,$runtime)} -Complete {param($runtime)}
+        $r=Invoke-QuietGitNative $Runtime ($Prefix+@('reflog','exists')+$arguments) -Data $null -SuccessExitCodes @(0,1) -OnOutput {param($event,$runtime)} -OnComplete {param($runtime)}
         return @{Command='reflog';Operation='exists';GitVersion=$Runtime.State.DetectedVersion;Exists=($r.Execution.Native.ExitCode -eq 0);ExitCode=$r.Execution.Native.ExitCode}
     }
     if($operation -cne 'show'){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('reflog')+@($Request.Arguments)) reflog}

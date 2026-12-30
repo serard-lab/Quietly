@@ -210,7 +210,7 @@ internal static class WatchCmdletCases
                 // The inner call would run until its own deadline unless it inherits the cycle's cancellation check.
                 string[] hang = [EngineCaseHost.FileName, .. EngineCaseHost.PrefixArguments, EngineDiagnosticsCases.StubArgument, "hang"];
                 DeliveryCmdletCases.Script(runspace, "param($hang) $global:watchHang = $hang; Register-QuietHandler 'probe-nested' @{Binary='" + binary
-                    + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) $o = Read-QuietArguments -Arguments (@('-AsObject','-TimeoutSeconds',20,'-StdOut',{},'--') + $global:watchHang); (Invoke-QuietCall $o).Outcome}}", [hang]);
+                    + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) $o = Read-QuietArguments -Arguments (@('-AsObject','-TimeoutSeconds',20,'-OnStdOut',{},'--') + $global:watchHang); (Invoke-QuietCall $o).Outcome}}", [hang]);
                 try
                 {
                     using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));

@@ -60,7 +60,7 @@ function Measure-QuietLocalOverhead {
             $samples.Add(@{Kind='EngineStartup';Mode=$mode;ElapsedMs=$cold.Elapsed.TotalMilliseconds;Runtime=$identity.Engine.Runtime;Scope='Helper assembly already loaded; includes identity verification and hello.'})
             foreach($iteration in 1..3){
                 $before=Get-QuietEngine;$watch=[Diagnostics.Stopwatch]::StartNew()
-                $r=quiet -AsObject -Role Infrastructure -ReadBlockBytes 16384 -StdoutMode Bytes -Output {param($e,$r)} $Dotnet $Fixture emit 8388608
+                $r=quiet -AsObject -Role Infrastructure -ReadBlockBytes 16384 -StdOutEncoding Bytes -OnOutput {param($e,$r)} $Dotnet $Fixture emit 8388608
                 $watch.Stop();$after=Get-QuietEngine
                 if($r.Outcome -ne 'Success' -or $r.Execution.Native.StdoutBytesRead -ne 8388608){throw 'EngineBenchmarkSourceMismatch'}
                 $wire=$after.ProtocolInputBytes+$after.ProtocolOutputBytes-$before.ProtocolInputBytes-$before.ProtocolOutputBytes
@@ -68,12 +68,12 @@ function Measure-QuietLocalOverhead {
                 $samples.Add(@{Kind='EngineTransport';Mode=$mode;Iteration=$iteration;InputBytes=8388608;ElapsedMs=$watch.Elapsed.TotalMilliseconds;NativeMs=$r.Execution.Native.ElapsedMs;CallbackMs=$r.Execution.CallbackMs;Requests=$after.Requests-$before.Requests;ProtocolBytes=$wire;Scope='Includes producer startup, back-pressure, JSON metadata and callback dispatch; not pure IPC latency.'})
             }
             $counter=@{Count=0L}
-            $nested=quiet -AsObject -StdoutMode Bytes -Data $counter -Output {
+            $nested=quiet -AsObject -StdOutEncoding Bytes -Data $counter -OnOutput {
                 param($event,$runtime)
                 $runtime.Data.Count+=$event.ByteCount
                 if(!$runtime.State.ContainsKey('Child')){
                     $runtime.State.Child=$true
-                    $runtime.State.Result=quiet -AsObject -Output {param($e,$r)} -FilePath $Dotnet -ArgumentList @($Fixture,'emit','3')
+                    $runtime.State.Result=quiet -AsObject -OnOutput {param($e,$r)} -FilePath $Dotnet -ArgumentList @($Fixture,'emit','3')
                 }
             }.GetNewClosure() $Dotnet $Fixture emit 3
             if($nested.Outcome -ne 'Success' -or $counter.Count -ne 3 -or $nested.Execution.Children -ne 1){throw 'DirectCallbackOrNestedInvocationChanged'}
@@ -103,7 +103,7 @@ function Measure-QuietEventEmission {
     .SYNOPSIS
     Times Emit alone for 0, 1 and 4 listeners, with and without -CollectEvents.
     .DESCRIPTION
-    Each call runs the fixture briefly, then emits the events from -Complete with payloads allocated
+    Each call runs the fixture briefly, then emits the events from -OnComplete with payloads allocated
     before the call, so EmitMs covers Emit, listener dispatch and retention only. One warm-up call is
     discarded. The order of the six configurations changes with each iteration, from a fixed seed.
     Every sample must deliver each event to every listener in order, retain events only when asked
@@ -134,7 +134,7 @@ function Measure-QuietEventEmission {
     $measure={param($configuration)
         $hits=@(for($i=0;$i -lt $configuration.Listeners;$i++){[Runtime.CompilerServices.StrongBox[long]]::new(0)})
         $faults=[Runtime.CompilerServices.StrongBox[long]]::new(0)
-        $call=@{AsObject=$true;CollectEvents=$configuration.CollectEvents;Data=$payloads;StdoutMode='Bytes';Output={param($event,$runtime)};Complete=$complete;FilePath=$Dotnet;ArgumentList=@($Fixture,'emit','3')}
+        $call=@{AsObject=$true;CollectEvents=$configuration.CollectEvents;Data=$payloads;StdOutEncoding='Bytes';OnOutput={param($event,$runtime)};OnComplete=$complete;FilePath=$Dotnet;ArgumentList=@($Fixture,'emit','3')}
         if($hits.Count){$call.Listeners=@(foreach($box in $hits){New-QuietCountingListener -Hits $box -Faults $faults})}
         $watch=[Diagnostics.Stopwatch]::StartNew();$result=quiet @call;$watch.Stop()
         if($result.Outcome -ne 'Success' -or @($result.Error).Count){throw 'EventEmissionCallFailed'}
@@ -150,7 +150,7 @@ function Measure-QuietEventEmission {
         for($i=$order.Length-1;$i -gt 0;$i--){$j=$random.Next($i+1);$swap=$order[$i];$order[$i]=$order[$j];$order[$j]=$swap}
         foreach($configuration in $order){
             $timing=& $measure $configuration
-            $samples.Add(@{Kind='EventEmission';Listeners=$configuration.Listeners;CollectEvents=$configuration.CollectEvents;Events=$Events;Iteration=$iteration;Seed=$Seed;EmitMs=$timing.EmitMs;InvocationMs=$timing.InvocationMs;EngineMode=$mode;Scope='Emit loop inside -Complete; counting listeners; payloads allocated before the call.'})
+            $samples.Add(@{Kind='EventEmission';Listeners=$configuration.Listeners;CollectEvents=$configuration.CollectEvents;Events=$Events;Iteration=$iteration;Seed=$Seed;EmitMs=$timing.EmitMs;InvocationMs=$timing.InvocationMs;EngineMode=$mode;Scope='Emit loop inside -OnComplete; counting listeners; payloads allocated before the call.'})
         }
     }
     return $samples.ToArray()

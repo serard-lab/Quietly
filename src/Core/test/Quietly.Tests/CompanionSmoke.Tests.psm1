@@ -30,10 +30,10 @@ function Invoke-QuietCompanionSmokeTests {
                 if(!$context.DedicatedSmoke){return}
                 $fixture=[IO.Path]::Combine($context.Root,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
                 $text='1700000000,web,ui,info,ready'+[char]10
-                $result=quiet -AsObject -C companion-smoke -RecordDelimiter ([string][char]10) -Data @{Lines=0;Text=''} -Output {
+                $result=quiet -AsObject -C companion-smoke -RecordDelimiter ([string][char]10) -Data @{Lines=0;Text=''} -OnOutput {
                     param($event,$runtime)
                     if($event.Stream -eq 'stdout'){$runtime.Data.Lines++;$runtime.Data.Text=$event.Text}
-                } -Complete {param($runtime) $runtime.Data} -FilePath dotnet -ArgumentList @($fixture,'chunks','20261116',$text)
+                } -OnComplete {param($runtime) $runtime.Data} -FilePath dotnet -ArgumentList @($fixture,'chunks','20261116',$text)
                 if($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis -or $result.Error.Count -or $result.Data.Lines -ne 1 -or $result.Data.Text -cne $text.TrimEnd([char]10)){throw 'CompanionNativeSmokeFailed'}
                 if($context.Suite -ceq 'Git'){
                     $result=quiet -AsObject -C git-smoke -WorkingDirectory $context.Root -FilePath git -ArgumentList @('-c',('safe.directory='+$context.Root),'status','--','README.md')

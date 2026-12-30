@@ -32,7 +32,7 @@ try{
     $coreRoot=[IO.Path]::GetFullPath([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly'))+[IO.Path]::DirectorySeparatorChar
     # Each workload gets its own trace, so its lines and iteration times never mix with another workload's.
     $plan=@(
-        @{Name='GitTransport';Iterations=8;Scope='quiet git status --porcelain=v2 -z bytes of the bulk fixture, -Output and -Complete'}
+        @{Name='GitTransport';Iterations=8;Scope='quiet git status --porcelain=v2 -z bytes of the bulk fixture, -OnOutput and -OnComplete'}
         @{Name='Framing';Iterations=8;Scope='Compiled NUL framing of 128 blocks of 16 KiB, 64-byte records'}
         @{Name='Metadata';Iterations=4;Scope='Four quiet git --version calls and 16 Get-QuietEngine queries'}
         @{Name='Events';Iterations=4;Scope='Emit of 256 events: 0 listeners, 1 listener with collection, 4 listeners'}

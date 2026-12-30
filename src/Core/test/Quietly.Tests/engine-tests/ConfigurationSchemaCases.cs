@@ -27,8 +27,8 @@ internal static class ConfigurationSchemaCases
         ("tokenization.tokenizer", "o200k_base", ["off", "o200k_base", "cl100k_base"]),
         ("engine.hosting", "Auto", ["Auto", "Process", "InProcess"]),
         ("streams.transport", "Pipe", ["Pipe", "Pty"]),
-        ("streams.stdoutMode", "Text", ["Text", "Bytes"]),
-        ("streams.stderrMode", "Text", ["Text", "Bytes"]),
+        ("streams.stdoutEncoding", "Utf8", ["Utf8", "Utf16", "Bytes"]),
+        ("streams.stderrEncoding", "Utf8", ["Utf8", "Utf16", "Bytes"]),
         ("recall.policy", "Head", ["Head", "Tail", "HeadAndTail"]),
     ];
 
@@ -40,7 +40,7 @@ internal static class ConfigurationSchemaCases
         {
             var keys = ConfigurationSchema.Rules().Select(rule => rule.Key).ToArray();
             Require(keys.Length == 19 && keys.Distinct().Count() == 19, "Schema key count changed");
-            Require(string.Join(",", keys) == "tokenization.tokenizer,delivery.maxOutputBytes,delivery.maxItems,delivery.maxTrackedRepresentations,execution.timeoutSeconds,execution.drainTimeoutSeconds,telemetry.enabled,telemetry.database,engine.hosting,engine.ipcTimeoutSeconds,streams.transport,streams.stdoutMode,streams.stderrMode,streams.maxRecordBytes,streams.readBlockBytes,recall.maxBytes,recall.policy,recall.root,gain.maxEvents", "Schema keys changed");
+            Require(string.Join(",", keys) == "tokenization.tokenizer,delivery.maxOutputBytes,delivery.maxItems,delivery.maxTrackedRepresentations,execution.timeoutSeconds,execution.drainTimeoutSeconds,telemetry.enabled,telemetry.database,engine.hosting,engine.ipcTimeoutSeconds,streams.transport,streams.stdoutEncoding,streams.stderrEncoding,streams.maxRecordBytes,streams.readBlockBytes,recall.maxBytes,recall.policy,recall.root,gain.maxEvents", "Schema keys changed");
             foreach (var (key, fallback, values) in Enumerations)
             {
                 var rule = ConfigurationSchema.Find(key)!;

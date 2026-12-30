@@ -143,7 +143,7 @@ internal static class RuntimeCases
         {
             var runtime = TextRuntime(null);
             runtime.Request.Remove("RecordDelimiter");
-            runtime.Request["Output"] = ScriptBlock.Create("param($e,$r) 42");
+            runtime.Request["OnOutput"] = ScriptBlock.Create("param($e,$r) 42");
             Script(runspace, "param($rt) $null=$rt.StreamBlock('stdout',[byte[]](104,105)); $null=$rt.StreamBlock('stdout',[byte[]](106))", runtime);
             Require(!runtime.AnalysisComplete && runtime.Errors.Count == 1 && ((Hashtable)runtime.Errors[0])["Code"] is "OutputCallbackFailed" && ((Hashtable)runtime.Errors[0])["Phase"] is "Output" && ((Hashtable)runtime.Errors[0])["Message"] is "CallbackUnexpectedOutput", "Unexpected callback output was not rejected exactly once");
             return Task.CompletedTask;
@@ -155,7 +155,7 @@ internal static class RuntimeCases
             state.Commands.Add(new SessionStateCmdletEntry("Invoke-QuietCall", typeof(InvokeQuietCallCommand), null));
             using Runspace guarded = RunspaceFactory.CreateRunspace(state);
             guarded.Open();
-            string script = "param($path) $null = Invoke-QuietCall @{FilePath=$path;AsObject=$true;Output={}}";
+            string script = "param($path) $null = Invoke-QuietCall @{FilePath=$path;AsObject=$true;OnOutput={}}";
             QuietCallState.RecallDepth++;
             try
             {
@@ -185,11 +185,11 @@ internal static class RuntimeCases
     private static QuietRuntime TextRuntime(List<string>? records)
     {
         var runtime = new QuietRuntime { Data = records };
-        runtime.Request["StdoutMode"] = "Text";
-        runtime.Request["StderrMode"] = "Text";
+        runtime.Request["StdOutEncoding"] = "Utf8";
+        runtime.Request["StdErrEncoding"] = "Utf8";
         runtime.Request["MaxRecordBytes"] = 1024;
         runtime.Request["RecordDelimiter"] = "\n";
-        runtime.Request["Output"] = ScriptBlock.Create("param($e,$r) $r.Data.Add($e.Text)");
+        runtime.Request["OnOutput"] = ScriptBlock.Create("param($e,$r) $r.Data.Add($e.Text)");
         return runtime;
     }
 

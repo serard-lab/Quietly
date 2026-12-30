@@ -81,7 +81,7 @@ for (let i = 1; i <= 10000; i++) console.log(failures.get(i) ?? "PASS");
 '@
 
 $result = quiet -AsObject -UI:$false -CollectEvents -RecordDelimiter "`n" `
-    -Data @{ Passed = 0 } -StdOut {
+    -Data @{ Passed = 0 } -OnStdOut {
         param($line, $runtime)
         $text = $line.Text.TrimEnd()
         if ($text -ceq 'PASS') {
@@ -202,14 +202,14 @@ Truncation: {Applied: false, Omitted: 0, OmittedExact: true}
 
 ### Work with another CLI
 
-For a tool without a companion, supply your own callbacks. Here `-StdOut` reads each line and `-Complete` builds a PowerShell object. Put Quietly options before the executable.
+For a tool without a companion, supply your own callbacks. Here `-OnStdOut` reads each line and `-OnComplete` builds a PowerShell object. Put Quietly options before the executable.
 
 ```powershell
-$result = quiet -AsObject -RecordDelimiter "`n" -Data @{ Version = $null } `
-    -StdOut {
+$result = quiet -AsObject -Data @{ Version = $null } `
+    -OnStdOut {
         param($event, $runtime)
         $runtime.Data.Version = $event.Text.Trim()
-    } -Complete {
+    } -OnComplete {
         param($runtime)
         [pscustomobject]@{ SdkVersion = $runtime.Data.Version }
     } dotnet --version
@@ -217,22 +217,22 @@ $result = quiet -AsObject -RecordDelimiter "`n" -Data @{ Version = $null } `
 $result.OnFailure({ throw 'Could not read the .NET SDK version.' }).Data
 ```
 
-To share only selected fields, add `-Projection`. With a companion, keep its parser by omitting `-StdOut`, `-Complete` and other analysis callbacks. [Streaming, callbacks and results](docs/README-streaming.md)
+To share only selected fields, add `-Projection`. With a companion, keep its parser by omitting `-OnStdOut`, `-OnComplete` and other analysis callbacks. [Streaming, callbacks and results](docs/README-streaming.md)
 
 <!-- markdownlint-disable MD033 -->
 <details>
 <summary>Example · Keep SDK paths local and share only versions</summary>
 
-`-Complete` builds `$sdks.Data` once. `-Projection` runs each time you format the result as JSON or YAML. The local object keeps the SDK installation paths.
+`-OnComplete` builds `$sdks.Data` once. `-Projection` runs each time you format the result as JSON or YAML. The local object keeps the SDK installation paths.
 
 ```powershell
-$sdks = quiet -AsObject -RecordDelimiter "`n" -Data @{ Items = [Collections.Generic.List[object]]::new() } `
-    -StdOut {
+$sdks = quiet -AsObject -Data @{ Items = [Collections.Generic.List[object]]::new() } `
+    -OnStdOut {
         param($event, $runtime)
         # A line looks like: 11.0.100 [C:\Program Files\dotnet\sdk]
         $version, $folder = $event.Text.Trim() -split ' ', 2
         $runtime.Data.Items.Add([pscustomobject]@{ Version = $version; Folder = $folder.Trim('[]') })
-    } -Complete {
+    } -OnComplete {
         param($runtime)
         [pscustomobject]@{ Count = $runtime.Data.Items.Count; Sdks = $runtime.Data.Items.ToArray() }
     } -Projection {
@@ -322,7 +322,7 @@ quiet -Timer 1s -AsObject -Listeners {
     $version = (Get-FileHash -LiteralPath $path).Hash
     if ($checked[$path] -eq $version) { return }
 
-    $lint = quiet -AsObject -CollectEvents -RecordDelimiter "`n" -StdOut {
+    $lint = quiet -AsObject -CollectEvents -RecordDelimiter "`n" -OnStdOut {
         param($event, $runtime)
         $runtime.Emit('LintFinding', ($event.Text | ConvertFrom-Json))
     } -FilePath pwsh -ArgumentList @('-NoProfile', '-CommandWithArgs', $linter, $path)
@@ -351,7 +351,7 @@ tools/deploy.ps1 - 1 finding(s)
 
 Press Ctrl+C to stop. The script also stops with an error if Git or the linter fails, so a broken linter is never mistaken for clean code. Above 20 changed files, Git status switches to a summary. The script warns that linting may be incomplete.
 
-To use another linter, change the command and the `-StdOut` block that reads its output. [Events and listeners](docs/README-streaming.md#callback-pitfalls) · [Watch options](src/Core/src/Quietly/README.md#watch-a-command)
+To use another linter, change the command and the `-OnStdOut` block that reads its output. [Events and listeners](docs/README-streaming.md#callback-pitfalls) · [Watch options](src/Core/src/Quietly/README.md#watch-a-command)
 
 </details>
 <!-- markdownlint-enable MD033 -->

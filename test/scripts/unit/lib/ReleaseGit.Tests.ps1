@@ -4,7 +4,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     # The library calls the product facade by its alias; a typed stand-in lets the module-scoped double bind the same parameters.
     function global:quiet {
-        param([switch]$AsObject, [string]$C, [string]$WorkingDirectory, [string]$RecordDelimiter, [object]$Data, [scriptblock]$Output, [scriptblock]$Complete, [string]$FilePath, [string[]]$ArgumentList)
+        param([switch]$AsObject, [string]$C, [string]$WorkingDirectory, [string]$RecordDelimiter, [object]$Data, [scriptblock]$OnOutput, [scriptblock]$OnComplete, [string]$FilePath, [string[]]$ArgumentList)
         throw 'QuietStandInCalled'
     }
     $script:gitModule = Import-QuietTestLibrary -Name 'ReleaseGit'
@@ -27,12 +27,12 @@ Describe 'Invoke-QuietReleaseGitOperation' {
             $arguments = @($ArgumentList)
             $script:calls.Add([pscustomobject]@{ Arguments = $arguments; C = $C; WorkingDirectory = $WorkingDirectory; RecordDelimiter = $RecordDelimiter; AsObject = [bool]$AsObject; FilePath = $FilePath })
             $runtime = [pscustomobject]@{ Data = $Data }
-            & $Output ([pscustomobject]@{ Stream = 'stderr'; Text = 'diagnostic' }) $runtime
-            foreach ($line in @($script:replies[$arguments[0]])) { if ($null -ne $line) { & $Output ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime } }
+            & $OnOutput ([pscustomobject]@{ Stream = 'stderr'; Text = 'diagnostic' }) $runtime
+            foreach ($line in @($script:replies[$arguments[0]])) { if ($null -ne $line) { & $OnOutput ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime } }
             [pscustomobject]@{
                 Outcome = $script:quietResult.Outcome; Execution = [pscustomobject]@{ Native = [pscustomobject]@{ ExitCode = $script:quietResult.ExitCode } }
                 Completeness = [pscustomobject]@{ Source = $script:quietResult.Source; Analysis = $script:quietResult.Analysis }
-                Error = $script:quietResult.Error; Data = (& $Complete $runtime)
+                Error = $script:quietResult.Error; Data = (& $OnComplete $runtime)
             }
         }
     }

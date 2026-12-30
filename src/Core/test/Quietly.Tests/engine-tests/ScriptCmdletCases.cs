@@ -33,7 +33,7 @@ internal static class ScriptCmdletCases
                     Require(QuietSession.SessionId != session && QuietSession.SessionId.Length == 32 && QuietSession.SessionId.All(char.IsAsciiHexDigitLower), "The session identity changed its form: " + QuietSession.SessionId);
                     string source = ScriptDefinitionBuilder.Build(new Hashtable {
                         ["Script"] = Path.Combine(Path.GetTempPath(), "identity-" + Guid.NewGuid().ToString("N") + ".ps1"),
-                        ["FilePath"] = "absent", ["Complete"] = ScriptBlock.Create("param($runtime) $runtime.Data"),
+                        ["FilePath"] = "absent", ["OnComplete"] = ScriptBlock.Create("param($runtime) $runtime.Data"),
                     }, Path.GetTempPath(), out _);
                     Require(source.Contains("Get-Module -Name " + name + ")") && source.Contains("Import-Module " + name + " -MinimumVersion 0.2.0")
                         && source.Contains(name + "\\Invoke-Quietly @callArguments") && !source.Contains("__QUIET_MODULE__"), "Generated module identity differs: " + name);
@@ -130,26 +130,39 @@ internal static class ScriptCmdletCases
                 var request = Request(Path.Combine(directory, "names.ps1"));
                 request["AsObject"] = false; request["AsJson"] = true; request["AsYaml"] = false; request["UI"] = true; request["CollectEvents"] = true; request["MeasurePhases"] = false;
                 request["WorkingDirectory"] = directory; request["Context"] = "ctx";
-                foreach (string callback in new[] { "Output", "StdOut", "StdErr", "DataFactory", "StateFactory", "Interaction" }) request[callback] = ScriptBlock.Create("'" + callback + "'");
-                request["Complete"] = ScriptBlock.Create("1\r\n2\r3");
+                foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "DataFactory", "StateFactory", "Interaction" }) request[callback] = ScriptBlock.Create("'" + callback + "'");
+                request["OnComplete"] = ScriptBlock.Create("1\r\n2\r3");
                 string source = ScriptDefinitionBuilder.Build(request, directory, out _);
                 foreach (string line in new[] { "-AsObject:False", "-AsJson:True", "-AsYaml:False", "-UI:True", "-CollectEvents:True", "-MeasurePhases:False" })
                     Require(source.Contains("$quietArguments.Add('" + line + "')", StringComparison.Ordinal), "A switch was not written: " + line);
-                foreach (string callback in new[] { "Output", "StdOut", "StdErr", "DataFactory", "StateFactory", "Interaction" })
+                foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "DataFactory", "StateFactory", "Interaction" })
                     Require(source.Contains("$quietArguments.Add('-" + callback + "')\n$quietArguments.Add(({\n'" + callback + "'\n}))", StringComparison.Ordinal), "A callback was not copied: " + callback);
                 Require(source.Contains("({\n1\n2\n3\n})", StringComparison.Ordinal) && !source.Contains('\r'), "Line breaks were not normalized");
                 foreach (string derived in new[] { "FilePath", "ArgumentList", "WorkingDirectory" })
                     Require(source.Split("$quietArguments.Add('-" + derived + "')").Length == 2, "A derived option was stored: " + derived);
                 Require(!source.Contains("-Script'", StringComparison.Ordinal), "The destination was stored as an option");
-                int asJson = source.IndexOf("'-AsJson:", StringComparison.Ordinal), complete = source.IndexOf("'-Complete'", StringComparison.Ordinal), context = source.IndexOf("'-Context'", StringComparison.Ordinal);
-                Require(asJson < complete && complete < context, "Options were not sorted");
-                foreach (string callback in new[] { "Output", "StdOut", "StdErr", "Complete", "DataFactory", "StateFactory", "Interaction" })
+                int asJson = source.IndexOf("'-AsJson:", StringComparison.Ordinal), complete = source.IndexOf("'-OnComplete'", StringComparison.Ordinal), context = source.IndexOf("'-Context'", StringComparison.Ordinal);
+                Require(asJson < context && context < complete, "Options were not sorted");
+                foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "DataFactory", "StateFactory", "Interaction" })
                 {
                     var plain = Request(Path.Combine(directory, "plain.ps1"));
                     plain[callback] = "text";
-                    if (callback == "Complete") plain["Output"] = ScriptBlock.Create("1");
+                    if (callback == "OnComplete") plain["OnOutput"] = ScriptBlock.Create("1");
                     try { _ = ScriptDefinitionBuilder.Build(plain, directory, out _); throw new Exception("A text callback was copied: " + callback); }
                     catch (InvalidOperationException error) when (error.Message == "QuietScriptCallbackMustBeScriptBlock: " + callback) { }
+                }
+
+                foreach (string handler in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" })
+                {
+                    var several = Request(Path.Combine(directory, "several.ps1"));
+                    several[handler] = new object[] { ScriptBlock.Create("1"), ScriptBlock.Create("2") };
+                    Require(ScriptDefinitionBuilder.Build(several, directory, out _).Contains("$quietArguments.Add('-" + handler + "')\n$quietArguments.Add((@({\n1\n}, {\n2\n})))\n", StringComparison.Ordinal), "Several handlers were not copied: " + handler);
+                    foreach (object wrong in new object[] { Array.Empty<object>(), new object[] { ScriptBlock.Create("1"), "text" } })
+                    {
+                        several[handler] = wrong;
+                        try { _ = ScriptDefinitionBuilder.Build(several, directory, out _); throw new Exception("A handler list was copied: " + handler); }
+                        catch (InvalidOperationException error) when (error.Message == "QuietScriptCallbackMustBeScriptBlock: " + handler) { }
+                    }
                 }
 
                 // An explicit working directory keeps the length independent of the directory each caller runs in.
@@ -211,20 +224,20 @@ internal static class ScriptCmdletCases
                 string source = new UTF8Encoding(false, true).GetString(bytes);
                 Require(file.FullName == target && !(bytes.Length > 2 && bytes[0] == 0xef) && !source.Contains('\r') && source.EndsWith('\n'), "Definition bytes or result changed");
                 Parser.ParseInput(source, out _, out ParseError[] errors);
-                Require(errors.Length == 0 && source.Contains("-Complete") && source.Contains("'‘''‘'") == false, "Definition is not valid source");
+                Require(errors.Length == 0 && source.Contains("-OnComplete") && source.Contains("'‘''‘'") == false, "Definition is not valid source");
                 byte[] hash = bytes;
                 ExpectFailure(runspace, "QuietScriptAlreadyExists", Request(target));
                 Require(File.ReadAllBytes(target).SequenceEqual(hash), "Existing definition was replaced");
                 ExpectFailure(runspace, "QuietScriptExtensionRequired", Request(Path.Combine(directory, "bad.txt")));
                 ExpectFailure(runspace, "QuietScriptParentMissing", Request(Path.Combine(directory, "missing", "child.ps1")));
-                var withoutCallback = Request(Path.Combine(directory, "none.ps1")); withoutCallback.Remove("Complete");
+                var withoutCallback = Request(Path.Combine(directory, "none.ps1")); withoutCallback.Remove("OnComplete");
                 ExpectFailure(runspace, "QuietScriptCallbackRequired", withoutCallback);
                 foreach (string key in new[] { "Recall", "RecallId", "SaveRecall", "Zip", "Compress", "AllowPartial", "CancellationToken", "recallmaxbytes" })
                 {
                     var request = Request(Path.Combine(directory, "unsupported.ps1")); request[key] = true;
                     ExpectFailure(runspace, "QuietScriptUnsupportedOption", request);
                 }
-                var notBlock = Request(Path.Combine(directory, "callback.ps1")); notBlock["Output"] = "not a callback";
+                var notBlock = Request(Path.Combine(directory, "callback.ps1")); notBlock["OnOutput"] = "not a callback";
                 ExpectFailure(runspace, "QuietScriptCallbackMustBeScriptBlock", notBlock);
                 Require(Directory.GetFiles(directory).Select(path => Path.GetFileName(path)).SequenceEqual(new[] { "definition.ps1" }), "A rejected export left a file behind");
             }
@@ -245,10 +258,10 @@ internal static class ScriptCmdletCases
                 Require(source.Contains("[string]$WorkingDirectory = ('" + Path.Combine(directory, "work") + "'))", StringComparison.Ordinal) && source.Contains("$quietArguments.Add('-AsObject:False')", StringComparison.Ordinal),
                     "Working directory or false switch lost: " + source);
                 var large = Request(Path.Combine(directory, "large.ps1"));
-                large["Complete"] = ScriptBlock.Create("# " + new string('x', ScriptDefinitionBuilder.MaximumSourceCharacters));
+                large["OnComplete"] = ScriptBlock.Create("# " + new string('x', ScriptDefinitionBuilder.MaximumSourceCharacters));
                 ExpectFailure(runspace, "QuietScriptSourceLimit", large);
                 var nested = Request(Path.Combine(directory, "nested.ps1"));
-                nested["Complete"] = ScriptBlock.Create("using namespace System");
+                nested["OnComplete"] = ScriptBlock.Create("using namespace System");
                 ExpectFailure(runspace, "QuietScriptInvalidSource: A 'using' statement", nested);
                 string failed = Path.Combine(directory, "failed.ps1");
                 Exception? error = null;
@@ -354,7 +367,7 @@ internal static class ScriptCmdletCases
     private static Hashtable Request(string script) => new()
     {
         ["Script"] = script, ["FilePath"] = "absent", ["ArgumentList"] = Array.Empty<string>(), ["AsObject"] = true,
-        ["Complete"] = ScriptBlock.Create("param($r) $r.Data"),
+        ["OnComplete"] = ScriptBlock.Create("param($r) $r.Data"),
     };
 
     /// <summary>Evaluates one literal; the leading comma keeps arrays from being enumerated into the pipeline.</summary>

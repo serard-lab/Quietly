@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Globalization;
 using System.Management.Automation;
+using System.Text;
 
 namespace Quietly.Cmdlets;
 
@@ -34,22 +35,23 @@ public sealed partial class QuietRuntime
     /// <param name="bytes">One transient native block.</param>
     public object? StreamBlock(string stream, byte[] bytes)
     {
-        string mode = InvariantText.Of(Unwrap(Request[stream == "stderr" ? "StderrMode" : "StdoutMode"]));
-        PSObject evt = NewEvent(stream, mode, bytes, null, bytes.Length);
-        if (mode == "Text" && AnalysisComplete)
+        // The merged terminal stream of a PTY follows the encoding of stdout.
+        Encoding? encoding = StreamEncodings.Text(InvariantText.Of(Unwrap(Request[stream == "stderr" ? "StdErrEncoding" : "StdOutEncoding"])));
+        PSObject evt = NewEvent(stream, encoding is null ? "Bytes" : "Text", bytes, null, bytes.Length);
+        if (encoding is not null && AnalysisComplete)
         {
             try
             {
                 if (!TextStreams.TryGetValue(stream, out TextStreamState? processor))
                 {
-                    string? delimiter = Request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(Request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null;
-                    processor = TextStreams[stream] = new TextStreamState(delimiter, Convert.ToInt32(QuietRuntime.Unwrap(Request["MaxRecordBytes"]), CultureInfo.InvariantCulture));
+                    string? delimiter = LinesByDefault ? "\n" : Request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(Request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null;
+                    processor = TextStreams[stream] = new TextStreamState(delimiter, Convert.ToInt32(QuietRuntime.Unwrap(Request["MaxRecordBytes"]), CultureInfo.InvariantCulture), encoding);
                 }
                 string text = processor.Decode(bytes);
                 evt.Properties["Text"].Value = text;
-                if (Request.ContainsKey("RecordDelimiter"))
+                if (LinesByDefault || Request.ContainsKey("RecordDelimiter"))
                 {
-                    foreach (string record in processor.Frame(text)) DispatchOutput(stream, NewEvent(stream, "Text", null, record, null));
+                    foreach (string record in processor.Frame(text)) DispatchOutput(stream, NewEvent(stream, "Text", null, RecordText(record), null));
                     return evt;
                 }
             }
@@ -58,6 +60,12 @@ public sealed partial class QuietRuntime
         DispatchOutput(stream, evt);
         return evt;
     }
+
+    /// <summary>True when a stream callback is set without a delimiter: text is then framed by line, live and in a replay.</summary>
+    private bool LinesByDefault => !Request.ContainsKey("RecordDelimiter") && (Request.ContainsKey("OnStdOut") || Request.ContainsKey("OnStdErr"));
+
+    /// <summary>Removes the carriage return that ends a default line; a record cut at an explicit delimiter is left exact.</summary>
+    private string RecordText(string record) => LinesByDefault && record.EndsWith('\r') ? record[..^1] : record;
 
     /// <summary>Flushes and disposes the shared text decoders after live or offline input.</summary>
     public void CompleteStreams()
@@ -68,7 +76,7 @@ public sealed partial class QuietRuntime
             if (!TextStreams.TryGetValue(stream, out TextStreamState? processor)) continue;
             try
             {
-                string tail = processor.Finish();
+                string tail = RecordText(processor.Finish());
                 if (tail.Length > 0) DispatchOutput(stream, NewEvent(stream, "Text", null, tail, null));
             }
             catch (Exception error) { AnalysisComplete = false; AddError("DecodeIncomplete", "Drain", error.Message); }
@@ -76,21 +84,21 @@ public sealed partial class QuietRuntime
         foreach (TextStreamState processor in TextStreams.Values) processor.Dispose();
     }
 
-    /// <summary>Runs the shared completion callback once with allocation accounting.</summary>
+    /// <summary>Runs the completion callbacks once, in order, with allocation accounting; a returned value replaces <see cref="Data"/> for the next one.</summary>
     public void CompleteAnalysis()
     {
-        if (!Request.ContainsKey("Complete")) return;
+        if (!Request.ContainsKey("OnComplete")) return;
         var watch = Stopwatch.StartNew();
         var allocation = new AllocationMeter();
-        try
+        string? failure = "CompleteAlreadyInvoked";
+        if (!CompleteInvoked)
         {
-            if (CompleteInvoked) throw new InvalidOperationException("CompleteAlreadyInvoked");
             CompleteInvoked = true;
-            (bool has, object? value) = Callback(Request["Complete"], [this], false);
-            if (has) Data = value;
+            failure = RunHandlers("OnComplete", null);
         }
-        catch (Exception error) { AnalysisComplete = false; AddError("CompleteCallbackFailed", "Complete", error.Message); }
-        finally { CompleteAllocation = allocation.Stop(); CallbackMs += watch.Elapsed.TotalMilliseconds; }
+        if (failure is not null) { AnalysisComplete = false; AddError("CompleteCallbackFailed", "Complete", failure); }
+        CompleteAllocation = allocation.Stop();
+        CallbackMs += watch.Elapsed.TotalMilliseconds;
     }
 
     /// <summary>Drives the separate native process without retaining its streams.</summary>
@@ -176,22 +184,44 @@ public sealed partial class QuietRuntime
     /// <summary>Dispatches the original event to the general callback and then to the native stream's callback.</summary>
     private void DispatchOutput(string stream, PSObject evt)
     {
-        DispatchCallback("Output", evt);
-        string? callback = stream switch { "stdout" => "StdOut", "stderr" => "StdErr", _ => null };
+        DispatchCallback("OnOutput", evt);
+        string? callback = stream switch { "stdout" => "OnStdOut", "stderr" => "OnStdErr", _ => null };
         if (callback is not null) DispatchCallback(callback, evt);
     }
 
-    /// <summary>Invokes one registered callback and records its first analysis failure.</summary>
+    /// <summary>Hands one event to every block of one handler option and records the first analysis failure.</summary>
     private void DispatchCallback(string name, PSObject evt)
     {
         if (!AnalysisComplete || !Request.ContainsKey(name)) return;
         var watch = Stopwatch.StartNew();
-        try { Callback(Request[name], [evt, this], true); }
+        if (RunHandlers(name, evt) is { } failure) { AnalysisComplete = false; AddError("OutputCallbackFailed", "Output", failure); }
+        CallbackMs += watch.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>Runs the blocks of one handler option in order until one fails; returns the text of that failure, or null.</summary>
+    /// <param name="name">Handler option, present in the request.</param>
+    /// <param name="evt">Stream event, or null for the completion callbacks, the only ones that may return a value.</param>
+    private string? RunHandlers(string name, PSObject? evt)
+    {
+        int index = 0, count = 1;
+        try
+        {
+            // Read again only when a callback replaced the option, so an event allocates no list of blocks.
+            object? option = Request[name];
+            if (!handlers.TryGetValue(name, out var read) || !ReferenceEquals(read.Value, option)) handlers[name] = read = (option, NormalizeHandlers(option));
+            ScriptBlock[] blocks = read.Blocks;
+            for (count = blocks.Length; index < count; index++)
+            {
+                (bool has, object? value) = Callback(blocks[index], evt is null ? [this] : [evt, this], evt is not null);
+                if (has) Data = value;
+            }
+            return null;
+        }
         catch (Exception error)
         {
-            AnalysisComplete = false;
-            AddError("OutputCallbackFailed", "Output", name == "Output" ? error.Message : name + ": " + error.Message);
+            // One block keeps the text it always had; several say which one failed.
+            string source = count > 1 ? name + "[" + index.ToString(CultureInfo.InvariantCulture) + "]: " : name is "OnStdOut" or "OnStdErr" ? name + ": " : "";
+            return source + error.Message;
         }
-        finally { CallbackMs += watch.Elapsed.TotalMilliseconds; }
     }
 }

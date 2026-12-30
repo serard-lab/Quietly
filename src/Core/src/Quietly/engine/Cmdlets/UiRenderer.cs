@@ -137,7 +137,7 @@ public sealed class AppendOnlySurface : IUiSurface
 /// <summary>
 /// Owns the live frame for `-UI`: a shared spinner plus an ordered set of named "lanes", each holding its own
 /// in-progress <c>current</c> line and its own <c>MaxLines</c>-deep scrolling <c>tail</c>. <see cref="Write"/>/
-/// <see cref="NewLine"/> are the synchronous proxy a caller (PowerShell `-Output`/`Execute`) invokes — they only
+/// <see cref="NewLine"/> are the synchronous proxy a caller (PowerShell `-OnOutput`/`Execute`) invokes — they only
 /// ever mutate the lanes dictionary under <see cref="sync"/> (Monitor Object) and return immediately.
 /// <b>Who ticks</b>: this class owns a <see cref="System.Threading.Timer"/> (started in the constructor, 10/s,
 /// stopped in <see cref="Dispose"/>) that is the ONLY thing that calls <see cref="IUiSurface.Draw"/> — on every

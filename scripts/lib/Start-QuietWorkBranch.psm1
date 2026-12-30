@@ -71,13 +71,13 @@ function Invoke-QuietScriptStartQuietWorkBranch {
         Native arguments, never interpreted by a shell.
         #>
         param([string[]]$Arguments)
-        $result=quiet -AsObject -C work-branch -WorkingDirectory $WorkspaceRoot -RecordDelimiter "`n" -Data ([Text.StringBuilder]::new()) -Output {
+        $result=quiet -AsObject -C work-branch -WorkingDirectory $WorkspaceRoot -RecordDelimiter "`n" -Data ([Text.StringBuilder]::new()) -OnOutput {
             param($record,$runtime)
             if($record.Stream -ne 'stdout'){return}
             if($runtime.Data.Length+$record.Text.Length -gt 65536){throw 'WorkBranchMetadataTooLarge'}
             # An explicit LF keeps the bound and the returned text identical on every platform.
             [void]$runtime.Data.Append($record.Text).Append("`n")
-        } -Complete {param($runtime) $runtime.Data.ToString().TrimEnd()} -FilePath git -ArgumentList $Arguments
+        } -OnComplete {param($runtime) $runtime.Data.ToString().TrimEnd()} -FilePath git -ArgumentList $Arguments
         if($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis -or $result.Error.Count){throw ('WorkBranchGitFailed: '+$Arguments[0])}
         return [string]$result.Data
     }

@@ -217,7 +217,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
             else if (!original.ContainsKey("HandlerArguments") && LanguagePrimitives.IsTrue(runtime.Request["SaveRecall"])) runtime.RunNative();
             else
             {
-                runtime.Errors.Add(new Hashtable { ["Code"] = "HandlerNotFound", ["Phase"] = "Resolve", ["Message"] = "No compatible handler is registered. Supply -Output, -StdOut, -StdErr or -Complete for direct execution." });
+                runtime.Errors.Add(new Hashtable { ["Code"] = "HandlerNotFound", ["Phase"] = "Resolve", ["Message"] = "No compatible handler is registered. Supply -OnOutput, -OnStdOut, -OnStdErr or -OnComplete for direct execution." });
                 return "Unsupported";
             }
             return "Success";
@@ -290,10 +290,10 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
     /// <summary>Options a companion can set for the prepared native child, without changing caller delivery.</summary>
     private static readonly HashSet<string> HandlerPlanOptions = new(StringComparer.OrdinalIgnoreCase)
     {
-        "WorkingDirectory", "Environment", "Role", "Data", "State", "Output", "StdOut", "StdErr", "Complete",
+        "WorkingDirectory", "Environment", "Role", "Data", "State", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete",
         "TimeoutSeconds", "DrainTimeoutSeconds", "ReadBlockBytes", "MaxRecordBytes", "Transport", "TerminalSize",
         "InputText", "InputBytes", "InputPath", "Interaction", "CancellationFile", "CancellationToken",
-        "SuccessExitCodes", "StdoutMode", "StderrMode", "RecordDelimiter",
+        "SuccessExitCodes", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter",
     };
 
     /// <summary>Routes quiet -RecallId before native resolution, probing or lifecycle orchestration; replays offline and delivers.</summary>

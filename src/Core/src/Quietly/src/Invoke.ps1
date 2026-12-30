@@ -9,12 +9,18 @@ Executes a streaming command or registered handler; options precede the binary.
     User defaults to a dashboard and YAML, Script to a local object, Agent to JSON.
     Direct interactive prompt calls default to User. Other calls default to Script.
     -UI and -UI:$false override dashboard defaults.
-    -Output receives every stream event. -StdOut and -StdErr run afterward for their stream.
-    -Complete receives the runtime after streaming. Callbacks can read Mode and ArgvString.
+    -OnOutput receives every stream event. -OnStdOut and -OnStdErr run afterward for their stream.
+    With -OnStdOut or -OnStdErr and no -RecordDelimiter, text arrives one line per event.
+    -Encoding Utf8, Utf16 or Bytes sets how both streams are read; -StdOutEncoding and -StdErrEncoding
+    set one stream and win. With Bytes, an event holds Bytes and ByteCount and no Text.
+    -OnComplete receives the runtime after streaming. Callbacks can read Mode and ArgvString.
+    Each of these four options takes one block or several, run in order until one fails.
+    A value returned by an -OnComplete block replaces Data for the next block.
     -HandlerArguments supplies one value to handlers, callbacks and listeners as
     $runtime.HandlerArguments. It stays local and defaults to $null.
     AsObject never serializes Data. Nested calls inherit their parent's context.
     Native arguments follow the executable verbatim; put Quietly options first.
+    New-QuietCall takes the same options as properties, over several statements, and runs with Start().
     -Script path.ps1 writes a reusable definition without executing the command.
     -DataFactory and -StateFactory initialize fresh business values once per real call.
     -Timer 200ms or -Timer 1s repeats the call after each completed execution.
@@ -28,7 +34,7 @@ Executes a streaming command or registered handler; options precede the binary.
     Selecting a delivery format streams one result per execution.
     Press Ctrl+C to stop, or supply -CancellationToken or -CancellationFile.
     .EXAMPLE
-    $result = quiet -AsObject -Data @{Bytes=0L} -Output {param($e,$r) $r.Data.Bytes+=$e.ByteCount} pwsh -Command '"hello"'
+    $result = quiet -AsObject -Data @{Bytes=0L} -OnOutput {param($e,$r) $r.Data.Bytes+=$e.ByteCount} pwsh -Command '"hello"'
     .EXAMPLE
     quiet -Timer 200ms -KeyPress git status
     With the Git companion imported, refreshes the working-tree dashboard every 200 ms or on a keypress.

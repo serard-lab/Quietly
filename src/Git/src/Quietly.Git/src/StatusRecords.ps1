@@ -32,7 +32,7 @@ profile and an adaptive digest (full list or hot paths) published to -Listeners 
     Native globals.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix,[switch]$Prepare)
-    if($Runtime.Request.Transport -ne 'Pipe'){throw 'StatusBusinessProtocolRequiresPipe: use explicit -Output for terminal rendering.'}
+    if($Runtime.Request.Transport -ne 'Pipe'){throw 'StatusBusinessProtocolRequiresPipe: use explicit -OnOutput for terminal rendering.'}
     Import-QuietGitParser
     $branch=$true
     foreach($option in $Binding.Options){if($option.Name -ceq '--no-branch'){$branch=$false}elseif($option.Name -cin @('--branch','-b')){$branch=$true}}

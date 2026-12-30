@@ -136,12 +136,12 @@ public static class QuietUiConsoleProbe {
     $pending=[QuietUiConsoleProbe]::CancelAfterAsync($cancel)
     $dotnet=(Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
     $fixture=[IO.Path]::Combine($root,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
-    $cancelled=quiet -AsObject -Ui -CancellationFile $cancel -TimeoutSeconds 10 -FilePath $dotnet -ArgumentList @($fixture,'hang') -Output {param($event,$runtime)}
+    $cancelled=quiet -AsObject -Ui -CancellationFile $cancel -TimeoutSeconds 10 -FilePath $dotnet -ArgumentList @($fixture,'hang') -OnOutput {param($event,$runtime)}
     [void]$pending.GetAwaiter().GetResult()
     $child=$cancelled.Execution.Native.ProcessId
     $removed=$child -and !(Get-Process -Id $child -ErrorAction SilentlyContinue)
     if($cancelled.Outcome -eq 'Cancelled' -and $removed){$state.Passed++}else{$state.Failed++}
-    $next=quiet -AsObject -Ui -TimeoutSeconds 10 -FilePath $dotnet -ArgumentList @($fixture,'args','after-cancel') -Output {param($event,$runtime)}
+    $next=quiet -AsObject -Ui -TimeoutSeconds 10 -FilePath $dotnet -ArgumentList @($fixture,'args','after-cancel') -OnOutput {param($event,$runtime)}
     if($next.Outcome -eq 'Success' -and !@($next.Error | Where-Object Code -Like 'Ui*').Count){$state.Passed++}else{$state.Failed++}
     Write-WorkspaceJson ([IO.Path]::Combine($run,'cancellation.json')) @{Outcome=$cancelled.Outcome;Execution=$cancelled.Execution;Error=$cancelled.Error;ChildRemoved=[bool]$removed;NextOutcome=$next.Outcome;NextErrors=$next.Error}
     foreach($mode in 'keypress','keypress-or-timer'){
@@ -152,7 +152,7 @@ public static class QuietUiConsoleProbe {
         $data = @{ Cycles = 0; Ready = $ready }
         $pending = [QuietUiConsoleProbe]::ExerciseWatchKeysAsync($ready,$cancel)
         $conditions = if($mode -eq 'keypress'){@{KeyPress=$true}}else{@{Timer='30s';KeyPress=$true}}
-        $output = @(quiet @conditions -UI -CancellationFile $cancel -TimeoutSeconds 5 -Data $data -Complete {
+        $output = @(quiet @conditions -UI -CancellationFile $cancel -TimeoutSeconds 5 -Data $data -OnComplete {
             param($runtime)
             $data = $runtime.Data
             $data.Cycles++

@@ -30,8 +30,8 @@ internal static class InvocationResultCases
         {
             await run("a call runtime takes a fresh identity, the caller's state, the telemetry setting and the payloads a seam returns", () =>
             {
-                string seen = (string)DeliveryCmdletCases.Script(runspace, "$global:quietState = @{K=1}; $o = Read-QuietArguments -Arguments (@('-AsObject','-State',$global:quietState,'-SuccessExitCodes',@(7),'-StdOut',{},"
-                    + "'-Complete',{param($r) $r.State.K = 2; $r.InvocationId + '|' + $r.RootId},'--') + $global:quietEcho); (Invoke-QuietCall $o).Data + '|' + $global:quietState.K").Single().BaseObject;
+                string seen = (string)DeliveryCmdletCases.Script(runspace, "$global:quietState = @{K=1}; $o = Read-QuietArguments -Arguments (@('-AsObject','-State',$global:quietState,'-SuccessExitCodes',@(7),'-OnStdOut',{},"
+                    + "'-OnComplete',{param($r) $r.State.K = 2; $r.InvocationId + '|' + $r.RootId},'--') + $global:quietEcho); (Invoke-QuietCall $o).Data + '|' + $global:quietState.K").Single().BaseObject;
                 string[] parts = seen.Split('|');
                 Require(parts.Length == 3 && parts[0].Length == 32 && parts[0].All(char.IsAsciiHexDigitLower) && parts[1] == parts[0] && parts[2] == "2", "Runtime identity and state: " + seen);
                 object? telemetry = CaseSetup.Settings["telemetry.enabled"];
@@ -43,7 +43,7 @@ internal static class InvocationResultCases
                         + "if ($header.Action -eq 'save') { return [pscustomobject]@{Header=[pscustomobject]@{Data=$null}} }; "
                         + "if ($header.Action -eq 'start') { $global:quietPrepared = $header.PrepareMeasurements; $header.PrepareMeasurements = $false }; "
                         + "[Quietly.EngineClient]::Send([Quietly.QuietSession]::Engine, $header, $payload, 30) }; "
-                        + "$o = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-StdOut',{ $global:quietBlocks++ },'--') + $global:quietEcho); $null = Invoke-QuietCall $o; "
+                        + "$o = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-OnStdOut',{ $global:quietBlocks++ },'--') + $global:quietEcho); $null = Invoke-QuietCall $o; "
                         + "[string]$global:quietPrepared + '|' + ($global:quietBlocks -gt 0) }").Single().BaseObject, System.Globalization.CultureInfo.InvariantCulture) ?? "";
                     Require(observed == "True|True", "The telemetry setting or the seam payloads were lost: " + observed);
                 }
@@ -54,7 +54,7 @@ internal static class InvocationResultCases
             await run("a direct call result carries its summary, truncation, request, measurement, execution, completeness and saved recall", () =>
             {
                 string root = Path.Combine(directory, "fields");
-                PSObject full = Call(runspace, "'-SaveRecall','-RecallRoot',$root,'-Zip','-Compress',0,'-InputText','f','-SuccessExitCodes',@(7),'-StdOut',{}", "$o.MeasurePhases = $true; $o.HandlerArguments = @{V=1}; ", root);
+                PSObject full = Call(runspace, "'-SaveRecall','-RecallRoot',$root,'-Zip','-Compress',0,'-InputText','f','-SuccessExitCodes',@(7),'-OnStdOut',{}", "$o.MeasurePhases = $true; $o.HandlerArguments = @{V=1}; ", root);
                 Require(Holds(runspace, full, "$r.Outcome -eq 'Success' -and $r.Summary -eq 'Native command processed.'"), "Summary: " + Dump(runspace, full));
                 Require(Holds(runspace, full, "$r.Truncation.Applied -eq $false -and $r.Truncation.Reasons -is [array] -and $r.Truncation.Reasons.Count -eq 0"), "Truncation");
                 Require(Holds(runspace, full, "$r.Internal.ContainsKey('Handler') -and $r.Internal.ContainsKey('Administrative') -and $r.Internal.Administrative -eq $false"), "Internal keys");
@@ -65,15 +65,15 @@ internal static class InvocationResultCases
                 Require(Holds(runspace, full, "$r.Completeness.Source -eq $true -and $r.Completeness.Analysis -eq $true"), "Completeness");
                 Require(Holds(runspace, full, "$r.Recall.SourceComplete -eq $true -and $r.Recall.Transport.CompressionLevel -eq 0 -and [IO.File]::Exists($r.Recall.StoragePath + '.zip')"), "A stored ZIP");
                 Require(Holds(runspace, full, "$p = $r.Measurement.Phases; $p.ResultConstructionMs -is [double] -and $p.ContainsKey('MetadataProjectionMs') -and $p.ContainsKey('SaveRoundTripMs') -and $p.ContainsKey('Storage')"), "Phases");
-                PSObject strongest = Call(runspace, "'-SaveRecall','-RecallRoot',$root,'-Zip','-Compress',9,'-SuccessExitCodes',@(7),'-StdOut',{}", "", root);
+                PSObject strongest = Call(runspace, "'-SaveRecall','-RecallRoot',$root,'-Zip','-Compress',9,'-SuccessExitCodes',@(7),'-OnStdOut',{}", "", root);
                 Require(Holds(runspace, strongest, "$r.Recall.Transport.CompressionLevel -eq 9"), "Compress 9 was not applied");
-                PSObject standard = Call(runspace, "'-SaveRecall','-RecallRoot',$root,'-Zip','-SuccessExitCodes',@(7),'-StdOut',{}", "$o.MeasurePhases = $false; ", root);
+                PSObject standard = Call(runspace, "'-SaveRecall','-RecallRoot',$root,'-Zip','-SuccessExitCodes',@(7),'-OnStdOut',{}", "$o.MeasurePhases = $false; ", root);
                 Require(Holds(runspace, standard, "$r.Recall.Transport.CompressionLevel -eq 6 -and $null -eq $r.Measurement.PSObject.Properties['Phases']"), "The default level or a disabled phase measurement");
-                PSObject unzipped = Call(runspace, "'-SaveRecall','-RecallRoot',$root,'-SuccessExitCodes',@(7),'-StdOut',{}", "$o.Zip = $false; ", root);
+                PSObject unzipped = Call(runspace, "'-SaveRecall','-RecallRoot',$root,'-SuccessExitCodes',@(7),'-OnStdOut',{}", "$o.Zip = $false; ", root);
                 Require(Holds(runspace, unzipped, "$null -eq $r.Recall.Transport -and -not [IO.File]::Exists($r.Recall.StoragePath + '.zip')"), "Zip false exported an archive");
                 // The deadline kills the hanging child, so the call ends long before the child would exit by itself.
                 var timing = System.Diagnostics.Stopwatch.StartNew();
-                PSObject timedOut = DeliveryCmdletCases.Script(runspace, "$o = Read-QuietArguments -Arguments (@('-AsObject','-TimeoutSeconds',1,'-StdOut',{},'--') + $global:quietHang); Invoke-QuietCall $o").Single();
+                PSObject timedOut = DeliveryCmdletCases.Script(runspace, "$o = Read-QuietArguments -Arguments (@('-AsObject','-TimeoutSeconds',1,'-OnStdOut',{},'--') + $global:quietHang); Invoke-QuietCall $o").Single();
                 Require(Holds(runspace, timedOut, "$r.Outcome -eq 'Timeout' -and $r.Completeness.Source -eq $false") && timing.Elapsed < TimeSpan.FromSeconds(20), "A timed-out call: " + Dump(runspace, timedOut) + " after " + timing.Elapsed);
                 Require(LiveInvocations() == 0, "An engine invocation was not released");
                 return Task.CompletedTask;
@@ -84,26 +84,26 @@ internal static class InvocationResultCases
                 string host = Path.GetFullPath(EngineCaseHost.FileName);
                 string leaf = "." + Path.DirectorySeparatorChar + Path.GetFileName(host);
                 PSObject located = DeliveryCmdletCases.Script(runspace, "param($directory, $leaf) $paths = $ExecutionContext.SessionState.Path; $previous = $paths.CurrentLocation.Path; $null = $paths.SetLocation($directory); "
-                    + "try { $o = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-StdOut',{},'--',$leaf) + $global:quietEchoArguments); Invoke-QuietCall $o } finally { $null = $paths.SetLocation($previous) }",
+                    + "try { $o = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-OnStdOut',{},'--',$leaf) + $global:quietEchoArguments); Invoke-QuietCall $o } finally { $null = $paths.SetLocation($previous) }",
                     Path.GetDirectoryName(host)!, leaf).Single();
                 Require(Holds(runspace, located, "$r.Outcome -eq 'Success'"), "A path relative to the location did not run: " + Dump(runspace, located));
                 Require(Equals(Eval(runspace, located, "$r.Internal.Request.FilePath"), host), "The request kept the relative path: " + Eval(runspace, located, "$r.Internal.Request.FilePath"));
                 string Delivered(string options)
                 {
-                    string text = (string)DeliveryCmdletCases.Script(runspace, "$o = Read-QuietArguments -Arguments (@('-AsJson'," + options + "'-SuccessExitCodes',@(7),'-StdOut',{},'--') + $global:quietEcho); $o.Data = @(1, 2, 3); Invoke-QuietCall $o").Single().BaseObject;
+                    string text = (string)DeliveryCmdletCases.Script(runspace, "$o = Read-QuietArguments -Arguments (@('-AsJson'," + options + "'-SuccessExitCodes',@(7),'-OnStdOut',{},'--') + $global:quietEcho); $o.Data = @(1, 2, 3); Invoke-QuietCall $o").Single().BaseObject;
                     using JsonDocument parsed = JsonDocument.Parse(text);
                     return parsed.RootElement.GetProperty("Data").GetArrayLength() + "|" + parsed.RootElement.GetProperty("Truncation").GetProperty("Applied").GetBoolean();
                 }
                 Require(Delivered("") == "3|False", "The configured item budget was not applied: " + Delivered(""));
                 Require(Delivered("'-MaxItems',1,") == "1|True", "The requested item budget was not applied: " + Delivered("'-MaxItems',1,"));
                 string actions = (string)DeliveryCmdletCases.Script(runspace, "& { $global:quietActions = @(); function Send-QuietRequest { param($header, $payload) $global:quietActions += $header.Action; [Quietly.EngineClient]::Send([Quietly.QuietSession]::Engine, $header, $payload, 30) }; "
-                    + "$r = Invoke-QuietCall (Read-QuietArguments -Arguments @('-AsObject','-StdOut',{},'--','missing-tool-x')); $r.Outcome + '|' + ($global:quietActions -join ',') }").Single().BaseObject;
+                    + "$r = Invoke-QuietCall (Read-QuietArguments -Arguments @('-AsObject','-OnStdOut',{},'--','missing-tool-x')); $r.Outcome + '|' + ($global:quietActions -join ',') }").Single().BaseObject;
                 Require(actions == "Failed|", "A call that never started sent a request: " + actions);
                 // An engine that completes without an execution snapshot leaves the call a success with no native details.
                 // The reply members are properties, as the engine's own replies are: PropertyReader does not read hashtable keys.
                 string bare = (string)DeliveryCmdletCases.Script(runspace, "& { function Send-QuietRequest { param($header, $payload) $reply = [Quietly.EngineClient]::Send([Quietly.QuietSession]::Engine, $header, $payload, 30); "
                     + "if ($header.Action -eq 'next' -and $reply.Header.Data.Completed) { [pscustomobject]@{Header=[pscustomobject]@{Data=[pscustomobject]@{Completed=$true}}; Payload=$reply.Payload} } else { $reply } }; "
-                    + "$r = Invoke-QuietCall (Read-QuietArguments -Arguments (@('-AsObject','-StdOut',{},'--') + $global:quietEcho)); $r.Outcome + '|' + ($null -eq $r.Execution.Native) + '|' + $r.Completeness.Source }").Single().BaseObject;
+                    + "$r = Invoke-QuietCall (Read-QuietArguments -Arguments (@('-AsObject','-OnStdOut',{},'--') + $global:quietEcho)); $r.Outcome + '|' + ($null -eq $r.Execution.Native) + '|' + $r.Completeness.Source }").Single().BaseObject;
                 Require(bare == "Success|True|True", "A completion without a snapshot: " + bare);
                 return Task.CompletedTask;
             });
@@ -111,24 +111,24 @@ internal static class InvocationResultCases
             await run("failures name their phase and message, and a recorded call without a handler runs but handler arguments never fall back", () =>
             {
                 string unstarted = "& { function Send-QuietRequest { param($header, $payload) if ($header.Action -eq 'start') { throw 'seam start failed' }; [Quietly.EngineClient]::Send([Quietly.QuietSession]::Engine, $header, $payload, 30) }; "
-                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-StdOut',{},'--') + $global:quietHang); Invoke-QuietCall $o }";
+                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-OnStdOut',{},'--') + $global:quietHang); Invoke-QuietCall $o }";
                 PSObject refused = DeliveryCmdletCases.Script(runspace, unstarted).Single();
                 Require(Holds(runspace, refused, "$n = $r.Execution.Native; $n.SourceComplete -eq $false -and $n.State -eq 'Finalized' -and $n.ContainsKey('ExitCode') -and $n.Error -eq 'NativeStartUnconfirmed'"), "An unconfirmed start: " + Dump(runspace, refused));
                 Require(Holds(runspace, refused, "$e = $r.Error[0]; $e.Code -eq 'InvocationFailed' -and $e.Phase -eq 'Running' -and $e.Message -eq 'seam start failed'"), "The start failure entry");
                 Require(LiveInvocations() == 0, "An unconfirmed start was not released");
                 // A plain call starts the engine again, so the seam below forwards the start and fails only the reads.
-                Require(Holds(runspace, Call(runspace, "'-SuccessExitCodes',@(7),'-StdOut',{}", "", ""), "$r.Outcome -eq 'Success'") && QuietSession.Engine is not null, "The engine did not start for the undrained call");
+                Require(Holds(runspace, Call(runspace, "'-SuccessExitCodes',@(7),'-OnStdOut',{}", "", ""), "$r.Outcome -eq 'Success'") && QuietSession.Engine is not null, "The engine did not start for the undrained call");
                 // The seam fails every read, so the cancellation cannot drain and the native effect stays unknown.
                 PSObject undrained = DeliveryCmdletCases.Script(runspace, "& { $global:seamStarted = $false; function Send-QuietRequest { param($header, $payload) if ($header.Action -eq 'start') { $global:seamStarted = $true }; "
                     + "if ($header.Action -eq 'next' -and $global:seamStarted) { throw 'seam read failed' }; [Quietly.EngineClient]::Send([Quietly.QuietSession]::Engine, $header, $payload, 30) }; "
-                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-StdOut',{},'--') + $global:quietHang); Invoke-QuietCall $o }").Single();
+                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-OnStdOut',{},'--') + $global:quietHang); Invoke-QuietCall $o }").Single();
                 Require(Holds(runspace, undrained, "$n = $r.Execution.Native; $n.SourceComplete -eq $false -and $n.EffectStatus -eq 'Unknown' -and $n.Outcome -eq 'Failed' -and $null -eq $n.PSObject.Properties['Error'] -and $r.Completeness.Source -eq $false -and $r.Error[0].Message -like '*seam read failed*'"), "An undrained call: " + Dump(runspace, undrained));
                 Require(LiveInvocations() == 0, "An undrained invocation was not released");
                 string root = Path.Combine(directory, "failing");
-                PSObject unpublished = Call(runspace, "'-SaveRecall','-RecallRoot',$root,'-SuccessExitCodes',@(7),'-Complete',{param($rt) $d = $rt.RecallWriter.DirectoryPath; [IO.File]::Delete($d + '/manifest.json'); $null = [IO.Directory]::CreateDirectory($d + '/manifest.json')}", "", root);
+                PSObject unpublished = Call(runspace, "'-SaveRecall','-RecallRoot',$root,'-SuccessExitCodes',@(7),'-OnComplete',{param($rt) $d = $rt.RecallWriter.DirectoryPath; [IO.File]::Delete($d + '/manifest.json'); $null = [IO.Directory]::CreateDirectory($d + '/manifest.json')}", "", root);
                 Require(Holds(runspace, unpublished, "$e = $r.Error[0]; $r.Outcome -eq 'Failed' -and $e.Code -eq 'RecallSaveFailed' -and $e.Phase -eq 'SaveRecall' -and $e.Message.Length -gt 0"), "A failed recall save: " + Dump(runspace, unpublished));
                 PSObject orphan = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerArguments=@{V=1}}", EngineCaseHost.FileName).Single();
-                Require(Holds(runspace, orphan, "$e = $r.Error[0]; $r.Outcome -eq 'Unsupported' -and $e.Code -eq 'HandlerNotFound' -and $e.Phase -eq 'Resolve' -and $e.Message -eq 'No compatible handler is registered. Supply -Output, -StdOut, -StdErr or -Complete for direct execution.'"), "A missing handler: " + Dump(runspace, orphan));
+                Require(Holds(runspace, orphan, "$e = $r.Error[0]; $r.Outcome -eq 'Unsupported' -and $e.Code -eq 'HandlerNotFound' -and $e.Phase -eq 'Resolve' -and $e.Message -eq 'No compatible handler is registered. Supply -OnOutput, -OnStdOut, -OnStdErr or -OnComplete for direct execution.'"), "A missing handler: " + Dump(runspace, orphan));
                 PSObject recordedOrphan = DeliveryCmdletCases.Script(runspace, "param($root) $o = Read-QuietArguments -Arguments (@('-AsObject','-SaveRecall','-RecallRoot',$root,'--') + $global:quietEcho); $o.HandlerArguments = @{V=1}; Invoke-QuietCall $o", root).Single();
                 Require(Holds(runspace, recordedOrphan, "$r.Outcome -eq 'Unsupported'"), "Handler arguments fell back to a recorded direct call: " + Dump(runspace, recordedOrphan));
                 PSObject recorded = DeliveryCmdletCases.Script(runspace, "param($root) $o = Read-QuietArguments -Arguments (@('-AsObject','-SaveRecall','-RecallRoot',$root,'-SuccessExitCodes',@(7),'--') + $global:quietEcho); Invoke-QuietCall $o", root).Single();
@@ -140,8 +140,8 @@ internal static class InvocationResultCases
             await run("a handler call reports its children: issues with every field, an unknown effect when any child is unknown, and merged sources", () =>
             {
                 DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'result-mixed' @{Binary='" + binary + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) "
-                    + "$a = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-StdOut',{},'--') + $global:quietEcho); $null = Invoke-QuietCall $a; "
-                    + "$b = Read-QuietArguments -Arguments (@('-AsObject','-TimeoutSeconds',1,'-StdOut',{},'--') + $global:quietHang); $null = Invoke-QuietCall $b; $rt.State.DetectedVersion}}");
+                    + "$a = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-OnStdOut',{},'--') + $global:quietEcho); $null = Invoke-QuietCall $a; "
+                    + "$b = Read-QuietArguments -Arguments (@('-AsObject','-TimeoutSeconds',1,'-OnStdOut',{},'--') + $global:quietHang); $null = Invoke-QuietCall $b; $rt.State.DetectedVersion}}");
                 try
                 {
                     PSObject mixed = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='result-mixed'}", EngineCaseHost.FileName).Single();
@@ -151,7 +151,7 @@ internal static class InvocationResultCases
                 }
                 finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler 'result-mixed'"); }
                 DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'result-observed' @{Binary='" + binary + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Summary='Observed.';Execute={param($rt) "
-                    + "$a = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-StdOut',{},'--') + $global:quietEcho); $null = Invoke-QuietCall $a; 'ok'}}");
+                    + "$a = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-OnStdOut',{},'--') + $global:quietEcho); $null = Invoke-QuietCall $a; 'ok'}}");
                 try
                 {
                     PSObject observed = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='result-observed'}", EngineCaseHost.FileName).Single();
@@ -167,20 +167,20 @@ internal static class InvocationResultCases
                 string work = Path.Combine(directory, "plan-work");
                 Directory.CreateDirectory(work);
                 PSObject Plan(string factory) => Handled(runspace, binary, "CallbackFactory={param($rt) " + factory + "}", work);
-                Require(Holds(runspace, Plan("@{Data=1;Arguments=$global:quietEchoArguments;Options=@{SuccessExitCodes=@(7);Complete={param($c) 'ran'}}}"), "$r.Outcome -eq 'Success' -and $r.Data -eq 'ran'"), "A plan with Data and Arguments did not run");
-                PSObject badCleanup = Plan("@{Arguments=$global:quietEchoArguments;Options=@{SuccessExitCodes=@(7);StdOut={}};Cleanup='text'}");
+                Require(Holds(runspace, Plan("@{Data=1;Arguments=$global:quietEchoArguments;Options=@{SuccessExitCodes=@(7);OnComplete={param($c) 'ran'}}}"), "$r.Outcome -eq 'Success' -and $r.Data -eq 'ran'"), "A plan with Data and Arguments did not run");
+                PSObject badCleanup = Plan("@{Arguments=$global:quietEchoArguments;Options=@{SuccessExitCodes=@(7);OnStdOut={}};Cleanup='text'}");
                 Require(Dump(runspace, badCleanup).Contains("CallbackMustBeScriptBlock: Cleanup", StringComparison.Ordinal), "A text cleanup was accepted: " + Dump(runspace, badCleanup));
-                PSObject noisy = Plan("@{Arguments=$global:quietEchoArguments;Options=@{SuccessExitCodes=@(7);StdOut={}};Cleanup={'noise'}}");
+                PSObject noisy = Plan("@{Arguments=$global:quietEchoArguments;Options=@{SuccessExitCodes=@(7);OnStdOut={}};Cleanup={'noise'}}");
                 Require(Dump(runspace, noisy).Contains("CallbackUnexpectedOutput", StringComparison.Ordinal), "A cleanup output was accepted: " + Dump(runspace, noisy));
                 DeliveryCmdletCases.Script(runspace, "$global:quietPlanText = ''");
-                PSObject inherited = Plan("@{Arguments=$global:quietEchoArguments;Options=@{SuccessExitCodes=@(7);StdOut={param($e) $global:quietPlanText += $e.Text}}}");
+                PSObject inherited = Plan("@{Arguments=$global:quietEchoArguments;Options=@{SuccessExitCodes=@(7);OnStdOut={param($e) $global:quietPlanText += $e.Text}}}");
                 using (var echo = JsonDocument.Parse((string)DeliveryCmdletCases.Script(runspace, "$global:quietPlanText").Single().BaseObject))
                     Require(Holds(runspace, inherited, "$r.Outcome -eq 'Success'") && echo.RootElement.GetProperty("Set").GetString() == "parent"
                         && Path.GetFullPath(echo.RootElement.GetProperty("Directory").GetString()!).TrimEnd(Path.DirectorySeparatorChar) == Path.GetFullPath(work).TrimEnd(Path.DirectorySeparatorChar),
                         "The plan child did not inherit the caller's environment and directory: " + echo.RootElement);
-                foreach (string option in new[] { "WorkingDirectory", "Environment", "Role", "Data", "State", "Output", "StdOut", "StdErr", "Complete", "TimeoutSeconds", "DrainTimeoutSeconds",
+                foreach (string option in new[] { "WorkingDirectory", "Environment", "Role", "Data", "State", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "TimeoutSeconds", "DrainTimeoutSeconds",
                     "ReadBlockBytes", "MaxRecordBytes", "Transport", "TerminalSize", "InputText", "InputBytes", "InputPath", "Interaction", "CancellationFile", "CancellationToken",
-                    "SuccessExitCodes", "StdoutMode", "StderrMode", "RecordDelimiter" })
+                    "SuccessExitCodes", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter" })
                 {
                     // A refused value fails later, in the argument parser: only an unknown name is refused as a plan option.
                     string text = Dump(runspace, Plan("@{Arguments=$global:quietEchoArguments;Options=@{" + option + "=$null}}"));

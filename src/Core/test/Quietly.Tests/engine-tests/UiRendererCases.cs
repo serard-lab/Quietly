@@ -127,7 +127,7 @@ internal static class UiRendererCases
                 (new { Kind = "ProvisionerStarted", Machine = "web", Provisioner = "shell", Timestamp = DateTimeOffset.FromUnixTimeSeconds(1700000001) },
                     "", @"^\[\d{2}:\d{2}:\d{2}\]\[provision\]\[web\] Running provisioner: shell$", "ProvisionerStarted synthetic event"),
                 (new { Stream = "stdout", Text = "raw native text" },
-                    "", @"^\[\d{2}:\d{2}:\d{2}\]\[stdout\] raw native text$", "raw -Output {Stream;Text} shape"),
+                    "", @"^\[\d{2}:\d{2}:\d{2}\]\[stdout\] raw native text$", "raw -OnOutput {Stream;Text} shape"),
                 (42, "", @"^\[\d{2}:\d{2}:\d{2}\] 42$", "totally unexpected scalar"),
             })
             {

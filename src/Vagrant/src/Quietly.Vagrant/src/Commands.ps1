@@ -183,8 +183,8 @@ function New-QuietVagrantMachineReadablePlan {
     $forward.WorkingDirectory = $Runtime.Request.WorkingDirectory
     $forward.RecordDelimiter = "`n"
     $forward.Data = $lines
-    $forward.Output = $output
-    $forward.Complete = { param($r) ,$r.Data.ToArray() }
+    $forward.OnOutput = $output
+    $forward.OnComplete = { param($r) ,$r.Data.ToArray() }
     $finish = {
         param($result)
         if ($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis) {

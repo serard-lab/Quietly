@@ -6,7 +6,7 @@ BeforeAll {
     # the module-scoped double bind the same parameters.
     function global:quiet {
         [CmdletBinding(PositionalBinding = $false)]
-        param([switch]$AsObject, [string]$C, [string]$WorkingDirectory, [string]$RecordDelimiter, [object]$Data, [scriptblock]$Output, [scriptblock]$Complete, [string]$FilePath, [string[]]$ArgumentList, [Parameter(ValueFromRemainingArguments)][string[]]$Command)
+        param([switch]$AsObject, [string]$C, [string]$WorkingDirectory, [string]$RecordDelimiter, [object]$Data, [scriptblock]$OnOutput, [scriptblock]$OnComplete, [string]$FilePath, [string[]]$ArgumentList, [Parameter(ValueFromRemainingArguments)][string[]]$Command)
         throw 'QuietStandInCalled'
     }
     $script:branchModule = Import-QuietTestLibrary -Name 'Start-QuietWorkBranch'
@@ -118,15 +118,15 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
                 default { throw "UnexpectedGit: $key" }
             }
             $runtime = [pscustomobject]@{ Data = $Data }
-            & $Output ([pscustomobject]@{ Stream = 'stderr'; Text = 'progress' }) $runtime
+            & $OnOutput ([pscustomobject]@{ Stream = 'stderr'; Text = 'progress' }) $runtime
             if ($key -like $world.ExtraOn) { $lines = @($lines) + @($world.Extra) }
-            foreach ($line in @($lines)) { & $Output ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime }
+            foreach ($line in @($lines)) { & $OnOutput ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime }
             $failing = @($world.Fail | Where-Object { $key -like $_ }).Count -gt 0
             [pscustomobject]@{
                 Outcome = $(if ($failing) { $world.Outcome } else { 'Success' })
                 Completeness = [pscustomobject]@{ Source = (!$failing -or $world.ExitSource); Analysis = (!$failing -or $world.ExitAnalysis) }
                 Error = $(if ($failing) { , @($world.Error) } else { , @() })
-                Data = (& $Complete $runtime)
+                Data = (& $OnComplete $runtime)
             }
         }
         $script:loaded = @{ $core = @([pscustomobject]@{ Path = $expectedModules.Paths[$core].Module }); $git = @([pscustomobject]@{ Path = $expectedModules.Paths[$git].Module }) }

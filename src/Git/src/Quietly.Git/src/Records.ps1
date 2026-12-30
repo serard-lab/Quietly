@@ -122,11 +122,11 @@ Invokes a Git command with an explicit streaming business record parser.
     Companion-owned stdin bytes for the native record command.
     #>
     param($Runtime,[string[]]$Arguments,$Data,[scriptblock]$Parser,[scriptblock]$Finalize,[byte]$Delimiter=10,[string]$Role='Business',[int[]]$Codes=@(0),[hashtable]$Diagnostics,[switch]$Prepare,[byte[]]$InputBytes)
-    if($Runtime.Request.Transport -ne 'Pipe' -and $Role -eq 'Business'){throw 'ByteRecordBusinessProtocolRequiresPipe: use explicit -Output for terminal control.'}
+    if($Runtime.Request.Transport -ne 'Pipe' -and $Role -eq 'Business'){throw 'ByteRecordBusinessProtocolRequiresPipe: use explicit -OnOutput for terminal control.'}
     $state=New-QuietGitRecordState $Data $Delimiter $Parser $Finalize
     $state.Diagnostics=$Diagnostics
     $receive=Get-Command Receive-QuietGitRecord;$complete=Get-Command Complete-QuietGitRecord
-    $options=@{Role=$Role;Data=$state;StdoutMode='Bytes';StderrMode='Bytes';SuccessExitCodes=$Codes;Output={param($e,$r)& $receive $e $r}.GetNewClosure();Complete={param($r)& $complete $r}.GetNewClosure()}
+    $options=@{Role=$Role;Data=$state;StdOutEncoding='Bytes';StdErrEncoding='Bytes';SuccessExitCodes=$Codes;OnOutput={param($e,$r)& $receive $e $r}.GetNewClosure();OnComplete={param($r)& $complete $r}.GetNewClosure()}
     if($PSBoundParameters.ContainsKey('InputBytes')){$options.InputBytes=$InputBytes}
     if($Prepare){
         try{$plan=Invoke-QuietGitNative $Runtime $Arguments @options -Prepare}

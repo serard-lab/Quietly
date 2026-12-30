@@ -17,8 +17,8 @@
 ## What Core provides
 
 - **Native execution:** process startup, streamed stdout/stderr, stdin, cancellation, timeouts and terminal transports.
-- **Business callbacks:** `-Output`, `-StdOut` and `-StdErr` accumulate caller-local data. `-Complete` can use the command line and exit code when it builds the business result. [Execution metadata in `-Complete`](../../../../docs/README-streaming.md#read-execution-metadata-in--complete)
-- **Handler arguments** — Pass any PowerShell value with `-HandlerArguments`. Handlers, stream callbacks, listeners and `-Complete` read the same value through `$runtime.HandlerArguments`. [Example with a hashtable](../../../../docs/README-streaming.md#pass-a-value-to-handlers-and-callbacks)
+- **Business callbacks:** `-OnOutput`, `-OnStdOut` and `-OnStdErr` accumulate caller-local data. `-OnComplete` can use the command line and exit code when it builds the business result. [Execution metadata in `-OnComplete`](../../../../docs/README-streaming.md#read-execution-metadata-in--oncomplete)
+- **Handler arguments** — Pass any PowerShell value with `-HandlerArguments`. Handlers, stream callbacks, listeners and `-OnComplete` read the same value through `$runtime.HandlerArguments`. [Example with a hashtable](../../../../docs/README-streaming.md#pass-a-value-to-handlers-and-callbacks)
 - **Business events:** `$runtime.Emit($kind, $data)` creates a `Quietly.Event` with `Type = $kind` and customizable `Data`, then notifies per-call `-Listeners`. Explicit `-CollectEvents` retains ordered events and adds an `Events` snapshot to the result. Default invocations retain none. `-UI` exposes explicit live presentation lanes.
 - **Repetition:** `-Timer`, `-KeyPress` and `-Watch` run a command again after a delay, on a key or when files change, and `$runtime.Watch` tells each execution what changed. [Watch a command](#watch-a-command)
 - **Explicit results:** `Outcome`, `ExitCode`, `Execution`, `Completeness` and errors describe the process and analysis.
@@ -28,7 +28,7 @@
 
 Command-specific parsing belongs in callbacks or companion modules. Core does not automatically supply business semantics for every executable.
 
-Call `$runtime.Exit(0)` from `-Output` to stop the running child when the callback has enough information. Quietly drains pending output and invokes `-Complete`. The result exposes the observed native `ExitCode` and the status supplied by the callback in `RequestedExitCode`. [Streaming and result contract](../../../../docs/README-streaming.md)
+Call `$runtime.Exit(0)` from `-OnOutput` to stop the running child when the callback has enough information. Quietly drains pending output and invokes `-OnComplete`. The result exposes the observed native `ExitCode` and the status supplied by the callback in `RequestedExitCode`. [Streaming and result contract](../../../../docs/README-streaming.md)
 
 ## Requirements
 
@@ -87,14 +87,14 @@ Get-Alias quiet
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
     -RecordDelimiter "`n" -Data @{ Version = $null; Records = 0 } `
-    -Output {
+    -OnOutput {
         param($event, $runtime)
         if ($event.Stream -eq 'stdout') {
             $runtime.Data.Version = $event.Text.Trim()
             $runtime.Data.Records++
         }
     } `
-    -Complete {
+    -OnComplete {
         param($runtime)
         if ($runtime.Data.Records -ne 1) { throw 'ExpectedOneSdkVersion' }
         [pscustomobject]@{ SdkVersion = $runtime.Data.Version }
@@ -106,7 +106,7 @@ $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
 Out-QuietResult $r -AsYaml -MaxItems 5 -MaxOutputBytes 4096
 ```
 
-YAML excerpt; invocation IDs and other envelope metadata are omitted. The version shown is the SDK selected in this checkout. `-Output` reads one native record; `-Complete` creates `{ SdkVersion }`. `-AsObject` keeps that result local, and `Out-QuietResult -AsYaml` formats the same result without executing `dotnet` again.
+YAML excerpt; invocation IDs and other envelope metadata are omitted. The version shown is the SDK selected in this checkout. `-OnOutput` reads one native record; `-OnComplete` creates `{ SdkVersion }`. `-AsObject` keeps that result local, and `Out-QuietResult -AsYaml` formats the same result without executing `dotnet` again.
 
 ```yaml
 Outcome: Success
@@ -126,14 +126,14 @@ Import-Module Quietly -ErrorAction Stop
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
     -RecordDelimiter "`n" -Data @{ Version = $null; Records = 0 } `
-    -Output {
+    -OnOutput {
         param($event, $runtime)
         if ($event.Stream -eq 'stdout') {
             $runtime.Data.Version = $event.Text.Trim()
             $runtime.Data.Records++
         }
     } `
-    -Complete {
+    -OnComplete {
         param($runtime)
         if ($runtime.Data.Records -ne 1) { throw 'ExpectedOneSdkVersion' }
         [pscustomobject]@{ SdkVersion = $runtime.Data.Version }
@@ -145,7 +145,7 @@ $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
 Out-QuietResult $r -AsYaml -MaxItems 5 -MaxOutputBytes 4096
 ```
 
-YAML excerpt; invocation IDs and other envelope metadata are omitted. The version shown is the SDK selected in this checkout. `-Output` reads one native record; `-Complete` creates `{ SdkVersion }`. `-AsObject` keeps that result local, and `Out-QuietResult -AsYaml` formats the same result without executing `dotnet` again.
+YAML excerpt; invocation IDs and other envelope metadata are omitted. The version shown is the SDK selected in this checkout. `-OnOutput` reads one native record; `-OnComplete` creates `{ SdkVersion }`. `-AsObject` keeps that result local, and `Out-QuietResult -AsYaml` formats the same result without executing `dotnet` again.
 
 ```yaml
 Outcome: Success
@@ -158,11 +158,11 @@ The native version line becomes a typed object with one `SdkVersion` property. `
 
 ## Contract
 
-`Invoke-Quietly`, aliased as `quiet`, uses explicit callbacks or a documented compatible registered handler. Unsupported commands without either are rejected before business execution; explicit `-SaveRecall` can also record without an analyzer.
+`Invoke-Quietly`, aliased as `quiet`, uses explicit callbacks or a documented compatible registered handler. `New-QuietCall` takes the same options [over several statements](../../../../docs/README-streaming.md#configure-a-call-over-several-statements). Unsupported commands without either are rejected before business execution; explicit `-SaveRecall` can also record without an analyzer.
 
-`-Output`, `-StdOut` and `-StdErr` receive an event and the runtime. Quietly invokes `-Output` first, followed by the matching callback for stdout or stderr. Keep required business data in `runtime.Data` and discard incidental method return values with `[void]`. `-Complete` receives the runtime and returns zero or one value. Use `,$array` for an array as one value. Callbacks can read `$runtime.Mode` and `$runtime.ArgvString`, such as `dotnet --version`.
+`-OnOutput`, `-OnStdOut` and `-OnStdErr` receive an event and the runtime. Quietly invokes `-OnOutput` first, followed by the matching callback for stdout or stderr. Each callback option takes [one block or several](../../../../docs/README-streaming.md#attach-several-handlers). Keep required business data in `runtime.Data` and discard incidental method return values with `[void]`. `-OnComplete` receives the runtime and returns zero or one value. Use `,$array` for an array as one value. Callbacks can read `$runtime.Mode` and `$runtime.ArgvString`, such as `dotnet --version`.
 
-Native streams are consumed once through bounded buffers. Without explicit Recall capture/recording, there is no cumulative raw capture, spool or content history. Byte events expose transient `Bytes` and `ByteCount`; strict incremental UTF-8 decoding and delimiter framing reject invalid input, incomplete characters and oversized records.
+Native streams are consumed once through bounded buffers. Without explicit Recall capture/recording, there is no cumulative raw capture, spool or content history. Byte events expose transient `Bytes` and `ByteCount`; strict incremental decoding (`-Encoding Utf8`, the default, or `Utf16`) and delimiter framing reject invalid input, incomplete characters and oversized records.
 
 `-AsObject` returns the envelope without traversing, serializing or transferring business `Data` to the engine. `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` and `Out-QuietResult` apply item, structural and encoded-byte budgets. `Deliveries[0]` contains the most recent delivered text and identifier; successive delivery strings do not accumulate. See [streaming, callbacks and results](../../../../docs/README-streaming.md).
 
@@ -333,16 +333,16 @@ Explicit `-Recall -AsObject` retains bounded in-memory native evidence. `-Recall
 `-Script path.ps1` writes a readable call definition and returns its `FileInfo`.
 It never starts a native process, evaluates a callback/factory or writes execution
 measurements. The destination must be a new `.ps1` file in an existing directory.
-At least one explicit `-Output` or `-Complete` callback is required.
+At least one explicit `-OnOutput` or `-OnComplete` callback is required.
 
 ```powershell
 Import-Module Quietly -ErrorAction Stop
 
 # Generation writes a new definition and does not execute dotnet.
-$file = quiet -Script ./CountBytes.ps1 -AsObject -StdoutMode Bytes -StderrMode Bytes -DataFactory { @{ Bytes = 0L } } -Output {
+$file = quiet -Script ./CountBytes.ps1 -AsObject -StdOutEncoding Bytes -StdErrEncoding Bytes -DataFactory { @{ Bytes = 0L } } -OnOutput {
     param($event, $runtime)
     if ($event.Stream -eq 'stdout') { $runtime.Data.Bytes += $event.ByteCount }
-} -Complete { param($runtime) $runtime.Data } -FilePath dotnet -ArgumentList @('--list-sdks')
+} -OnComplete { param($runtime) $runtime.Data } -FilePath dotnet -ArgumentList @('--list-sdks')
 
 $result = & $file.FullName
 [void]$result.OnFailure({ throw 'IncompleteByteCount' })

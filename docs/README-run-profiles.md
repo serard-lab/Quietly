@@ -68,7 +68,7 @@ Rules, enforced by `Assert-RunProfile` and `Read-RunProfile`:
 |---|---|
 | `scripts/New-RunProfile.ps1` | Validates and writes a profile. Refuses to overwrite without `-Force`. Checks that every key is a real parameter of the target script (`Get-Command -Name <path> -CommandType ExternalScript`). Supports `-WhatIf`. |
 | `scripts/Invoke-RunProfile.ps1` | `-List` shows names, targets and parameter counts. `-Name` loads a profile, merges `-Arguments` over the profile parameters (caller wins), validates the keys against the target and runs it. `-WhatIf` stops before the run. |
-| `scripts/Measure-ColdStart.ps1` | Cold-start A/B benchmark that profiles use. Interleaved, randomised pairs; each child process runs through `quiet -AsObject -Output {...} -Complete {...}`; a failed pair is discarded, never retried; two result tables (distribution, paired confidence interval and verdict). |
+| `scripts/Measure-ColdStart.ps1` | Cold-start A/B benchmark that profiles use. Interleaved, randomised pairs; each child process runs through `quiet -AsObject -OnOutput {...} -OnComplete {...}`; a failed pair is discarded, never retried; two result tables (distribution, paired confidence interval and verdict). |
 | `scripts/Initialize-Profilers.ps1` | Downloads and verifies pinned Profiler 4.3.0 and dotnet-trace 10.0.750501 into the explicit `-OutputDirectory`. `-Offline` verifies/extracts cached archives and fails on a cache miss. No global installation. |
 
 `LogLevel` and `LogPath` given to `Invoke-RunProfile.ps1` are forwarded to the target only when the target declares

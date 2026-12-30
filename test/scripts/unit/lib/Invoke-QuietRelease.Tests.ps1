@@ -4,7 +4,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     # The library calls the product facade by its alias; a typed stand-in lets the module-scoped double bind the same parameters.
     function global:quiet {
-        param([switch]$AsObject, [string]$C, [string]$WorkingDirectory, [string]$RecordDelimiter, [object]$Data, [scriptblock]$Output, [scriptblock]$Complete, [string]$FilePath, [string[]]$ArgumentList)
+        param([switch]$AsObject, [string]$C, [string]$WorkingDirectory, [string]$RecordDelimiter, [object]$Data, [scriptblock]$OnOutput, [scriptblock]$OnComplete, [string]$FilePath, [string[]]$ArgumentList)
         throw 'QuietStandInCalled'
     }
     $script:releaseModule = Import-QuietTestLibrary -Name 'Invoke-QuietRelease'
@@ -64,12 +64,12 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             $script:gitCalls.Add([pscustomobject]@{ Arguments = $arguments; C = $C; WorkingDirectory = $WorkingDirectory; RecordDelimiter = $RecordDelimiter; AsObject = [bool]$AsObject; FilePath = $FilePath })
             $runtime = [pscustomobject]@{ Data = $Data }
             $lines = if ($arguments[0] -ceq 'rev-parse') { @($script:toplevel) } else { @($script:gitReplies[$arguments[0]]) }
-            & $Output ([pscustomobject]@{ Stream = 'stderr'; Text = 'diagnostic' }) $runtime
-            foreach ($line in $lines) { if ($null -ne $line) { & $Output ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime } }
+            & $OnOutput ([pscustomobject]@{ Stream = 'stderr'; Text = 'diagnostic' }) $runtime
+            foreach ($line in $lines) { if ($null -ne $line) { & $OnOutput ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime } }
             [pscustomobject]@{
                 Outcome = $script:quietResult.Outcome; Execution = [pscustomobject]@{ Native = [pscustomobject]@{ ExitCode = $script:quietResult.ExitCode } }
                 Completeness = [pscustomobject]@{ Source = $script:quietResult.Source; Analysis = $script:quietResult.Analysis }
-                Error = $script:quietResult.Error; Data = (& $Complete $runtime)
+                Error = $script:quietResult.Error; Data = (& $OnComplete $runtime)
             }
         }
         $script:loaded = @{ $core = @([pscustomobject]@{ Path = $layout.Modules[$core].Module }); $git = @([pscustomobject]@{ Path = $layout.Modules[$git].Module }) }

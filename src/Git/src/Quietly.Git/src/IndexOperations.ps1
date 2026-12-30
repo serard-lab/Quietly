@@ -49,7 +49,7 @@ function Invoke-QuietGitIndexMutation {
     if($Runtime.Request.Transport -ne 'Pipe'){throw 'ObservedIndexOperationRequiresPipe'}
     $before=Read-QuietGitIndexEntries $Runtime $Prefix
     if($before.Outcome -ne 'Success' -or !$before.Completeness.Source -or !$before.Completeness.Analysis){throw 'InitialIndexUnavailable: operation was not executed.'}
-    $native=Invoke-QuietGitNative $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) -Data $null -Output {param($event,$runtime)} -Complete {param($runtime)}
+    $native=Invoke-QuietGitNative $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) -Data $null -OnOutput {param($event,$runtime)} -OnComplete {param($runtime)}
     $after=Read-QuietGitIndexEntries $Runtime $Prefix
     $available=$after.Outcome -eq 'Success' -and $after.Completeness.Source -and $after.Completeness.Analysis
     return @{Command=$Request.Name;GitVersion=$Runtime.State.DetectedVersion;ExitCode=$native.Execution.Native.ExitCode;OperationOutcome=$native.Outcome;Before=$before.Data.Files;After=$after.Data.Files;Observation=@{BeforeAvailable=$true;AfterAvailable=$available;Scope='Non-atomic active-index stage/mode/object/path tuples only. No claim about stat cache, assume-unchanged/skip-worktree flags, index extensions, created file contents, hooks or submodule effects.'}}

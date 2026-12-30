@@ -119,7 +119,7 @@ try{
         $environment=$gitEnvironment.Clone();$environment.QUIETLY_CONFIG_DIRECTORY=$config
         $data=@{Ready=$null;Frames=[Collections.Generic.List[object]]::new();ExpectedCount=$Count;Policy=$Policy;SentAt=0L;Diagnostics=[Collections.Generic.Queue[string]]::new()}
         $watch=[Diagnostics.Stopwatch]::StartNew()
-        $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 120 -Environment $environment -RecordDelimiter "`n" -Data $data -Interaction {param($runtime)} -Output {
+        $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 120 -Environment $environment -RecordDelimiter "`n" -Data $data -Interaction {param($runtime)} -OnOutput {
             param($event,$runtime)
             $data=$runtime.Data
             if($event.Stream -ne 'stdout' -or !$event.Text.StartsWith('@@BENCH@@')){

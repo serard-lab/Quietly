@@ -136,7 +136,7 @@ NUL-delimited path, so a record count must not be presented as a changed-file co
 
 ```powershell
 $repository = (Get-Location).Path
-$result = quiet -AsObject -C codex-status-bytes -WorkingDirectory $repository -StdoutMode Bytes -Data @{ Bytes = 0L; Records = 0L } -Output {
+$result = quiet -AsObject -C codex-status-bytes -WorkingDirectory $repository -StdOutEncoding Bytes -Data @{ Bytes = 0L; Records = 0L } -OnOutput {
     param($event, $runtime)
     if ($event.Stream -eq 'stdout') {
         $runtime.Data.Bytes += $event.ByteCount
@@ -144,14 +144,14 @@ $result = quiet -AsObject -C codex-status-bytes -WorkingDirectory $repository -S
             if ($value -eq 0) { $runtime.Data.Records++ }
         }
     }
-} -Complete {
+} -OnComplete {
     param($runtime)
     [pscustomobject]@{ StdoutBytes = $runtime.Data.Bytes; NulRecords = $runtime.Data.Records }
 } -FilePath git -ArgumentList @('status', '--porcelain=v1', '-z', '--untracked-files=all')
 ```
 
-This direct path requires only Core. `-Output` must emit no incidental pipeline output; retain
-only required business data in `runtime.Data`. `-Complete` returns at most one value; use the
+This direct path requires only Core. `-OnOutput` must emit no incidental pipeline output; retain
+only required business data in `runtime.Data`. `-OnComplete` returns at most one value; use the
 unary comma when returning an array as one value. Unsupported commands without a compatible
 handler or explicit analysis callbacks are rejected before business execution, except for the
 explicit recording path described in the Recall contract.

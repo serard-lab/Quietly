@@ -4,7 +4,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     # The library calls the product facade by its alias; a typed stand-in lets the module-scoped double bind the same parameters.
     function global:quiet {
-        param([switch]$AsObject, [string]$C, [string]$WorkingDirectory, [string]$RecordDelimiter, [object]$Data, [scriptblock]$Output, [scriptblock]$Complete, [string]$FilePath, [string[]]$ArgumentList)
+        param([switch]$AsObject, [string]$C, [string]$WorkingDirectory, [string]$RecordDelimiter, [object]$Data, [scriptblock]$OnOutput, [scriptblock]$OnComplete, [string]$FilePath, [string[]]$ArgumentList)
         throw 'QuietStandInCalled'
     }
     $script:tagModule = Import-QuietTestLibrary -Name 'Remove-QuietTags'
@@ -103,11 +103,11 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
             $script:snapshots.Add($(if ($world.ReportPath -and [IO.File]::Exists($world.ReportPath)) { $text = [IO.File]::ReadAllText($world.ReportPath); if ($text.StartsWith('{')) { $text | ConvertFrom-Json } else { $text } }))
             $runtime = [pscustomobject]@{ Data = $Data }
             $reply = Get-TagDoubleReply $FilePath $arguments
-            & $Output ([pscustomobject]@{ Stream = 'stderr'; Text = 'refs/tags/diagnostic' }) $runtime
-            foreach ($line in $reply.Lines) { & $Output ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime }
+            & $OnOutput ([pscustomobject]@{ Stream = 'stderr'; Text = 'refs/tags/diagnostic' }) $runtime
+            foreach ($line in $reply.Lines) { & $OnOutput ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime }
             # Like the engine, Error stays an array: an if statement would unwrap an empty one to $null, whose Count strict mode refuses.
             $errors = @(if ($null -ne $reply.Error) { $reply.Error })
-            [pscustomobject]@{ Outcome = $reply.Outcome; Completeness = [pscustomobject]@{ Source = $reply.Source; Analysis = $reply.Analysis }; Error = $errors; Data = (& $Complete $runtime) }
+            [pscustomobject]@{ Outcome = $reply.Outcome; Completeness = [pscustomobject]@{ Source = $reply.Source; Analysis = $reply.Analysis }; Error = $errors; Data = (& $OnComplete $runtime) }
         }
         Mock Get-Module -ModuleName 'Remove-QuietTags' {
             $path = $script:loaded["$Name"]

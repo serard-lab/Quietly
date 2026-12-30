@@ -101,6 +101,8 @@ public sealed partial class QuietRuntime
     public List<object?> Events { get; } = [];
     /// <summary>Indexes into <see cref="Listeners"/> that failed and are skipped for the remainder of this call.</summary>
     private HashSet<int>? disabledListeners;
+    /// <summary>Blocks of each event handler option with the <see cref="Request"/> value they were read from.</summary>
+    private readonly Dictionary<string, (object? Value, ScriptBlock[] Blocks)> handlers = new(StringComparer.Ordinal);
     /// <summary>Live presentation frame when enabled by the invocation policy.</summary>
     public QuietUiRenderer? Ui { get; internal set; }
 
@@ -199,7 +201,7 @@ public sealed partial class QuietRuntime
 
     /// <summary>Detects inline analysis independently of handler resolution.</summary>
     internal static bool HasAnalysisCallback(Hashtable request) =>
-        request.ContainsKey("Output") || request.ContainsKey("StdOut") || request.ContainsKey("StdErr") || request.ContainsKey("Complete");
+        request.ContainsKey("OnOutput") || request.ContainsKey("OnStdOut") || request.ContainsKey("OnStdErr") || request.ContainsKey("OnComplete");
 
     /// <summary>Pushes one Type/Data event to listeners and retains it only with -CollectEvents; never changes analysis completeness.</summary>
     /// <param name="kind">Caller-defined event type.</param>
@@ -221,7 +223,7 @@ public sealed partial class QuietRuntime
         }
     }
 
-    /// <summary>Applies the same PSObject-unwrapping rule used for a callback's return value, so <see cref="Events"/> and listener payloads follow the same convention as -Complete.</summary>
+    /// <summary>Applies the same PSObject-unwrapping rule used for a callback's return value, so <see cref="Events"/> and listener payloads follow the same convention as -OnComplete.</summary>
     private static object? Normalize(object? evt) => evt is PSObject wrapped ? (wrapped.BaseObject is PSCustomObject ? wrapped : wrapped.BaseObject) : evt;
 
     /// <summary>Enforces zero/one callback emissions and preserves a single array as one business value.</summary>
@@ -241,15 +243,29 @@ public sealed partial class QuietRuntime
     /// <summary>Removes a PowerShell wrapper from a plain value.</summary>
     internal static object? Unwrap(object? value) => value is PSObject wrapped ? wrapped.BaseObject : value;
 
-    /// <summary>Accepts a single ScriptBlock or a sequence of ScriptBlock values for -Listeners; rejects anything else.</summary>
+    /// <summary>Reads the observers of -Listeners; an empty sequence means none.</summary>
     /// <param name="value">Raw -Listeners argument.</param>
-    internal static ScriptBlock[] NormalizeListeners(object? value)
+    internal static ScriptBlock[] NormalizeListeners(object? value) => NormalizeBlocks(value, "ListenerMustBeScriptBlock");
+
+    /// <summary>Reads the blocks of one event handler option, which needs at least one.</summary>
+    /// <param name="value">Raw argument of -OnOutput, -OnStdOut, -OnStdErr or -OnComplete.</param>
+    internal static ScriptBlock[] NormalizeHandlers(object? value)
+    {
+        const string code = "CallbackMustBeScriptBlock";
+        ScriptBlock[] blocks = NormalizeBlocks(value, code);
+        return blocks.Length > 0 ? blocks : throw new InvalidOperationException(code);
+    }
+
+    /// <summary>Accepts a single ScriptBlock or a sequence of ScriptBlock values; rejects anything else.</summary>
+    /// <param name="value">Raw option value.</param>
+    /// <param name="code">Stable code of the refusal.</param>
+    private static ScriptBlock[] NormalizeBlocks(object? value, string code)
     {
         object? unwrapped = Unwrap(value);
         if (unwrapped is ScriptBlock single) return [single];
         if (unwrapped is IEnumerable sequence and not string)
-            return sequence.Cast<object?>().Select(item => Unwrap(item) as ScriptBlock ?? throw new InvalidOperationException("ListenerMustBeScriptBlock")).ToArray();
-        throw new InvalidOperationException("ListenerMustBeScriptBlock");
+            return sequence.Cast<object?>().Select(item => Unwrap(item) as ScriptBlock ?? throw new InvalidOperationException(code)).ToArray();
+        throw new InvalidOperationException(code);
     }
 
     /// <summary>Equivalent of Test-Path -LiteralPath for files and directories.</summary>
@@ -330,8 +346,8 @@ public abstract class RuntimeCmdlet : EngineCmdlet
     /// <summary>Projects only inert analysis settings, without native arguments or callbacks.</summary>
     /// <param name="request">Original request.</param>
     internal static RecallAnalysisSettings RecallSettings(Hashtable request) => new(
-        Convert.ToString(QuietRuntime.Unwrap(request["StdoutMode"]), CultureInfo.InvariantCulture) == "Bytes" ? "Bytes" : "Text",
-        Convert.ToString(QuietRuntime.Unwrap(request["StderrMode"]), CultureInfo.InvariantCulture) == "Bytes" ? "Bytes" : "Text",
+        StreamEncodings.Canonical(InvariantText.Of(QuietRuntime.Unwrap(request["StdOutEncoding"]))) ?? StreamEncodings.Utf8,
+        StreamEncodings.Canonical(InvariantText.Of(QuietRuntime.Unwrap(request["StdErrEncoding"]))) ?? StreamEncodings.Utf8,
         request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null,
         Convert.ToInt32(QuietRuntime.Unwrap(request["MaxRecordBytes"]), CultureInfo.InvariantCulture));
 

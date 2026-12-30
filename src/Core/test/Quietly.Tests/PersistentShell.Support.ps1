@@ -31,7 +31,7 @@ function Invoke-GitFixture {
     Isolated Git settings.
     #>
     param([string]$Directory,[string[]]$Arguments,[hashtable]$Environment)
-    $result=quiet -AsObject -Role Infrastructure -WorkingDirectory $Directory -Environment $Environment -Data @{Diagnostics=[Collections.Generic.Queue[string]]::new()} -Output {
+    $result=quiet -AsObject -Role Infrastructure -WorkingDirectory $Directory -Environment $Environment -Data @{Diagnostics=[Collections.Generic.Queue[string]]::new()} -OnOutput {
         param($event,$runtime)
         if($runtime.Data.Diagnostics.Count -ge 8){$null=$runtime.Data.Diagnostics.Dequeue()}
         $runtime.Data.Diagnostics.Enqueue($event.Text)
@@ -92,21 +92,21 @@ function Assert-QuietPersistentResult {
 function Invoke-QuietPersistentStatus {
     <#
     .SYNOPSIS
-    Counts and hashes Git machine output through dedicated Output and Complete callbacks.
+    Counts and hashes Git machine output through dedicated OnOutput and OnComplete callbacks.
     .PARAMETER Repository
     Immutable owned fixture repository.
     #>
     param([string]$Repository)
     $data=@{Bytes=0L;Records=0;CompleteCalls=0;Hash=[Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)}
     try{
-        $result=quiet -AsObject -C persistent-status -WorkingDirectory $Repository -StdoutMode Bytes -Data $data -Output {
+        $result=quiet -AsObject -C persistent-status -WorkingDirectory $Repository -StdOutEncoding Bytes -Data $data -OnOutput {
             param($event,$runtime)
             if($event.Stream -eq 'stdout'){
                 $runtime.Data.Bytes+=$event.ByteCount
                 $runtime.Data.Hash.AppendData($event.Bytes)
                 foreach($value in $event.Bytes){if($value -eq 0){$runtime.Data.Records++}}
             }
-        } -Complete {
+        } -OnComplete {
             param($runtime)
             $runtime.Data.CompleteCalls++
             [pscustomobject]@{Bytes=$runtime.Data.Bytes;Records=$runtime.Data.Records;CompleteCalls=$runtime.Data.CompleteCalls;SHA256=[Convert]::ToHexString($runtime.Data.Hash.GetHashAndReset())}

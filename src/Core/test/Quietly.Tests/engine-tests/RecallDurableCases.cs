@@ -165,7 +165,7 @@ internal static class RecallDurableCases
             string root = Root(); await using var writer = await RecallStore.CreateAsync(root, null, settings); await writer.AppendAsync("stdout", [1]);
             var capture = await writer.CompleteAsync(true, new("Success", 0, "Executed")); string manifest = Path.Combine(capture.StoragePath!, "manifest.json");
             var valid = JsonSerializer.Deserialize<RecallJournalMetadata>(await File.ReadAllTextAsync(manifest))!;
-            foreach (var invalid in new[] { valid with { Version = 99 }, valid with { Version = 3 }, valid with { Version = 3, ArgvString = " " }, valid with { ArgvString = "dotnet --version" }, valid with { StoredBytes = -1 }, valid with { EventCount = long.MaxValue }, valid with { JournalLength = 1 }, valid with { RecallId = "../outside" }, valid with { Settings = settings with { RecordDelimiter = "" } } })
+            foreach (var invalid in new[] { valid with { Version = 99 }, valid with { Version = 3 }, valid with { Version = 3, ArgvString = "dotnet --version" }, valid with { ArgvString = " " }, valid with { StoredBytes = -1 }, valid with { EventCount = long.MaxValue }, valid with { JournalLength = 1 }, valid with { RecallId = "../outside" }, valid with { Settings = settings with { RecordDelimiter = "" } } })
             {
                 await File.WriteAllBytesAsync(manifest, JsonSerializer.SerializeToUtf8Bytes(invalid));
                 await RejectAsync(() => RecallStore.OpenDirectoryAsync(capture.StoragePath!));
@@ -177,7 +177,7 @@ internal static class RecallDurableCases
             await RejectAsync(() => RecallArchive.ImportAsync(traversal, null, root));
         });
 
-        await test("Recall v3 keeps argv in memory, on disk and through ZIP while v2 remains readable", async () =>
+        await test("Recall keeps argv in memory, on disk and through ZIP, and a capture without a command has none", async () =>
         {
             string root = Root();
             const string argv = "dotnet 'é漢🙂 a''b' ''";
@@ -187,18 +187,76 @@ internal static class RecallDurableCases
             Require(memory.ArgvString == argv, "Memory command changed");
             string directory = Path.Combine(root, "saved");
             var saved = await RecallStore.SaveDirectoryAsync(memory, directory);
-            Require(saved.JournalMetadata!.Version == 3 && saved.ArgvString == argv, "Disk command changed");
+            Require(saved.JournalMetadata!.Version == 4 && saved.ArgvString == argv, "Disk command changed");
             Require((await RecallStore.OpenDirectoryAsync(directory)).ArgvString == argv, "Reopened command missing");
             string zip = Path.Combine(root, "saved.zip");
             await RecallArchive.ExportAsync(saved, zip, zip: true);
             var imported = await RecallArchive.ImportAsync(zip, null, Path.Combine(root, "import"));
             Require(imported.ArgvString == argv && imported.Events.Single().Bytes.SequenceEqual(new byte[] { 42 }), "ZIP command or payload changed");
 
-            string legacy = Path.Combine(root, "legacy");
-            await using var writer = await RecallJournalWriter.CreateAsync(legacy, Guid.NewGuid().ToString("N"), null, settings);
+            string silent = Path.Combine(root, "silent");
+            await using var writer = await RecallJournalWriter.CreateAsync(silent, Guid.NewGuid().ToString("N"), null, settings);
             await writer.CompleteAsync(true, null);
-            var previous = await RecallStore.OpenDirectoryAsync(legacy);
-            Require(previous.JournalMetadata!.Version == 2 && previous.ArgvString is null, "Legacy manifest rejected or command fabricated");
+            Require((await RecallStore.OpenDirectoryAsync(silent)).ArgvString is null, "A command was fabricated");
+        });
+
+        await test("Recall manifests of versions 2 and 3 stay readable, version 4 keeps each encoding, and no version reads the names of another", async () =>
+        {
+            string root = Root();
+            const string id = "0123456789abcdef0123456789abcdef";
+            // One byte 42 on stdout, journaled by the engine: only the manifest has an earlier shape.
+            string source = Path.Combine(root, "source");
+            await using (var writer = await RecallJournalWriter.CreateAsync(source, id, null, settings)) { await writer.AppendAsync("stdout", [42]); await writer.CompleteAsync(true, new("Success", 0, "Executed")); }
+            byte[] events = await File.ReadAllBytesAsync(Path.Combine(source, "events.bin"));
+            // Written literally, as earlier releases stored it.
+            string Stored(string version, string command, string modes) => "{\"Version\":" + version + "," + command + "\"RecallId\":\"" + id + "\",\"RecallName\":null,\"CreatedUtc\":\"2026-01-01T00:00:00+00:00\",\"UpdatedUtc\":\"2026-01-01T00:00:01+00:00\",\"State\":\"Completed\",\"Settings\":{"
+                + modes + ",\"RecordDelimiter\":\"\\n\",\"MaxRecordBytes\":64},\"SourceStatus\":{\"Outcome\":\"Success\",\"ExitCode\":0,\"EffectStatus\":\"Executed\"},\"SourceComplete\":true,\"ReceivedBytes\":1,\"StoredBytes\":1,\"DurableBytes\":1,\"EventCount\":1,\"GapCount\":0,\"JournalLength\":"
+                + events.Length + ",\"ParentCaptureId\":null,\"Transformation\":null}";
+            async Task<string> Directory(string manifest)
+            {
+                string directory = Path.Combine(root, Guid.NewGuid().ToString("N"));
+                System.IO.Directory.CreateDirectory(directory);
+                await File.WriteAllTextAsync(Path.Combine(directory, "manifest.json"), manifest);
+                await File.WriteAllBytesAsync(Path.Combine(directory, "events.bin"), events);
+                return directory;
+            }
+            const string argv = "\"ArgvString\":\"tool --flag\",", mixedModes = "\"StdoutMode\":\"Text\",\"StderrMode\":\"Bytes\"", encodings = "\"StdOutEncoding\":\"Utf16\",\"StdErrEncoding\":\"Utf8\"";
+            foreach (var (version, command, names, stdout, stderr) in new[] { ("2", "", mixedModes, "Utf8", "Bytes"), ("3", argv, mixedModes, "Utf8", "Bytes"), ("4", "", encodings, "Utf16", "Utf8"), ("4", argv, encodings, "Utf16", "Utf8") })
+            {
+                string stored = await Directory(Stored(version, command, names)), where = "Version " + version + ": ";
+                RecallCapture opened = await RecallStore.OpenDirectoryAsync(stored);
+                string zip = Path.Combine(root, Guid.NewGuid().ToString("N") + ".zip"), import = Path.Combine(root, Guid.NewGuid().ToString("N"));
+                await RecallArchive.ExportAsync(opened, zip, zip: true);
+                foreach (RecallCapture capture in new[] { opened, await RecallArchive.ImportAsync(zip, null, import), await RecallStore.SaveDirectoryAsync(opened, Path.Combine(root, Guid.NewGuid().ToString("N"))) })
+                {
+                    Require(capture.Settings == new RecallAnalysisSettings(stdout, stderr, "\n", 64), where + capture.Settings);
+                    Require(capture.ArgvString == (command == "" ? null : "tool --flag") && capture.SourceComplete && capture.Events.Single().Bytes.SequenceEqual(new byte[] { 42 }), where + "the command, the status or the payload changed");
+                }
+                string rewritten = await File.ReadAllTextAsync(Path.Combine(import, id, "manifest.json"));
+                Require(rewritten.StartsWith("{\"Version\":4,", StringComparison.Ordinal) && rewritten.Contains("\"StdOutEncoding\":\"" + stdout + "\"", StringComparison.Ordinal) && !rewritten.Contains("Mode", StringComparison.Ordinal), where + "an import kept the former names: " + rewritten);
+            }
+            foreach (string manifest in new[]
+            {
+                Stored("1", "", mixedModes), Stored("5", "", encodings), Stored("2", argv, mixedModes), Stored("3", "", mixedModes), Stored("4", "", mixedModes), Stored("2", "", encodings), Stored("3", argv, encodings),
+                Stored("2", "", mixedModes.Replace("Text", "Utf8")), Stored("2", "", "\"StdoutMode\":\"Text\""), Stored("4", "", "\"StdOutEncoding\":\"Utf8\""), Stored("4", "", encodings.Replace("Utf16", "utf16")),
+                Stored("2", "", mixedModes + ",\"StdOutEncoding\":\"Utf8\""), Stored("4", "", encodings).Replace("\"Version\":4,", ""),
+            })
+            {
+                string directory = await Directory(manifest);
+                await RejectAsync(() => RecallStore.OpenDirectoryAsync(directory));
+            }
+            // An unknown stored mode, a version 2 with the command, a version 3 without it.
+            foreach (string manifest in new[] { Stored("2", "", mixedModes.Replace("Text", "Utf8")), Stored("2", argv, mixedModes), Stored("3", "", mixedModes) })
+            {
+                string directory = await Directory(manifest), message = "";
+                try { await RecallStore.OpenDirectoryAsync(directory); }
+                catch (InvalidDataException error) { message = error.Message; }
+                Require(message == "RecallManifestInvalid", "Refused with '" + message + "': " + manifest);
+            }
+            bool refused = false;
+            try { JsonSerializer.Serialize(settings, new JsonSerializerOptions { Converters = { new RecallModeSettingsConverter() } }); }
+            catch (NotSupportedException) { refused = true; }
+            Require(refused, "The former names were written");
         });
 
         await test("Recall rejects oversized argv before creating a journal", async () =>

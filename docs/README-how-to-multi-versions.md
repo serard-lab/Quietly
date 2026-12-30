@@ -58,7 +58,7 @@ $readVersion = {
     $result = quiet -Mode Script -AsObject -Role $role -FilePath $parent.Request.FilePath `
         -ArgumentList @($form) -WorkingDirectory $parent.Request.WorkingDirectory `
         -Environment $parent.Request.Environment -TimeoutSeconds $parent.Request.TimeoutSeconds `
-        -RecordDelimiter "`n" -MaxRecordBytes 1024 -Data @{ Version = $null } -StdOut {
+        -RecordDelimiter "`n" -MaxRecordBytes 1024 -Data @{ Version = $null } -OnStdOut {
             param($event, $runtime)
             if ($null -ne $runtime.Data.Version -or
                 $event.Text.TrimEnd("`r") -cnotmatch '\Agit version (\S+)\z') {

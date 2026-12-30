@@ -18,7 +18,7 @@ function Invoke-QuietRecallLargeTests {
     $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/Quietly.Fixture.dll')
     $root=[IO.Path]::Combine($RunDirectory,'large-store')
     if($OnProgress){& $OnProgress 'Recording 4GiB+1MiB; native startup' Running 0 0}
-    $r=quiet -AsObject -SaveRecall -RecallRoot $root -RecallName 'large-4gib' -StdoutMode Bytes -TimeoutSeconds 900 -Data @{N=0L;Last=0L} -Output {
+    $r=quiet -AsObject -SaveRecall -RecallRoot $root -RecallName 'large-4gib' -StdOutEncoding Bytes -TimeoutSeconds 900 -Data @{N=0L;Last=0L} -OnOutput {
         param($e,$r)
         $r.Data.N+=$e.ByteCount
         if($r.Data.N-$r.Data.Last -ge 67108864){
@@ -32,7 +32,7 @@ function Invoke-QuietRecallLargeTests {
     Assert-QuietEqual $r.Data.N $length
     $before=Get-QuietEngine
     if($OnProgress){& $OnProgress 'Replaying saved identity without a native process' Running 0 0}
-    $a=quiet -AsObject -RecallId $r.Recall.RecallId -RecallRoot $root -Data @{N=0L;Last=0L} -Output {
+    $a=quiet -AsObject -RecallId $r.Recall.RecallId -RecallRoot $root -Data @{N=0L;Last=0L} -OnOutput {
         param($e,$r)
         $r.Data.N+=$e.ByteCount
         if($r.Data.N-$r.Data.Last -ge 67108864){$r.Data.Last=$r.Data.N;if($OnProgress){& $OnProgress ('Replay '+[long]($r.Data.N/1048576)+'MiB') Running 0 0}}

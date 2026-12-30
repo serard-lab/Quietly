@@ -21,7 +21,7 @@ function Test-QuietTimer {
             $starts.Add($clock.Elapsed.TotalMilliseconds)
             @{ Iteration = $starts.Count }
         }.GetNewClosure()
-        Complete = {param($runtime) $runtime.Data}
+        OnComplete = {param($runtime) $runtime.Data}
     }
     $cancel = [Threading.CancellationTokenSource]::new()
     try {
@@ -57,7 +57,7 @@ function Test-QuietTimer {
             param($event,$runtime)
             if($event.Text.Trim() -eq 'ready'){$cancel.Cancel()}
         }.GetNewClosure()
-        $result = @(quiet -Timer 1ms -AsObject -CancellationToken $cancel.Token -TimeoutSeconds 5 -RecordDelimiter "`n" -Output $output -FilePath $Dotnet -ArgumentList @($Fixture,'ready-hang'))
+        $result = @(quiet -Timer 1ms -AsObject -CancellationToken $cancel.Token -TimeoutSeconds 5 -RecordDelimiter "`n" -OnOutput $output -FilePath $Dotnet -ArgumentList @($Fixture,'ready-hang'))
         Assert-QuietEqual $result.Count 1
         Assert-QuietEqual $result[0].Outcome Cancelled
         if(Get-Process -Id $result[0].Execution.Native.ProcessId -ErrorAction SilentlyContinue){throw 'Watch left the cancelled child running.'}

@@ -64,8 +64,8 @@ For a Gallery installation, replace the first line with `Import-Module Quietly`.
 ```powershell
 Import-Module ./Core/src/Quietly/Quietly.psd1
 $countStdout = { param($event, $runtime) if ($event.Stream -eq 'stdout') { $runtime.Data.Bytes += $event.ByteCount } }
-$r = quiet -AsObject -C version -StdoutMode Bytes -Data @{ Bytes = 0L } `
-    -Output $countStdout -Complete { param($runtime) [pscustomobject]@{ Bytes = $runtime.Data.Bytes } } pwsh -v
+$r = quiet -AsObject -C version -StdOutEncoding Bytes -Data @{ Bytes = 0L } `
+    -OnOutput $countStdout -OnComplete { param($runtime) [pscustomobject]@{ Bytes = $runtime.Data.Bytes } } pwsh -v
 $r.Outcome
 $r.Execution.Native.ExitCode
 $r.Completeness
@@ -107,12 +107,12 @@ $r.OnFailure({ throw 'IncompleteResult' }).Data
 
 ## The model: stream, state, result, delivery
 
-- **Events are not inherently lines.** `-Output` receives `(event, runtime)` with `Stream` and either byte or decoded-text information.
-  Use `-StdoutMode Bytes` / `-StderrMode Bytes` for bytes; set `-RecordDelimiter` to a newline (`` "`n" ``) explicitly for newline-framed text.
+- **Events are not inherently lines.** `-OnOutput` receives `(event, runtime)` with `Stream` and either byte or decoded-text information.
+  Use `-StdOutEncoding Bytes`, `-StdErrEncoding Bytes`, or `-Encoding Bytes` for both, to receive bytes; set `-RecordDelimiter` to a newline (`` "`n" ``) explicitly for newline-framed text.
   Without a delimiter, Text callbacks receive decoded chunks. Encoding/framing failures are reported rather than silently accepted.
 - **State stays local.** Put business values in `$runtime.Data`; `-State` supplies auxiliary state. Your callbacks decide what to retain.
-  `-Output` must emit no incidental pipeline values; discard method return values with `[void]` when appropriate.
-- **Completion is optional.** `-Complete { param($runtime) ... }` returns zero or one business value.
+  `-OnOutput` must emit no incidental pipeline values; discard method return values with `[void]` when appropriate.
+- **Completion is optional.** `-OnComplete { param($runtime) ... }` returns zero or one business value.
   Zero values preserve existing Data. To return an array as one value, use the unary comma. Completion can finalize partial analysis.
 - **The envelope separates concerns.** `Outcome` reports the invocation outcome; `Data` is your business value; `Error` contains structured errors.
   `Execution` describes native execution and effects. `Completeness.Source` and `.Analysis` distinguish drainage from successful analysis.
@@ -135,7 +135,7 @@ Examples below assume Core is imported; Recall examples reuse `$countStdout` fro
 $cancel = [Threading.CancellationTokenSource]::new()
 $cancel.CancelAfter([TimeSpan]::FromSeconds(5))
 try {
-    quiet -AsObject -TimeoutSeconds 30 -DrainTimeoutSeconds 2 -CancellationToken $cancel.Token -Output {} pwsh -v
+    quiet -AsObject -TimeoutSeconds 30 -DrainTimeoutSeconds 2 -CancellationToken $cancel.Token -OnOutput {} pwsh -v
 } finally { $cancel.Dispose() }
 ```
 
@@ -146,7 +146,7 @@ Drain timeout bounds waiting for EOF after native exit. Check the returned outco
 ### PTY / ConPTY
 
 ```powershell
-quiet -AsObject -Transport Pty -TerminalSize @(120, 40) -StdoutMode Bytes -Output {} pwsh -v
+quiet -AsObject -Transport Pty -TerminalSize @(120, 40) -StdOutEncoding Bytes -OnOutput {} pwsh -v
 ```
 
 PTY uses ConPTY on Windows and a native bridge on Linux. Output arrives as merged `terminal` events, not independent stdout/stderr.
@@ -156,8 +156,8 @@ PTY is a transport, not a promise that every interactive application is supporte
 ### Recall: capture explicitly, analyze without execution
 
 ```powershell
-$recorded = quiet -AsObject -Recall -RecallMaxBytes '64KiB' -StdoutMode Bytes -Data @{ Bytes = 0L } -Output $countStdout pwsh -v
-$reanalysis = Invoke-QuietRecall -InputObject $recorded -StdoutMode Bytes -Data @{ Bytes = 0L } -Output $countStdout
+$recorded = quiet -AsObject -Recall -RecallMaxBytes '64KiB' -StdOutEncoding Bytes -Data @{ Bytes = 0L } -OnOutput $countStdout pwsh -v
+$reanalysis = Invoke-QuietRecall -InputObject $recorded -StdOutEncoding Bytes -Data @{ Bytes = 0L } -OnOutput $countStdout
 ```
 
 In-memory Recall defaults to 16 MiB and supports `-RecallPolicy Head`, `Tail` or `HeadAndTail`.
@@ -168,7 +168,7 @@ For durable evidence, `-SaveRecall -AsObject` records received bytes even withou
 
 ```powershell
 $saved = quiet -AsObject -SaveRecall -RecallName version-check pwsh -v
-$reanalysis = Invoke-QuietRecall -RecallId $saved.Recall.RecallId -StdoutMode Bytes -Data @{ Bytes = 0L } -Output $countStdout
+$reanalysis = Invoke-QuietRecall -RecallId $saved.Recall.RecallId -StdOutEncoding Bytes -Data @{ Bytes = 0L } -OnOutput $countStdout
 ```
 
 The identifier can be reopened in a later session using the same Recall store. Replay runs new callbacks, not the original executable.

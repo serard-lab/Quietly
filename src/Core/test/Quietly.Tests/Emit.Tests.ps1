@@ -19,15 +19,15 @@ function Test-QuietHandlerArguments {
         $result=quiet -AsObject -HandlerArguments $value -RecordDelimiter "`n" -Listeners {
             param($event,$runtime)
             $seen.Add($runtime.HandlerArguments)
-        } -Output {
+        } -OnOutput {
             param($event,$runtime)
             $seen.Add($runtime.HandlerArguments)
             $runtime.Data=$event.Text
             $runtime.Emit('Record',$null)
-        } -StdOut {
+        } -OnStdOut {
             param($event,$runtime)
             $seen.Add($runtime.HandlerArguments)
-        } -Complete {
+        } -OnComplete {
             param($runtime)
             $seen.Add($runtime.HandlerArguments)
             $runtime.Data
@@ -48,8 +48,8 @@ function Test-QuietHandlerArguments {
         CallbackFactory={param($runtime)
             if($runtime.HandlerArguments['limit'] -ne 3){throw 'HandlerArgumentsMissingInFactory'}
             @{Arguments=$runtime.Request.ArgumentList;Options=@{
-                Output={param($event,$runtime) $runtime.Data=$runtime.HandlerArguments}
-                Complete={param($runtime) [object]::ReferenceEquals($runtime.Data,$runtime.HandlerArguments) -and $runtime.HandlerArguments['limit'] -eq 3}
+                OnOutput={param($event,$runtime) $runtime.Data=$runtime.HandlerArguments}
+                OnComplete={param($runtime) [object]::ReferenceEquals($runtime.Data,$runtime.HandlerArguments) -and $runtime.HandlerArguments['limit'] -eq 3}
             }}
         }
     }
@@ -88,14 +88,14 @@ function Test-QuietEmitListeners {
             {param($event,$runtime) [void]$seen.Add($event.Data.Text)},
             {param($event,$runtime) throw 'ObserverFixtureFailure'}
         )
-        Output={param($event,$runtime)
+        OnOutput={param($event,$runtime)
             if($event.Stream -eq 'stdout'){
                 $line=$event.Text.TrimEnd("`r","`n")
                 [void]$runtime.Data.Add($line)
                 $runtime.Emit('Line',[pscustomobject]@{Text=$line})
             }
         }
-        Complete={param($runtime) $runtime.Emit('Completed',[pscustomobject]@{Text='completed'}); [pscustomobject]@{Lines=$runtime.Data.Count}}
+        OnComplete={param($runtime) $runtime.Emit('Completed',[pscustomobject]@{Text='completed'}); [pscustomobject]@{Lines=$runtime.Data.Count}}
         FilePath=$dotnet; ArgumentList=@($fixture,'chunks','20261108',$text)
     }
     $result=quiet @options
@@ -128,7 +128,7 @@ function Test-QuietEmitListeners {
         $run=@{};foreach($key in $options.Keys){$run[$key]=$options[$key]}
         $run.CollectEvents=$enabled;$run.Data=[Collections.Generic.List[string]]::new()
         if($mode -ceq 'omitted'){$run.Remove('CollectEvents')}
-        $run.Complete={param($runtime)$runtime.Emit('Completed',[pscustomobject]@{Text='last'});[pscustomobject]@{Retained=$runtime.Events.Count}}
+        $run.OnComplete={param($runtime)$runtime.Emit('Completed',[pscustomobject]@{Text='last'});[pscustomobject]@{Retained=$runtime.Events.Count}}
         $before=$seen.Count
         $observed=quiet @run
         if($seen.Count-$before -ne 5){throw 'UncollectedEventsNotDeliveredToListeners'}
@@ -142,14 +142,14 @@ function Test-QuietEmitListeners {
     }
     $nested=@{};foreach($key in $options.Keys){$nested[$key]=$options[$key]}
     $nested.Remove('Listeners');$nested.Data=[Collections.Generic.List[string]]::new()
-    $nested.Complete={param($runtime)
-        $inner=quiet -AsObject -FilePath $dotnet -ArgumentList @($fixture,'chunks','20261108','inner') -Output {param($event,$runtime)} -Complete {param($runtime)$runtime.Emit('Line','inner');$runtime.Events.Count}
+    $nested.OnComplete={param($runtime)
+        $inner=quiet -AsObject -FilePath $dotnet -ArgumentList @($fixture,'chunks','20261108','inner') -OnOutput {param($event,$runtime)} -OnComplete {param($runtime)$runtime.Emit('Line','inner');$runtime.Events.Count}
         [pscustomobject]@{OuterRetained=$runtime.Events.Count;InnerRetained=$inner.Data;InnerHasEvents=[bool]$inner.PSObject.Properties['Events'];InnerOutcome=$inner.Outcome}
     }
     $result=quiet @nested
     if($result.Outcome -ne 'Success' -or $result.Data.OuterRetained -ne 4 -or $result.Data.InnerOutcome -ne 'Success' -or $result.Data.InnerRetained -ne 0 -or $result.Data.InnerHasEvents){throw 'EmitCollectionInheritedByNestedInvocation'}
     foreach($enabled in @($false,$true)){
-        $call=@{AsObject=$true;CollectEvents=$enabled;RecordDelimiter="`n";FilePath=$dotnet;ArgumentList=@($fixture,'chunks','20261108','saved');Script=[IO.Path]::Combine($RunDirectory,'saved-events-'+$enabled+'.ps1');Output={param($event,$runtime)if($event.Stream -eq 'stdout'){$runtime.Emit('Line',$event.Text)}};Complete={param($runtime)$runtime.Events.Count}}
+        $call=@{AsObject=$true;CollectEvents=$enabled;RecordDelimiter="`n";FilePath=$dotnet;ArgumentList=@($fixture,'chunks','20261108','saved');Script=[IO.Path]::Combine($RunDirectory,'saved-events-'+$enabled+'.ps1');OnOutput={param($event,$runtime)if($event.Stream -eq 'stdout'){$runtime.Emit('Line',$event.Text)}};OnComplete={param($runtime)$runtime.Events.Count}}
         $definition=quiet @call
         if((Get-Content $definition.FullName -Encoding utf8 -TotalCount 1) -like '#Objective: *'){throw 'SavedCallUnexpectedObjectiveHeader'}
         $saved=& $definition.FullName

@@ -18,7 +18,7 @@ phases are recorded per child, each isolating a different cost:
   steady-state cost (process spawn and protocol streaming only, no more one-time JIT cost).
 
 The trivial native command (`cmd /c exit 0`) is deliberately cheap: the goal is to isolate the cost of the Quietly
-engine itself (process spawn, pipes, protocol parsing, `-Output`/`-Complete` callback dispatch), not the cost of
+engine itself (process spawn, pipes, protocol parsing, `-OnOutput`/`-OnComplete` callback dispatch), not the cost of
 whatever the command does.
 
 Baseline and candidate runs alternate within each pair, in a randomized order (fixed seed), so machine drift (CPU

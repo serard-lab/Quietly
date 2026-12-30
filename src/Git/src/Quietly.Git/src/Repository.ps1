@@ -44,7 +44,7 @@ Runs one mutation and observes local HEAD/refs before and after; never repeats i
     $before=Read-QuietGitReferences $Runtime $Prefix
     $headBefore=Read-QuietGitScalar $Runtime ($Prefix+@('rev-parse','--verify','HEAD')) @(0,128)
     $branchBefore=Read-QuietGitScalar $Runtime ($Prefix+@('symbolic-ref','-q','HEAD')) @(0,1,128)
-    $native=Invoke-QuietGitNative $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) -Data $null -Output {param($e,$r)} -Complete {param($r)}
+    $native=Invoke-QuietGitNative $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) -Data $null -OnOutput {param($e,$r)} -OnComplete {param($r)}
     $after=Read-QuietGitReferences $Runtime $Prefix
     $headAfter=Read-QuietGitScalar $Runtime ($Prefix+@('rev-parse','--verify','HEAD')) @(0,128)
     $branchAfter=Read-QuietGitScalar $Runtime ($Prefix+@('symbolic-ref','-q','HEAD')) @(0,1,128)
@@ -120,7 +120,7 @@ Distinguishes list and mutation using the bound first subcommand.
         $r=Read-QuietGitWorktrees $Runtime $Prefix -Arguments $arguments;return $r.Data
     }
     $before=Read-QuietGitWorktrees $Runtime $Prefix -Role Observation
-    $native=Invoke-QuietGitNative $Runtime ($Prefix+@('worktree')+@($Request.Arguments)) -Data $null -Output {param($e,$r)} -Complete {param($r)}
+    $native=Invoke-QuietGitNative $Runtime ($Prefix+@('worktree')+@($Request.Arguments)) -Data $null -OnOutput {param($e,$r)} -OnComplete {param($r)}
     $after=Read-QuietGitWorktrees $Runtime $Prefix -Role Observation
     return @{Command='worktree';Subcommand=$sub;ExitCode=$native.Execution.Native.ExitCode;Before=$before.Data.Worktrees;After=$after.Data.Worktrees;Observation='Independent non-atomic local worktree observations.'}
 }

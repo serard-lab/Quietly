@@ -179,13 +179,13 @@ try {
     `$child = @(ConvertFrom-Json $commandJson)
     `$stage = 'first-call'
     `$watch.Restart()
-    `$call = quiet -AsObject -Output { param(`$event, `$runtime) } -Complete { param(`$runtime) } @child
+    `$call = quiet -AsObject -OnOutput { param(`$event, `$runtime) } -OnComplete { param(`$runtime) } @child
     `$firstMs = `$watch.Elapsed.TotalMilliseconds
     if (`$call.Outcome -ne 'Success') { throw 'ChildCommandFailed' }
     `$call = `$null
     `$stage = 'second-call'
     `$watch.Restart()
-    `$call = quiet -AsObject -Output { param(`$event, `$runtime) } -Complete { param(`$runtime) } @child
+    `$call = quiet -AsObject -OnOutput { param(`$event, `$runtime) } -OnComplete { param(`$runtime) } @child
     `$secondMs = `$watch.Elapsed.TotalMilliseconds
     if (`$call.Outcome -ne 'Success') { throw 'ChildCommandFailed' }
     [string]::Format(`$culture, 'RESULT {0:F3} {1:F3} {2:F3}', `$import, `$firstMs, `$secondMs)

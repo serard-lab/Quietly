@@ -27,7 +27,7 @@ function Invoke-QuietReleaseGitOperation {
         [Parameter(Mandatory)][string[]]$Arguments
     )
     $result = quiet -AsObject -C $Label -WorkingDirectory $WorkspaceRoot -RecordDelimiter "`n" `
-        -Data @{ Value = ''; HasOutput = $false; Lines = [Collections.Generic.List[string]]::new(); Bytes = 0L } -Output {
+        -Data @{ Value = ''; HasOutput = $false; Lines = [Collections.Generic.List[string]]::new(); Bytes = 0L } -OnOutput {
             param($processEvent, $runtime)
             if ($processEvent.Stream -ne 'stdout') { return }
             $line = $processEvent.Text.TrimEnd([char[]]"`r`n")
@@ -40,7 +40,7 @@ function Invoke-QuietReleaseGitOperation {
                 $runtime.Data.Value = $line
             }
             $runtime.Data.HasOutput = $true
-        } -Complete { param($runtime) $runtime.Data } -FilePath git -ArgumentList $Arguments
+        } -OnComplete { param($runtime) $runtime.Data } -FilePath git -ArgumentList $Arguments
     if ($result.Outcome -ne 'Success' -or $result.Execution.Native.ExitCode -ne 0 -or
         !$result.Completeness.Source -or !$result.Completeness.Analysis -or @($result.Error).Count) {
         throw "${FailureCode}: $($Arguments[0]); $($result.Outcome). No retry was attempted."

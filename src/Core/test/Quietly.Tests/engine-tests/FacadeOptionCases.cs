@@ -30,8 +30,13 @@ internal static class FacadeOptionCases
                 Require(Valid(tokenizer: tokenizer) == null, "Tokenizer rejected: " + tokenizer);
             foreach (string transport in new[] { "Pipe", "Pty", "pty" })
                 Require(Valid(transport: transport) == null, "Transport rejected: " + transport);
-            foreach (string mode in new[] { "Text", "Bytes", "bytes" })
-                Require(Valid(stdout: mode) == null && Valid(stderr: mode) == null, "Stream mode rejected: " + mode);
+            foreach (string name in new[] { "Utf8", "Utf16", "Bytes", "bytes", "UTF16" })
+                Require(Valid(stdout: name) == null && Valid(stderr: name) == null, "Stream encoding rejected: " + name);
+            foreach (string? name in new[] { "Text", "Utf32", "utf-8", " Utf8", null })
+            {
+                Expect("InvalidTransportOrStreamMode", Valid(stdout: name), name ?? "null");
+                Expect("InvalidTransportOrStreamMode", Valid(stderr: name), name ?? "null");
+            }
             foreach (string role in new[] { "Business", "Probe", "Observation", "Infrastructure", "probe" })
                 Require(Valid(role: role) == null, "Role rejected: " + role);
             Expect("InvalidTokenizer", Valid(tokenizer: "p50k_base"));
@@ -64,7 +69,7 @@ internal static class FacadeOptionCases
             Expect("InvalidTerminalSize", Valid(size: [10, 1001]));
             Expect("InvalidTerminalSize", Valid(size: [10]));
             Expect("InvalidTerminalSize", Valid(size: [1, 2, 3]));
-            Expect("InvalidTerminalSize", FacadeOptionValidator.FirstError("off", "Pipe", "Text", "Text", "Business", 60, 1048576, 65536, 1000, 30, 16384, null));
+            Expect("InvalidTerminalSize", FacadeOptionValidator.FirstError("off", "Pipe", ["Utf8", "Utf8"], "Business", 60, 1048576, 65536, 1000, 30, 16384, null));
             Expect("InvalidTokenizer", Valid(tokenizer: "gpt2"));
             Expect("InvalidTokenizer", Valid(tokenizer: null));
             Expect("InvalidTransportOrStreamMode", Valid(transport: "Socket"));
@@ -86,7 +91,7 @@ internal static class FacadeOptionCases
         });
         await run("facade names keep the case-insensitive acceptance of the former PowerShell membership test", () =>
         {
-            Require(Valid(tokenizer: "O200K_BASE", transport: "pipe", stdout: "text", stderr: "BYTES", role: "probe") == null, "Case-insensitive names rejected");
+            Require(Valid(tokenizer: "O200K_BASE", transport: "pipe", stdout: "utf8", stderr: "BYTES", role: "probe") == null, "Case-insensitive names rejected");
             return Task.CompletedTask;
         });
         await run("generated valid options are accepted and each single corruption maps to exactly its code", () =>
@@ -132,8 +137,8 @@ internal static class FacadeOptionCases
     }
 
     /// <summary>Builds a fully valid option set, overriding only the requested fields.</summary>
-    private static string? Valid(string? tokenizer = "off", string? transport = "Pipe", string? stdout = "Text", string? stderr = "Text", string? role = "Business", double timeout = 60, double maxRecord = 1048576, double maxOutput = 65536, double maxItems = 1000, double drain = 30, double block = 16384, double[]? size = null)
-        => FacadeOptionValidator.FirstError(tokenizer, transport, stdout, stderr, role, timeout, maxRecord, maxOutput, maxItems, drain, block, size ?? [120, 40]);
+    private static string? Valid(string? tokenizer = "off", string? transport = "Pipe", string? stdout = "Utf8", string? stderr = "Utf8", string? role = "Business", double timeout = 60, double maxRecord = 1048576, double maxOutput = 65536, double maxItems = 1000, double drain = 30, double block = 16384, double[]? size = null)
+        => FacadeOptionValidator.FirstError(tokenizer, transport, [stdout, stderr], role, timeout, maxRecord, maxOutput, maxItems, drain, block, size ?? [120, 40]);
 
     private static void Expect(string code, string? actual, string context = "") => Require(actual == code, $"Expected {code} but got {actual ?? "<valid>"} {context}");
 

@@ -95,7 +95,7 @@ Only the selected local **Core** module is imported. `New-QuietGitRepositoryFixt
 into `PersistentShell.Support.ps1` from the Git test companion, with a local `Invoke-GitFixture`
 preparation helper. Neither the Git business module nor the Git test companion is loaded.
 Every native execution uses `quiet` with explicit callbacks. The fixture has a committed base,
-one modified file and one Unicode untracked path. Dedicated byte-mode `-Output` and `-Complete`
+one modified file and one Unicode untracked path. Dedicated byte-mode `-OnOutput` and `-OnComplete`
 callbacks count NUL records and bytes and compute SHA-256 for `git status --porcelain=v1 -z`.
 Assertions compare these against literal independently predicted fixture bytes, including
 native exit status, complete source/analysis, stderr and exactly one finalization.
@@ -192,15 +192,15 @@ For the local Windows setup, the configuration contains:
 
 This opt-in suite requires those real repositories and is not implicitly added to CI or copied into Linux containers. The probe itself is portable when given local repository roots. Each repository gets a fresh profile-free process which imports only the explicit Core manifest. It checks an empty handler registry and absence of the Git companion before and after all commands.
 
-The measured business call is `quiet -Output { ... } -Complete { ... } git status`, with `-AsObject`, newline records and explicit working directory. Callbacks retain only per-stream line/UTF-8 counters and streaming SHA-256 digests. The independent shared CI runner brackets every sample with a reference `git status`; changing output fails the sample instead of becoming a product defect. Optional Git locks are disabled. No fixture, reset, cleanup, hooks or network operation is requested on a real repository.
+The measured business call is `quiet -OnOutput { ... } -OnComplete { ... } git status`, with `-AsObject`, newline records and explicit working directory. Callbacks retain only per-stream line/UTF-8 counters and streaming SHA-256 digests. The independent shared CI runner brackets every sample with a reference `git status`; changing output fails the sample instead of becoming a product defect. Optional Git locks are disabled. No fixture, reset, cleanup, hooks or network operation is requested on a real repository.
 
-The report separates Core import, first call with a cold engine, three calls reusing the engine, independent reference timing and callback timing. Native intervals are the engine's reported observations; wall-clock invocation intervals include Core dispatch and telemetry. Order and warm-cache effects limit performance comparisons. `-Complete` must run once, exit must be zero, both completeness flags must hold, and reference digests/counts must match. `Status.Aggregation.ps1` is also checked in Core/All using seed 73592, 65 generated Unicode properties, six boundary inputs and three targeted mutants.
+The report separates Core import, first call with a cold engine, three calls reusing the engine, independent reference timing and callback timing. Native intervals are the engine's reported observations; wall-clock invocation intervals include Core dispatch and telemetry. Order and warm-cache effects limit performance comparisons. `-OnComplete` must run once, exit must be zero, both completeness flags must hold, and reference digests/counts must match. `Status.Aggregation.ps1` is also checked in Core/All using seed 73592, 65 generated Unicode properties, six boundary inputs and three targeted mutants.
 
 `Import.DiagnosticProbe.ps1` compares fresh imports, same-process reimports, explicit preloading of PowerShell's Management/Utility modules and separate read/parse/dot-source controls. Controls run in independent processes and are not additive phases of one import. In particular, the source-only dot-source control uses a diagnostic module scope. `summary.json` retains all controls under `Suites[0].Diagnostics`, repository evidence under `Repositories`, and generator/mutation evidence under `Validation` and `ProtocolValidation`. Incremental evidence survives in `real-status.partial.json`. Security-product activity is not causally isolated by this test.
 
 `SecondPass.Tests.ps1` verifies gain group paging and report cleanup, then compares the former PowerShell aggregation with C# in both engine modes. It also measures short-record and long-fragment framing with independent expected counts. `Gain.Baseline.ps1` is test-only. Timing scope, request counts and actual pipe bytes are retained in `Suites[].Performance`; see [the migration review](../../../../docs/README-powershell-csharp-boundaries.md).
 
-`Performance.Tests.ps1` `Measure-QuietEventEmission` (case `business events measure Emit with listeners and explicit collection`) times 512 `Emit('Sample', …)` calls inside `-Complete`. The payloads are allocated before the call. It runs a grid of 0, 1 and 4 counting listeners × `-CollectEvents` off and on, with one warm-up and three iterations in a Fisher–Yates order drawn from seed 73601. The oracles are:
+`Performance.Tests.ps1` `Measure-QuietEventEmission` (case `business events measure Emit with listeners and explicit collection`) times 512 `Emit('Sample', …)` calls inside `-OnComplete`. The payloads are allocated before the call. It runs a grid of 0, 1 and 4 counting listeners × `-CollectEvents` off and on, with one warm-up and three iterations in a Fisher–Yates order drawn from seed 73601. The oracles are:
 
 - every call succeeds;
 - every listener receives every event, in emission order;

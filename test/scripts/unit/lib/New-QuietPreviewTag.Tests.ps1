@@ -4,7 +4,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     # The library calls the product facade by its alias; a typed stand-in lets the module-scoped double bind the same parameters.
     function global:quiet {
-        param([switch]$AsObject, [string]$C, [string]$WorkingDirectory, [string]$RecordDelimiter, [object]$Data, [scriptblock]$Output, [scriptblock]$Complete, [string]$FilePath, [string[]]$ArgumentList)
+        param([switch]$AsObject, [string]$C, [string]$WorkingDirectory, [string]$RecordDelimiter, [object]$Data, [scriptblock]$OnOutput, [scriptblock]$OnComplete, [string]$FilePath, [string[]]$ArgumentList)
         throw 'QuietStandInCalled'
     }
     $script:tagModule = Import-QuietTestLibrary -Name 'New-QuietPreviewTag'
@@ -77,14 +77,14 @@ Describe 'Invoke-QuietScriptNewQuietPreviewTag' {
                 default { throw "UnexpectedGit: $key" }
             }
             $runtime = [pscustomobject]@{ Data = $Data }
-            & $Output ([pscustomobject]@{ Stream = 'stderr'; Text = 'diagnostic' }) $runtime
-            foreach ($line in $lines) { & $Output ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime }
+            & $OnOutput ([pscustomobject]@{ Stream = 'stderr'; Text = 'diagnostic' }) $runtime
+            foreach ($line in $lines) { & $OnOutput ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime }
             $failing = $world.FailOn -and $key -like $world.FailOn
             [pscustomobject]@{
                 Outcome = $(if ($failing) { $world.Outcome } else { 'Success' })
                 Execution = [pscustomobject]@{ Native = [pscustomobject]@{ ExitCode = $(if ($failing) { $world.ExitCode } else { 0 }) } }
                 Completeness = [pscustomobject]@{ Source = (!$failing -or $world.Source); Analysis = (!$failing -or $world.Analysis) }
-                Error = $(if ($failing) { , @($world.Error) } else { , @() }); Data = (& $Complete $runtime)
+                Error = $(if ($failing) { , @($world.Error) } else { , @() }); Data = (& $OnComplete $runtime)
             }
         }
         $script:loaded = @{ $core = @([pscustomobject]@{ Path = $layout.Modules[$core].Module }); $git = @([pscustomobject]@{ Path = $layout.Modules[$git].Module }) }

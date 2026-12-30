@@ -30,7 +30,7 @@ function Test-QuietTypedControls {
                         $runtime.WriteBytes($bytes);$runtime.CompleteInput()
                         try{$runtime.WriteText('closed');throw 'WriteAfterEofAccepted'}catch{if($_.Exception.ToString() -notmatch 'InputAlreadyClosed'){throw}}
                     }.GetNewClosure()
-                    $r=quiet -AsObject -TimeoutSeconds 30 -StdoutMode Bytes -Data $data -Interaction $interaction -Output {
+                    $r=quiet -AsObject -TimeoutSeconds 30 -StdOutEncoding Bytes -Data $data -Interaction $interaction -OnOutput {
                         param($event,$runtime)
                         if($event.Stream -eq 'stdout'){$runtime.Data.Hash.AppendData($event.Bytes);$runtime.Data.Bytes+=$event.ByteCount}
                     } $dotnet $fixture copy
@@ -51,7 +51,7 @@ function Test-QuietTypedControls {
                 }
                 foreach ($code in @(0, 37, [int]::MinValue, [int]::MaxValue)) {
                     $data = @{ Code = $code; CallbackContinued = $false; Completions = 0; Large = 'x' * 500 }
-                    $r = quiet -AsObject -TimeoutSeconds 15 -RecordDelimiter "`n" -Data $data -Output $onReady -Complete {
+                    $r = quiet -AsObject -TimeoutSeconds 15 -RecordDelimiter "`n" -Data $data -OnOutput $onReady -OnComplete {
                         param($runtime)
                         $runtime.Data.Completions++
                     } $dotnet $fixture ready-hang
@@ -68,7 +68,7 @@ function Test-QuietTypedControls {
                         throw "CallbackExitBoundedYamlChanged: $mode $code"
                     }
                 }
-                $natural = quiet -AsObject -RecordDelimiter "`n" -Output { param($event,$runtime) $runtime.Exit(42) } $dotnet $fixture fail
+                $natural = quiet -AsObject -RecordDelimiter "`n" -OnOutput { param($event,$runtime) $runtime.Exit(42) } $dotnet $fixture fail
                 if ($natural.ExitCode -ne 7 -or $null -ne $natural.RequestedExitCode -or
                     $natural.Outcome -cne 'Failed' -or !$natural.Completeness.Source -or $natural.Error.Count) {
                     throw "NaturalExitCodeChanged: $mode"
@@ -140,7 +140,7 @@ function Measure-QuietTypedControls {
                         }
                     }.GetNewClosure()
                     $before=Get-QuietEngine;$watch=[Diagnostics.Stopwatch]::StartNew()
-                    $r=quiet -AsObject -TimeoutSeconds 30 -Interaction $interaction -Data $data -Output {param($event,$runtime)if($event.Stream -eq 'stdout'){[void]$runtime.Data.Append($event.Text)}} $dotnet $fixture hash
+                    $r=quiet -AsObject -TimeoutSeconds 30 -Interaction $interaction -Data $data -OnOutput {param($event,$runtime)if($event.Stream -eq 'stdout'){[void]$runtime.Data.Append($event.Text)}} $dotnet $fixture hash
                     $watch.Stop();$after=Get-QuietEngine
                     if($r.Outcome -ne 'Success' -or $r.Execution.Native.StdinBytesWritten -ne 1048576 -or $data.ToString() -cne $expected){throw 'ControlBenchmarkByteMismatch'}
                     @{Kind='InputControls';Implementation=$implementation;Iteration=$iteration;InputBytes=1048576;ElapsedMs=$watch.Elapsed.TotalMilliseconds;Controls=$stats.Controls;ControlJsonBytes=$stats.ControlJsonBytes;ProtocolBytes=$after.ProtocolInputBytes+$after.ProtocolOutputBytes-$before.ProtocolInputBytes-$before.ProtocolOutputBytes;Scope='Local control boundary including native startup, stdin hashing, back-pressure and drainage; excludes assembly/session startup. No pipe IPC in either sample.'}

@@ -5,8 +5,8 @@
 Keep a bounded in-memory capture when you need to inspect or analyze the same result again:
 
 ```powershell
-$result = quiet -AsObject -Recall -RecallMaxBytes '90KiB' -StdoutMode Bytes -Output {} executable arguments
-$analysis = Invoke-QuietRecall -InputObject $result -Output $newParser
+$result = quiet -AsObject -Recall -RecallMaxBytes '90KiB' -StdOutEncoding Bytes -OnOutput {} executable arguments
+$analysis = Invoke-QuietRecall -InputObject $result -OnOutput $newParser
 ```
 
 For evidence that must survive the PowerShell process, explicitly save it to the durable
@@ -14,7 +14,7 @@ Recall store and replay it later without running the native command again:
 
 ```powershell
 $saved = quiet -AsObject -SaveRecall -RecallName 'build-investigation' executable arguments
-$analysis = quiet -AsObject -RecallId $saved.Recall.RecallId -Output $newParser
+$analysis = quiet -AsObject -RecallId $saved.Recall.RecallId -OnOutput $newParser
 ```
 
 The sections below define storage, replay, integrity and retention behavior in detail.
@@ -24,14 +24,14 @@ Recall separates memory retention from durable recording. All content retention 
 ## Capture once, resume later
 
 ```powershell
-$r = quiet -AsObject -SaveRecall -RecallName 'build-investigation' -StdoutMode Bytes executable arguments
+$r = quiet -AsObject -SaveRecall -RecallName 'build-investigation' -StdOutEncoding Bytes executable arguments
 $id = $r.Recall.RecallId
 
 # This can run in another PowerShell session, after reboot, without an executable argument.
-$analysis = quiet -AsObject -RecallId $id -Data @{ Count = 0L } -Output {
+$analysis = quiet -AsObject -RecallId $id -Data @{ Count = 0L } -OnOutput {
     param($event, $runtime)
     $runtime.Data.Count += $event.ByteCount
-} -Complete {
+} -OnComplete {
     param($runtime)
     @{ Bytes = $runtime.Data.Count }
 } -Projection {
@@ -62,18 +62,18 @@ Each record uses a directory named by its canonical GUID:
     writer.lock
 ```
 
-The JSON manifest contains identity, label, timestamps, inert decoding settings, native status, provenance and counters. Version 3 also contains `ArgvString`, the original command as display text. Version-2 journals remain readable. The binary journal contains sequence, stream, stream offset, observed combined offset, payload length, payload and SHA-256 over both record metadata and payload. Native reads are framed in bounded blocks. Exports split large memory events into at most 1 MiB frames while preserving their original sequence. All offsets and byte counters are 64-bit.
+The JSON manifest contains identity, label, timestamps, inert decoding settings, native status, provenance and counters. Manifests are written in version 4: `Settings` names the encoding of each stream, and `ArgvString` holds the original command as display text when there is one. Versions 2 and 3 remain readable, and their `Text` mode reads as `Utf8`. An earlier release of Quietly cannot read version 4. The binary journal contains sequence, stream, stream offset, observed combined offset, payload length, payload and SHA-256 over both record metadata and payload. Native reads are framed in bounded blocks. Exports split large memory events into at most 1 MiB frames while preserving their original sequence. All offsets and byte counters are 64-bit.
 
 Opening and replaying a completed journal uses bounded-memory cursors, not a whole-file load. Every replay validates record checksums, ordering and final counters as it reads. Corruption produces an explicit failed analysis with incomplete source evidence. Metadata listing never scans business output. Collection `Count`/indexed access retain their Int32 interface for compatibility; use `EventCount` and streaming enumeration for very large record counts. Indexed access on disk scans and is intended for small inspections.
 
 ## Memory and disk are independent
 
 ```powershell
-$r = quiet -AsObject -Recall -RecallMaxBytes '90KiB' -Output {} executable arguments
-$r = quiet -AsObject -Recall -RecallMaxBytes 92160 -Output {} executable arguments
-$r = quiet -AsObject -Recall -RecallMaxBytes All -Output {} executable arguments
-$r = quiet -AsObject -Recall -RecallMaxBytes 16MiB -RecallPolicy HeadAndTail -Output {} executable arguments
-$r = quiet -AsObject -SaveRecall -Recall -RecallMaxBytes 90KiB -Output {} executable arguments
+$r = quiet -AsObject -Recall -RecallMaxBytes '90KiB' -OnOutput {} executable arguments
+$r = quiet -AsObject -Recall -RecallMaxBytes 92160 -OnOutput {} executable arguments
+$r = quiet -AsObject -Recall -RecallMaxBytes All -OnOutput {} executable arguments
+$r = quiet -AsObject -Recall -RecallMaxBytes 16MiB -RecallPolicy HeadAndTail -OnOutput {} executable arguments
+$r = quiet -AsObject -SaveRecall -Recall -RecallMaxBytes 90KiB -OnOutput {} executable arguments
 ```
 
 `-Recall` defaults to 16 MiB of native bytes in memory. Sizes are positive integral bytes or integral `B`, `KiB`, `MiB`, `GiB` values, case insensitive. `All` imposes no configured memory ceiling and requires `Head`; process memory remains the practical limit. Metadata and object overhead are additional.
@@ -95,21 +95,21 @@ An interrupted recorder leaves a manifest in `Recording` state. An exclusive loc
 ## Change the analyzer, not the native execution
 
 ```powershell
-$a = Invoke-QuietRecall -RecallId $id -Output $parserV2 -Complete $completeV2
-$b = Invoke-QuietRecall -InputObject $r -Output $parserV3 -Complete $completeV3
+$a = Invoke-QuietRecall -RecallId $id -OnOutput $parserV2 -OnComplete $completeV2
+$b = Invoke-QuietRecall -InputObject $r -OnOutput $parserV3 -OnComplete $completeV3
 ```
 
-Each analysis receives new runtime state. Supply fresh `Data` and `State` objects for independent runs. `Output`, `Complete`, delivery `Projection`, `StdoutMode`, `StderrMode`, `RecordDelimiter` and `MaxRecordBytes` can change. A null delimiter override disables record framing. Projection remains a delivery projection, matching ordinary `quiet -AsObject` semantics.
+Each analysis receives new runtime state. Supply fresh `Data` and `State` objects for independent runs. `OnOutput`, `OnStdOut`, `OnStdErr`, `OnComplete`, delivery `Projection`, `Encoding`, `StdOutEncoding`, `StdErrEncoding`, `RecordDelimiter` and `MaxRecordBytes` can change. A null delimiter override disables record framing. Projection remains a delivery projection, matching ordinary `quiet -AsObject` semantics.
 
-`quiet -RecallId` is routed before executable resolution, probes or native lifecycle control. It rejects executable arguments and native input or interaction options. Replay calls `-Output`, `-StdOut`, `-StdErr` and `-Complete` using the same dispatch rules as native analysis. `$runtime.Mode` is `Script`. `$runtime.ArgvString` contains the preserved display text or `$null` for a capture without it. Loading treats the command text as data. Replay still uses the existing offline delivery and process-control rules.
+`quiet -RecallId` is routed before executable resolution, probes or native lifecycle control. It rejects executable arguments and native input or interaction options. Replay calls `-OnOutput`, `-OnStdOut`, `-OnStdErr` and `-OnComplete` using the same dispatch rules as native analysis. `$runtime.Mode` is `Script`. `$runtime.ArgvString` contains the preserved display text or `$null` for a capture without it. Loading treats the command text as data. Replay still uses the existing offline delivery and process-control rules.
 
-In `-Complete`, use `$runtime.Recall.SourceStatus.ExitCode` for the exit code from the capture. The returned replay result exposes the same value as `$result.ExitCode`. Both yield `$null` when the capture has no recorded code. `RequestedExitCode` is available on a live invocation result. [Shared completion callback example](README-streaming.md#read-execution-metadata-in--complete)
+In `-OnComplete`, use `$runtime.Recall.SourceStatus.ExitCode` for the exit code from the capture. The returned replay result exposes the same value as `$result.ExitCode`. Both yield `$null` when the capture has no recorded code. `RequestedExitCode` is available on a live invocation result. [Shared completion callback example](README-streaming.md#read-execution-metadata-in--oncomplete)
 
 In a callback, the read-only `$runtime.IsRecall` is true during `Invoke-QuietRecall` or `quiet -RecallId`. A live command that records output with `-Recall` or `-SaveRecall` sees false. Use the flag when sharing callbacks that control a live process.
 
 Treat durable Recall directories and ZIP exports as sensitive when the native arguments contain secrets. Both store the original command line as clear text. The 64 KiB manifest limit applies before recording starts. Executable callbacks and environment values are excluded from the manifest.
 
-Missing retained ranges require `-AllowPartial`. At each gap, decoders and framers reset; separate fragments cannot become a fabricated record. A suffix inside UTF-8 can still fail strict decoding; use bytes to inspect it. `runtime.CurrentRecallEvent`, `CurrentRecallGap` and `Recall` expose the cursor context. A framed record spanning slices needs analyzer-maintained byte provenance. `runtime.MarkIgnored()` explicitly marks a current sequence; cursor delivery counts alone do not prove business use.
+Missing retained ranges require `-AllowPartial`. At each gap, decoders and framers reset; separate fragments cannot become a fabricated record. A suffix that starts inside a character can still fail strict decoding; use `-Encoding Bytes` to inspect it. `runtime.CurrentRecallEvent`, `CurrentRecallGap` and `Recall` expose the cursor context. A framed record spanning slices needs analyzer-maintained byte provenance. `runtime.MarkIgnored()` explicitly marks a current sequence; cursor delivery counts alone do not prove business use.
 
 ## Evidence, export and optional ZIP64
 

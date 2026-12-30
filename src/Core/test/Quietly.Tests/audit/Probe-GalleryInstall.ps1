@@ -45,16 +45,16 @@ try{
     $core=Get-Module Quietly
     if(!$core.Path.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'SourceModuleWasLoadedInsteadOfPackage'}
     if(Get-Module Quietly.Git){throw 'UnpublishedGitModuleLoaded'}
-    $execution=quiet -AsObject -RecordDelimiter "`n" -Data @{Markers=0} -Output {
+    $execution=quiet -AsObject -RecordDelimiter "`n" -Data @{Markers=0} -OnOutput {
         param($event,$runtime)
         if($event.Stream -eq 'stdout' -and $event.Text.TrimEnd([char[]]"`r`n") -ceq 'quietly-package-ready'){$runtime.Data.Markers++}
-    } -Complete {param($runtime)$runtime.Data} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList @('-NoProfile','-Command',"[Console]::WriteLine('quietly-package-ready')")
+    } -OnComplete {param($runtime)$runtime.Data} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList @('-NoProfile','-Command',"[Console]::WriteLine('quietly-package-ready')")
     if($execution.Outcome -ne 'Success' -or !$execution.Completeness.Source -or !$execution.Completeness.Analysis -or $execution.Data.Markers -ne 1){throw 'InstalledGalleryCoreFailed'}
     if($core.Name -cne 'Quietly' -or [Quietly.QuietSession]::ModuleName -cne $core.Name){throw 'InstalledGalleryModuleNameMismatch'}
-    $generated=quiet -Script ([IO.Path]::Combine($root,'generated-call.ps1')) -AsObject -Data @{Markers=0} -Output {
+    $generated=quiet -Script ([IO.Path]::Combine($root,'generated-call.ps1')) -AsObject -Data @{Markers=0} -OnOutput {
         param($event,$runtime)
         if($event.Stream -eq 'stdout' -and $event.Text.Trim() -ceq 'generated-package-ready'){$runtime.Data.Markers++}
-    } -Complete {param($runtime)$runtime.Data} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList @('-NoProfile','-Command',"[Console]::WriteLine('generated-package-ready')")
+    } -OnComplete {param($runtime)$runtime.Data} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList @('-NoProfile','-Command',"[Console]::WriteLine('generated-package-ready')")
     $generatedText=[IO.File]::ReadAllTextAsync($generated.FullName,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
     if(!$generatedText.Contains($core.Name+'\Invoke-Quietly') -or $generatedText.Contains('QuietCli\Invoke-QuietCli')){throw 'InstalledGeneratedScriptUsesWrongIdentity'}
     $generatedResult=& $generated.FullName
@@ -81,7 +81,7 @@ try{
         $git=Get-Module Quietly.Git
         if(!$git.Path.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'GitLoadedFromSourcesInsteadOfPackage'}
         $repository=[IO.Path]::Combine($root,'git-fixture');[void][IO.Directory]::CreateDirectory($repository)
-        $initialized=quiet -AsObject -WorkingDirectory $repository -Output {param($e,$n)} -Complete {param($n)$n.Data} -FilePath git -ArgumentList @('init','--quiet')
+        $initialized=quiet -AsObject -WorkingDirectory $repository -OnOutput {param($e,$n)} -OnComplete {param($n)$n.Data} -FilePath git -ArgumentList @('init','--quiet')
         if($initialized.Outcome -cne 'Success'){throw 'InstalledGitFixtureInitFailed'}
         $gitResult=quiet -AsObject -WorkingDirectory $repository -FilePath git -ArgumentList @('status','--porcelain=v2','--branch','-z')
         if($gitResult.Outcome -cne 'Success' -or !$gitResult.Completeness.Source -or !$gitResult.Completeness.Analysis -or $null -eq $gitResult.Data){throw 'InstalledGitHandlerFailed'}

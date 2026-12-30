@@ -28,14 +28,14 @@ $result = ./scripts/Invoke-Quiet.ps1 -Code {
     param($runtime)
     $runtime.Data.Result = quiet -AsObject -RecordDelimiter "`n" `
         -Data @{ Version = $null; Records = 0 } `
-        -Output {
+        -OnOutput {
             param($event, $native)
             if ($event.Stream -eq 'stdout') {
                 $native.Data.Version = $event.Text.Trim()
                 $native.Data.Records++
             }
         } `
-        -Complete {
+        -OnComplete {
             param($native)
             if ($native.Data.Records -ne 1) { throw 'ExpectedOneSdkVersion' }
             $native.Data

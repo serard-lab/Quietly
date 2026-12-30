@@ -15,18 +15,25 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     // allocates nothing. Keep "new string[]": a mutated element is no constant, and "[...]" would then not compile.
 
     /// <summary>Boolean facade switches; a trailing colon form carries an explicit value.</summary>
-    private static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress" };
+    internal static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress" };
 
     /// <summary>Facade options that consume the following argument.</summary>
-    private static ReadOnlySpan<string> Values => new string[]
+    internal static ReadOnlySpan<string> Values => new string[]
     {
-        "Mode", "Output", "StdOut", "StdErr", "Complete", "Listeners", "Context", "Data", "State", "WorkingDirectory", "TimeoutSeconds", "DrainTimeoutSeconds", "Environment", "Transport",
-        "StdoutMode", "StderrMode", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "MaxRecordBytes", "MaxOutputBytes",
+        "Mode", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Listeners", "Context", "Data", "State", "WorkingDirectory", "TimeoutSeconds", "DrainTimeoutSeconds", "Environment", "Transport",
+        "Encoding", "StdOutEncoding", "StdErrEncoding", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "MaxRecordBytes", "MaxOutputBytes",
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
         "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer",
         "Watch", "OnWatch", "WatchSkip", "WatchSkipFromFile", "WatchOnly", "WatchOnlyFromFile", "WatchSettle",
     };
+
+    /// <summary>Event handler options; each takes one block or several.</summary>
+    private static ReadOnlySpan<string> Handlers => new string[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" };
+
+    /// <summary>True for an event handler option, in any case.</summary>
+    /// <param name="name">Option name without its dash.</param>
+    internal static bool IsHandler(string name) => Canonical(Handlers, name) is not null;
 
     /// <summary>Options that only mean something with -Watch.</summary>
     private static ReadOnlySpan<string> WatchDependent => new string[] { "OnWatch", "WatchSkip", "WatchSkipFromFile", "WatchOnly", "WatchOnlyFromFile", "WatchSettle" };
@@ -37,13 +44,13 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     /// <summary>Options a saved-capture replay may combine with its identifier.</summary>
     private static ReadOnlySpan<string> ReplayAllowed => new string[]
     {
-        "RecallId", "RecallRoot", "AsObject", "AsJson", "AsYaml", "Output", "StdOut", "StdErr", "Complete", "Data", "State", "StdoutMode", "StderrMode",
+        "RecallId", "RecallRoot", "AsObject", "AsJson", "AsYaml", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "Encoding", "StdOutEncoding", "StdErrEncoding",
         "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial", "MaxItems", "MaxOutputBytes", "Tokenizer",
     };
 
     /// <summary>Options forwarded to the offline replay.</summary>
     private static ReadOnlySpan<string> ReplayForwarded =>
-        new string[] { "Output", "StdOut", "StdErr", "Complete", "Data", "State", "StdoutMode", "StderrMode", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial" };
+        new string[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial" };
 
     /// <summary>Matches the colon form of a switch such as -AsObject:$false.</summary>
     private static readonly Regex Colon = new("^([^:]+):(.*)$", RegexOptions.Compiled | RegexOptions.Singleline);
@@ -122,9 +129,14 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
             index++;
         }
         if (index < args.Length && QuietRuntime.Unwrap(args[index]) is string separator && separator == "--") index++;
-        foreach (string callback in new[] { "StdOut", "StdErr", "OnWatch" })
-            if (request.ContainsKey(callback) && QuietRuntime.Unwrap(request[callback]) is not ScriptBlock)
-                throw new InvalidOperationException("CallbackMustBeScriptBlock: " + callback);
+        foreach (string callback in Handlers)
+        {
+            if (!request.ContainsKey(callback)) continue;
+            try { _ = QuietRuntime.NormalizeHandlers(request[callback]); }
+            catch (InvalidOperationException error) { throw new InvalidOperationException(error.Message + ": " + callback); }
+        }
+        if (request.ContainsKey("OnWatch") && QuietRuntime.Unwrap(request["OnWatch"]) is not ScriptBlock)
+            throw new InvalidOperationException("CallbackMustBeScriptBlock: OnWatch");
         if (request.ContainsKey("RecallId"))
         {
             if (index != args.Length || request.Keys.Cast<string>().Any(key => Canonical(ReplayAllowed, key) is null)) throw new InvalidOperationException("RecallReplayCannotExecute");
@@ -182,13 +194,16 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
                 var defaults = new Hashtable
         {
             ["WorkingDirectory"] = location, ["TimeoutSeconds"] = configuration["execution.timeoutSeconds"], ["DrainTimeoutSeconds"] = configuration["execution.drainTimeoutSeconds"],
-            ["Environment"] = new Hashtable(), ["Transport"] = configuration["streams.transport"], ["StdoutMode"] = configuration["streams.stdoutMode"],
-            ["StderrMode"] = configuration["streams.stderrMode"], ["MaxRecordBytes"] = configuration["streams.maxRecordBytes"],
+            ["Environment"] = new Hashtable(), ["Transport"] = configuration["streams.transport"], ["MaxRecordBytes"] = configuration["streams.maxRecordBytes"],
             ["MaxOutputBytes"] = configuration["delivery.maxOutputBytes"], ["MaxItems"] = configuration["delivery.maxItems"], ["Role"] = "Business",
             ["Tokenizer"] = configuration["tokenization.tokenizer"], ["TerminalSize"] = new object[] { 120, 40 }, ["SuccessExitCodes"] = new object[] { 0 },
             ["ReadBlockBytes"] = configuration["streams.readBlockBytes"],
         };
         foreach (DictionaryEntry entry in defaults) if (!request.ContainsKey(entry.Key)) request[entry.Key] = entry.Value;
+        // -Encoding names both streams, and the option of one stream wins over it.
+        bool shared = request.ContainsKey("Encoding");
+        foreach (var (option, setting) in new[] { ("StdOutEncoding", "streams.stdoutEncoding"), ("StdErrEncoding", "streams.stderrEncoding") })
+            if (!request.ContainsKey(option)) request[option] = shared ? request["Encoding"] : configuration[setting];
         if (request.ContainsKey("RecallId")) _ = InvocationPolicy.ExplicitDelivery(request);
         else request["InvocationPolicy"] = InvocationPolicy.Resolve(request, interactivePrompt && exportRequest is null, interactiveConsole);
         if (request.ContainsKey("AllowPartial") && !request.ContainsKey("RecallId")) throw new InvalidOperationException("AllowPartialRequiresReplay");
@@ -215,10 +230,13 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         }
         if (new[] { "InputText", "InputBytes", "InputPath", "Interaction" }.Count(request.ContainsKey) > 1) throw new InvalidOperationException("InputOptionsAreExclusive");
         string? limitError = FacadeOptionValidator.FirstError(
-            Text(request["Tokenizer"]), Text(request["Transport"]), Text(request["StdoutMode"]), Text(request["StderrMode"]), Text(request["Role"]),
+            Text(request["Tokenizer"]), Text(request["Transport"]), [Text(request[shared ? "Encoding" : "StdOutEncoding"]), Text(request["StdOutEncoding"]), Text(request["StdErrEncoding"])], Text(request["Role"]),
             Number(request["TimeoutSeconds"]), Number(request["MaxRecordBytes"]), Number(request["MaxOutputBytes"]), Number(request["MaxItems"]),
             Number(request["DrainTimeoutSeconds"]), Number(request["ReadBlockBytes"]), LanguagePrimitives.ConvertTo<double[]>(request["TerminalSize"]));
         if (!string.IsNullOrEmpty(limitError)) throw new InvalidOperationException(limitError);
+        // The request keeps one exact name per stream, so nothing later compares case or looks for -Encoding.
+        foreach (string option in new[] { "StdOutEncoding", "StdErrEncoding" }) request[option] = StreamEncodings.Canonical(Text(request[option]));
+        request.Remove("Encoding");
         request["WorkingDirectory"] = Path.GetFullPath(Text(request["WorkingDirectory"]), currentDirectory);
         if (request.ContainsKey("Context") && string.IsNullOrWhiteSpace(Text(request["Context"]))) throw new InvalidOperationException("EmptyExplicitContext");
         if (request.ContainsKey("RecordDelimiter") && Text(request["RecordDelimiter"]).Length == 0) throw new InvalidOperationException("EmptyRecordDelimiter");

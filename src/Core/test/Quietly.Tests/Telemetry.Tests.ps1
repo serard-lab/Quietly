@@ -22,11 +22,11 @@ function Test-QuietSqlitePreparation {
             $values['engine.hosting']=$mode;$values['telemetry.database']=$database;$values['telemetry.enabled']=$false
             $null=Get-QuietEngine
             if([IO.File]::Exists($database)){throw 'EngineInspectionCreatedDatabase'}
-            $disabled=quiet -AsObject -Complete {param($runtime) 'disabled'} $dotnet $fixture emit 1
+            $disabled=quiet -AsObject -OnComplete {param($runtime) 'disabled'} $dotnet $fixture emit 1
             Assert-QuietEqual $disabled.Outcome Success
             if([IO.File]::Exists($database)){throw 'DisabledTelemetryPreparedDatabase'}
             $values['telemetry.enabled']=$true
-            $prepared=quiet -AsObject -State @{Database=$database} -Data @{ObservedReady=$false} -Output {param($event,$runtime)} -Interaction {
+            $prepared=quiet -AsObject -State @{Database=$database} -Data @{ObservedReady=$false} -OnOutput {param($event,$runtime)} -Interaction {
                 param($runtime)
                 try{
                     $deadline=[DateTimeOffset]::UtcNow.AddSeconds(10)
@@ -45,7 +45,7 @@ function Test-QuietSqlitePreparation {
             $parent=[IO.Path]::Combine($RunDirectory,($mode+'-blocked'))
             [IO.File]::WriteAllText($parent,'fixture',[Text.UTF8Encoding]::new($false))
             $values['telemetry.database']=[IO.Path]::Combine($parent,'cannot-create.sqlite')
-            $failedStorage=quiet -AsObject -Complete {param($runtime) 'business-completed'} $dotnet $fixture emit 1
+            $failedStorage=quiet -AsObject -OnComplete {param($runtime) 'business-completed'} $dotnet $fixture emit 1
             Assert-QuietEqual $failedStorage.Outcome Success
             Assert-QuietEqual $failedStorage.Data 'business-completed'
             Assert-QuietEqual $failedStorage.Measurement.Status StorageUnavailable
@@ -74,7 +74,7 @@ function Test-QuietAllocationTelemetry {
             $context='allocations-'+[guid]::NewGuid().ToString('N')
             $allocated=0L;$completeAllocated=0L
             foreach($length in @(65536,262144,1048576)){
-                $r=quiet -AsObject -C $context -State @{Length=$length} -Complete {
+                $r=quiet -AsObject -C $context -State @{Length=$length} -OnComplete {
                     param($runtime)
                     $business=[pscustomobject]@{Buffer=[byte[]]::new($runtime.State.Length);Marker='created-in-complete'}
                     $business|Add-Member ScriptProperty Forbidden {throw 'Allocation measurement inspected Data'}
@@ -98,7 +98,7 @@ function Test-QuietAllocationTelemetry {
             Assert-QuietEqual $report.RootCompleteAllocatedBytes $completeAllocated
             Assert-QuietEqual $report.ReductionBytes $null
             Assert-QuietEqual $report.UnserializedRoots 3
-            $plain=quiet -AsObject -C $context -Data @{Kept=$true} -Output {param($e,$r)} $dotnet $fixture emit 8192
+            $plain=quiet -AsObject -C $context -Data @{Kept=$true} -OnOutput {param($e,$r)} $dotnet $fixture emit 8192
             Assert-QuietEqual $plain.Measurement.CompleteAllocation $null
             Assert-QuietEqual $plain.Measurement.Allocation.Status Measured
             $text=Out-QuietResult $plain
@@ -111,7 +111,7 @@ function Test-QuietAllocationTelemetry {
             $report=Get-QuietlyGain -C $context -AsObject
             Assert-QuietEqual $report.RootDeliveries 2
             Assert-QuietEqual $report.ReductionBytes (8192-[Text.Encoding]::UTF8.GetByteCount($text)-[Text.Encoding]::UTF8.GetByteCount($text2))
-            $failed=quiet -AsObject -Complete {param($runtime)$buffer=[byte[]]::new(131072);throw 'ExpectedCompleteFailure'} $dotnet $fixture emit 1
+            $failed=quiet -AsObject -OnComplete {param($runtime)$buffer=[byte[]]::new(131072);throw 'ExpectedCompleteFailure'} $dotnet $fixture emit 1
             Assert-QuietEqual $failed.Outcome Failed
             if($failed.Measurement.CompleteAllocation.AllocatedBytes -lt 131072){throw 'FailedCompleteAllocationMissing'}
             $rows=& (Get-Module Quietly) {
@@ -137,12 +137,12 @@ function Measure-QuietProcessAllocations {
     try{
         foreach($mode in @('InProcess','Process')){
             Stop-QuietEngine;(Get-QuietTestConfiguration).Values['engine.hosting']=$mode
-            $warmup=quiet -AsObject -StdoutMode Bytes -Output {param($event,$runtime)} $dotnet $fixture emit 1
+            $warmup=quiet -AsObject -StdOutEncoding Bytes -OnOutput {param($event,$runtime)} $dotnet $fixture emit 1
             if($warmup.Outcome -ne 'Success'){throw 'AllocationBenchmarkWarmupFailed'}
             foreach($iteration in 1..3){
                 $before=(Get-QuietEngine -IncludeAllocations -Precise).Allocations
                 $watch=[Diagnostics.Stopwatch]::StartNew()
-                $r=quiet -AsObject -StdoutMode Bytes -Output {param($event,$runtime)} -Complete {
+                $r=quiet -AsObject -StdOutEncoding Bytes -OnOutput {param($event,$runtime)} -OnComplete {
                     param($runtime)
                     [pscustomobject]@{Marker='benchmark';Buffer=[byte[]]::new(65536)}
                 } $dotnet $fixture emit 4194304

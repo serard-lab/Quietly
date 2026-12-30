@@ -19,17 +19,33 @@ internal static class ArgumentParseCases
             [
                 ("UnknownQuietOption: -Nope", ["-Nope", "x"]),
                 ("MissingQuietOptionValue: Mode", ["-Mode"]),
-                ("CallbackMustBeScriptBlock: StdOut", ["-StdOut", "text", "exe"]),
-                ("CallbackMustBeScriptBlock: StdErr", ["-StdErr", 1, "exe"]),
-                ("RecallReplayCannotExecute", ["-RecallId", "r", "-Output", block, "exe"]),
-                ("RecallReplayCannotExecute", ["-RecallId", "r", "-Output", block, "-Mode", "Agent"]),
+                ("CallbackMustBeScriptBlock: OnStdOut", ["-OnStdOut", "text", "exe"]),
+                ("CallbackMustBeScriptBlock: OnStdErr", ["-OnStdErr", 1, "exe"]),
+                ("CallbackMustBeScriptBlock: OnOutput", ["-OnOutput", null, "exe"]),
+                ("CallbackMustBeScriptBlock: OnComplete", ["-OnComplete", "text", "exe"]),
+                ("CallbackMustBeScriptBlock: OnOutput", ["-OnOutput", Array.Empty<object>(), "exe"]),
+                ("CallbackMustBeScriptBlock: OnComplete", ["-OnComplete", new object[] { block, "text" }, "exe"]),
+                ("CallbackMustBeScriptBlock: OnWatch", ["-Watch", ".", "-OnWatch", new object[] { block }, "exe"]),
+                ("RecallReplayCannotExecute", ["-RecallId", "r", "-OnOutput", block, "exe"]),
+                ("RecallReplayCannotExecute", ["-RecallId", "r", "-OnOutput", block, "-Mode", "Agent"]),
                 ("RecallAnalysisCallbackRequired", ["-RecallId", "r"]),
                 ("MissingExecutable", ["-AsObject"]),
                 ("MissingExecutable", ["-AsObject:"]),
                 ("UnexpectedArgumentsAfterArgumentList", ["-ArgumentList", new object[] { "a" }, "exe", "extra"]),
                 ("QuietFactoryConflict: Data", ["-Data", 1, "-DataFactory", block, "exe"]),
                 ("QuietFactoryMustBeScriptBlock: StateFactory", ["-StateFactory", "text", "exe"]),
+                ("UnknownQuietOption: -Output", ["-Output", block, "exe"]),
+                ("UnknownQuietOption: -StdOut", ["-StdOut", block, "exe"]),
+                ("UnknownQuietOption: -StdErr", ["-StdErr", block, "exe"]),
+                ("UnknownQuietOption: -Complete", ["-Complete", block, "exe"]),
                 ("UnknownQuietOption: -WatchOnKeypress", ["-WatchOnKeypress", "exe"]),
+                ("UnknownQuietOption: -StdoutMode", ["-StdoutMode", "Bytes", "exe"]),
+                ("UnknownQuietOption: -StderrMode", ["-StderrMode", "Bytes", "exe"]),
+                ("InvalidTransportOrStreamMode", ["-Encoding", "Text", "exe"]),
+                ("InvalidTransportOrStreamMode", ["-Encoding", null, "exe"]),
+                ("InvalidTransportOrStreamMode", ["-StdOutEncoding", "Text", "exe"]),
+                ("InvalidTransportOrStreamMode", ["-StdErrEncoding", "", "exe"]),
+                ("InvalidTransportOrStreamMode", ["-Encoding", "Text", "-StdOutEncoding", "Utf8", "-StdErrEncoding", "Utf8", "exe"]),
                 ("WatchCannotCaptureRecall", ["-Timer", "1s", "-AsObject", "-SaveRecall", "exe"]),
                 ("WatchCannotCaptureRecall", ["-KeyPress", "-AsObject", "-Recall", "exe"]),
                 ("QuietScriptUnsupportedOption: RecallName", ["-Script", "s.ps1", "-RecallName", "n", "exe"]),
@@ -86,6 +102,9 @@ internal static class ArgumentParseCases
                 catch (InvalidOperationException error) when (error.Message == code) { }
                 catch (InvalidOperationException error) { throw new Exception(code + " became " + error.Message); }
             }
+            foreach (string handler in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" })
+                foreach (object value in new object[] { block, new object[] { block }, new object[] { block, block }, new List<ScriptBlock> { block, block, block } })
+                    Require(ReferenceEquals(ReadQuietArgumentsCommand.Parse(["-" + handler, value, "exe"], directory, directory)[handler], value), "The handler value changed: " + handler);
             foreach (string interval in new[] { "x", "0s", "5m", "200", "-1s", "ms", "2147483648ms", "2147484s", " 1s" })
             {
                 try { ReadQuietArgumentsCommand.Parse(["-Timer", interval, "exe"], directory, directory); throw new Exception("Accepted interval: " + interval); }
@@ -130,9 +149,9 @@ internal static class ArgumentParseCases
             Require(switches["AsObject"] is false && switches["AsJson"] is true && switches["UI"] is false && Equals(switches["Context"], "ctx") && Equals(switches["FilePath"], "-exe"),
                 "Switch forms: " + string.Join(",", switches.Keys.Cast<string>().Order()));
 
-            Hashtable replay = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-Output", block, "-State", new Hashtable(), "-AsJson", "-RecallRoot", "root"], directory, directory);
+            Hashtable replay = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-OnOutput", block, "-State", new Hashtable(), "-AsJson", "-RecallRoot", "root"], directory, directory);
             var forwarded = (Hashtable)replay["ReplayOptions"]!;
-            Require(forwarded.Count == 2 && forwarded.ContainsKey("Output") && forwarded.ContainsKey("State") && !replay.ContainsKey("InvocationPolicy"), "Replay options: " + string.Join(",", forwarded.Keys.Cast<string>()));
+            Require(forwarded.Count == 2 && forwarded.ContainsKey("OnOutput") && forwarded.ContainsKey("State") && !replay.ContainsKey("InvocationPolicy"), "Replay options: " + string.Join(",", forwarded.Keys.Cast<string>()));
 
             Hashtable script = ReadQuietArgumentsCommand.Parse(["-Script", "s.ps1", "-Mode", "Agent", "exe", "a"], directory, directory);
             Require(Equals(script["Script"], "s.ps1") && !script.ContainsKey("TerminalSize") && !script.ContainsKey("InvocationPolicy"), "The script export kept the defaults");
@@ -182,13 +201,39 @@ internal static class ArgumentParseCases
             // The colon form matches across a line break, so its value is still the following argument.
             Require(Equals(ReadQuietArgumentsCommand.Parse(["-Context:a\nb", "ctx", "exe"], directory, directory)["Context"], "ctx"), "A colon form spanning lines was not read");
 
-            Hashtable yaml = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-AsYaml", "-StdOut", block, "-StdErr", block, "-Complete", block, "-Data", 1, "-StdoutMode", "Text",
-                "-StderrMode", "Bytes", "-RecordDelimiter", ";", "-MaxRecordBytes", 64, "-Projection", "p", "-AllowPartial", "-MaxItems", 3, "-MaxOutputBytes", 100000, "-Tokenizer", "off"], directory, directory);
+            Hashtable yaml = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-AsYaml", "-OnStdOut", block, "-OnStdErr", block, "-OnComplete", block, "-Data", 1, "-Encoding", "Utf16", "-StdOutEncoding", "Utf8",
+                "-StdErrEncoding", "Bytes", "-RecordDelimiter", ";", "-MaxRecordBytes", 64, "-Projection", "p", "-AllowPartial", "-MaxItems", 3, "-MaxOutputBytes", 100000, "-Tokenizer", "off"], directory, directory);
             var forwarded = new HashSet<string>(((Hashtable)yaml["ReplayOptions"]!).Keys.Cast<string>(), StringComparer.Ordinal);
-            Require(forwarded.SetEquals(["StdOut", "StdErr", "Complete", "Data", "StdoutMode", "StderrMode", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial"]),
+            Require(forwarded.SetEquals(["OnStdOut", "OnStdErr", "OnComplete", "Data", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial"]),
                 "Forwarded replay options: " + string.Join(",", forwarded.Order(StringComparer.Ordinal)));
-            Hashtable objects = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-AsObject", "-Complete", block], directory, directory);
+            Hashtable objects = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-AsObject", "-OnComplete", block], directory, directory);
             Require(objects["AsObject"] is true && ((Hashtable)objects["ReplayOptions"]!).Count == 1, "An object replay was refused or forwarded its format");
+            return Task.CompletedTask;
+        });
+
+        await run("property: the encoding of one stream wins over -Encoding, which wins over the configuration, and the request keeps the exact names", () =>
+        {
+            string?[] names = [null, "Utf8", "utf16", "BYTES"];
+            string Exact(string? own, string? both) => (own ?? both)?.ToUpperInvariant() switch { null or "UTF8" => "Utf8", "UTF16" => "Utf16", _ => "Bytes" };
+            foreach (string? both in names)
+                foreach (string? stdout in names)
+                    foreach (string? stderr in names)
+                    {
+                        var arguments = new List<object?>();
+                        foreach (var (option, value) in new[] { ("-StdErrEncoding", stderr), ("-Encoding", both), ("-StdOutEncoding", stdout) }) if (value is not null) arguments.AddRange([option, value]);
+                        Hashtable request = ReadQuietArgumentsCommand.Parse([.. arguments, "exe"], directory, directory);
+                        Require(Equals(request["StdOutEncoding"], Exact(stdout, both)) && Equals(request["StdErrEncoding"], Exact(stderr, both)) && !request.ContainsKey("Encoding"),
+                            string.Join(" ", arguments) + ": " + request["StdOutEncoding"] + "/" + request["StdErrEncoding"]);
+                    }
+            var random = new Random(20261229);
+            for (int index = 0; index < 200; index++)
+            {
+                string name = new([.. Enumerable.Range(0, random.Next(0, 8)).Select(_ => "Utf816Bytes -_"[random.Next(14)])]);
+                if (new[] { "utf8", "utf16", "bytes" }.Contains(name.ToLowerInvariant())) continue;
+                string code = "";
+                try { ReadQuietArgumentsCommand.Parse(["-Encoding", name, "exe"], directory, directory); } catch (InvalidOperationException error) { code = error.Message; }
+                Require(code == "InvalidTransportOrStreamMode", "Encoding accepted: [" + name + "] " + code);
+            }
             return Task.CompletedTask;
         });
     }

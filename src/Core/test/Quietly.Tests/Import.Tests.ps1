@@ -91,13 +91,13 @@ function Invoke-QuietImportIntegration {
         foreach($mode in $(if($iteration%2){@('Import','Baseline')}else{@('Baseline','Import')})){
             if($OnProgress){& $OnProgress "Fresh pwsh import pair $iteration/$Iterations ($mode)" Running 0 0}
             $invocationWatch=[Diagnostics.Stopwatch]::StartNew()
-            $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 60 -Data ([Text.StringBuilder]::new()) -Output {
+            $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 60 -Data ([Text.StringBuilder]::new()) -OnOutput {
                 param($event,$runtime)
                 if($event.Stream -eq 'stdout'){
                     if($runtime.Data.Length+$event.Text.Length -gt 16384){throw 'ImportProbeOutputLimit'}
                     [void]$runtime.Data.Append($event.Text)
                 }
-            } -Complete {param($runtime)$runtime.Data.ToString()|ConvertFrom-Json} -FilePath $runner -ArgumentList @('-NoLogo','-NoProfile','-NonInteractive','-File',$probe,'-Manifest',$manifest,'-Mode',$mode)
+            } -OnComplete {param($runtime)$runtime.Data.ToString()|ConvertFrom-Json} -FilePath $runner -ArgumentList @('-NoLogo','-NoProfile','-NonInteractive','-File',$probe,'-Manifest',$manifest,'-Mode',$mode)
             $invocationWatch.Stop()
             if($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis){throw ('ImportProbeFailed: '+$mode+' '+($result.Error|ConvertTo-Json -Compress))}
             $sample=$result.Data
@@ -209,14 +209,14 @@ function Invoke-QuietStartupIntegration {
             $arguments=@('-NoLogo','-NoProfile','-NonInteractive','-File',$probe,'-Manifest',$manifest,'-Executable',$executable,'-ConfigurationDirectory',$directory)
             if($arm.Timers){$arguments+='-MeasurePhases'}
             $diagnostic=@{Diagnostic=''}
-            $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 90 -State $diagnostic -Data ([Text.StringBuilder]::new()) -Output {
+            $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 90 -State $diagnostic -Data ([Text.StringBuilder]::new()) -OnOutput {
                 param($event,$runtime)
                 if($event.Stream -eq 'stdout'){
                     if($runtime.Data.Length+$event.Text.Length -gt 32768){throw 'StartupProbeOutputLimit'}
                     [void]$runtime.Data.Append($event.Text)
                 }
                 elseif($runtime.State.Diagnostic.Length -lt 4096){$runtime.State.Diagnostic+=$event.Text}
-            } -Complete {param($runtime)if($runtime.State.Diagnostic){throw $runtime.State.Diagnostic};$runtime.Data.ToString()|ConvertFrom-Json} -FilePath $runner -ArgumentList $arguments
+            } -OnComplete {param($runtime)if($runtime.State.Diagnostic){throw $runtime.State.Diagnostic};$runtime.Data.ToString()|ConvertFrom-Json} -FilePath $runner -ArgumentList $arguments
             if($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis){throw ('StartupProbeFailed: outcome='+$result.Outcome+'; exit='+$result.Execution.Native.ExitCode+'; '+$diagnostic.Diagnostic+'; '+(($result.Error|ForEach-Object {$_.Message}) -join '; '))}
             $sample=$result.Data
             try{Assert-QuietStartupProbeIdentity $sample $result.Execution.Native.ProcessId $arm.Timers $arm.Telemetry}catch{throw ($_.Exception.Message+'; iteration='+$iteration+'; arm='+$offset)}
@@ -249,7 +249,7 @@ function Invoke-QuietImportDiagnostics {
     $passed=0
     foreach($mode in @('Import','Import','Import','CmdletOperations','PreloadManagement','PreloadUtility','PreloadBoth','Read','Parse','DotSource')){
         if($OnProgress){& $OnProgress "Import diagnostic: $mode" Running $passed 0}
-        $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 90 -Data ([Text.StringBuilder]::new()) -Output {
+        $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 90 -Data ([Text.StringBuilder]::new()) -OnOutput {
             param($event,$runtime)
             if($event.Stream -eq 'stdout'){
                 if($runtime.Data.Length+$event.Text.Length -gt 32768){throw 'ImportDiagnosticOutputLimit'}
@@ -258,7 +258,7 @@ function Invoke-QuietImportDiagnostics {
                 if(!$runtime.State.ContainsKey('Diagnostic')){$runtime.State.Diagnostic=''}
                 if($runtime.State.Diagnostic.Length -lt 4096){$runtime.State.Diagnostic+=$event.Text}
             }
-        } -Complete {param($runtime)if($runtime.State.ContainsKey('Diagnostic')){throw $runtime.State.Diagnostic};$runtime.Data.ToString()|ConvertFrom-Json} -FilePath $runner -ArgumentList @('-NoProfile','-NonInteractive','-File',([IO.Path]::Combine($PSScriptRoot,'Import.DiagnosticProbe.ps1')),'-Manifest',([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1')),'-Mode',$mode)
+        } -OnComplete {param($runtime)if($runtime.State.ContainsKey('Diagnostic')){throw $runtime.State.Diagnostic};$runtime.Data.ToString()|ConvertFrom-Json} -FilePath $runner -ArgumentList @('-NoProfile','-NonInteractive','-File',([IO.Path]::Combine($PSScriptRoot,'Import.DiagnosticProbe.ps1')),'-Manifest',([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1')),'-Mode',$mode)
         if($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis){throw ('ImportDiagnosticFailed: '+($result.Error|ConvertTo-Json -Compress))}
         $diagnostics.Add($result.Data)
     }

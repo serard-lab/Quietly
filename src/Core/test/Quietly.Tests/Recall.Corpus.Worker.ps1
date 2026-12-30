@@ -21,7 +21,7 @@ $collect={param($e,$r) $r.Data[$e.Stream]+=$e.ByteCount;if($e.Stream -eq 'stdout
 $newData={@{stdout=0L;stderr=0L;terminal=0L;Text=[Text.StringBuilder]::new()}}
 $dotnet=(Get-Command dotnet -CommandType Application).Source
 $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/Quietly.Fixture.dll')
-$version=quiet -AsObject -Role Probe -Data (& $newData) -Output $collect -FilePath $RtkPath -ArgumentList @('--version')
+$version=quiet -AsObject -Role Probe -Data (& $newData) -OnOutput $collect -FilePath $RtkPath -ArgumentList @('--version')
 if($version.Outcome -ne 'Success'){throw 'RtkVersionProbeFailed'}
 $cases=[Collections.Generic.List[object]]::new()
 if($CasesPath){
@@ -46,13 +46,13 @@ if($CasesPath){
 $samples=[Collections.Generic.List[object]]::new()
 foreach($case in $cases){
     foreach($iteration in 1..3){
-        $raw=quiet -AsObject -Recall -RecallMaxBytes All -WorkingDirectory $case.WorkingDirectory -Data (& $newData) -Output $collect -FilePath $case.FilePath -ArgumentList ([string[]]$case.Arguments)
+        $raw=quiet -AsObject -Recall -RecallMaxBytes All -WorkingDirectory $case.WorkingDirectory -Data (& $newData) -OnOutput $collect -FilePath $case.FilePath -ArgumentList ([string[]]$case.Arguments)
         if($raw.Execution.Native.ExitCode -ne $case.ExpectedExit){throw ('CorpusNativeExitMismatch: '+$case.Name)}
         if($case.ContainsKey('ExpectedStdout') -and ($raw.Data.stdout -ne $case.ExpectedStdout -or $raw.Data.stderr -ne $case.ExpectedStderr)){throw ('CorpusNativeByteMismatch: '+$case.Name)}
         $text=$raw.Data.Text.ToString()
         if(@($case.ExpectedFacts|Where-Object {!$text.Contains($_,[StringComparison]::Ordinal)}).Count){throw ('CorpusNativeFactMismatch: '+$case.Name)}
-        $rtk=quiet -AsObject -WorkingDirectory $case.WorkingDirectory -Data (& $newData) -Output $collect -FilePath $RtkPath -ArgumentList ([string[]]$case.RtkArguments)
-        $replayed=Invoke-QuietRecall $raw -Data (& $newData) -Output $collect
+        $rtk=quiet -AsObject -WorkingDirectory $case.WorkingDirectory -Data (& $newData) -OnOutput $collect -FilePath $RtkPath -ArgumentList ([string[]]$case.RtkArguments)
+        $replayed=Invoke-QuietRecall $raw -Data (& $newData) -OnOutput $collect
         foreach($pair in @(@{Name='NativeViaQuiet';Result=$raw},@{Name='RTKViaQuiet';Result=$rtk},@{Name='RecallReanalysis';Result=$replayed})){
             $r=$pair.Result;$text=$r.Data.Text.ToString();$facts=@($case.ExpectedFacts)
             $missing=@($facts|Where-Object {!$text.Contains($_,[StringComparison]::Ordinal)})

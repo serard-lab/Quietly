@@ -8,24 +8,24 @@ namespace Quietly.Cmdlets;
 /// <summary>Caller-chosen options of one offline replay; every value is validated by <see cref="Parse"/> or by cmdlet binding.</summary>
 internal sealed class RecallReplayOptions
 {
-    /// <summary>Streaming callback receiving each event and the fresh runtime.</summary>
-    public ScriptBlock? Output { get; init; }
-    /// <summary>Callback for retained stdout events.</summary>
-    public ScriptBlock? StdOut { get; init; }
-    /// <summary>Callback for retained stderr events.</summary>
-    public ScriptBlock? StdErr { get; init; }
-    /// <summary>Completion callback.</summary>
-    public ScriptBlock? Complete { get; init; }
+    /// <summary>Streaming callbacks receiving each event and the fresh runtime.</summary>
+    public ScriptBlock[]? OnOutput { get; init; }
+    /// <summary>Callbacks for retained stdout events.</summary>
+    public ScriptBlock[]? OnStdOut { get; init; }
+    /// <summary>Callbacks for retained stderr events.</summary>
+    public ScriptBlock[]? OnStdErr { get; init; }
+    /// <summary>Completion callbacks.</summary>
+    public ScriptBlock[]? OnComplete { get; init; }
     /// <summary>Caller-local delivery projection.</summary>
     public ScriptBlock? Projection { get; init; }
     /// <summary>Caller-owned business value.</summary>
     public object? Data { get; init; }
     /// <summary>Caller-owned auxiliary state.</summary>
     public Hashtable State { get; init; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Text or Bytes override, or null to keep the captured setting.</summary>
-    public string? StdoutMode { get; init; }
-    /// <summary>Text or Bytes override, or null to keep the captured setting.</summary>
-    public string? StderrMode { get; init; }
+    /// <summary>Exact name of the stdout encoding override, or null to keep the captured setting.</summary>
+    public string? StdOutEncoding { get; init; }
+    /// <summary>Exact name of the stderr encoding override, or null to keep the captured setting.</summary>
+    public string? StdErrEncoding { get; init; }
     /// <summary>True when a delimiter override was supplied, even a null or empty one (which clears framing).</summary>
     public bool RecordDelimiterBound { get; init; }
     /// <summary>Delimiter override; null or empty clears framing.</summary>
@@ -35,8 +35,6 @@ internal sealed class RecallReplayOptions
     /// <summary>Explicitly accepts missing intervals.</summary>
     public bool AllowPartial { get; init; }
 
-    private static readonly string[] Modes = ["Text", "Bytes"];
-
     /// <summary>Builds options from the validated facade replay hashtable.</summary>
     /// <param name="values">Caller-local analysis and callback overrides.</param>
     /// <exception cref="InvalidOperationException">A stable code when a value has the wrong type or range.</exception>
@@ -45,12 +43,9 @@ internal sealed class RecallReplayOptions
         // A missing key reads as null.
         object? Raw(string name) => QuietRuntime.Unwrap(values[name]);
         ScriptBlock? Block(string name) => Raw(name) switch { null => null, ScriptBlock block => block, _ => throw new InvalidOperationException("CallbackMustBeScriptBlock") };
-        string? Mode(string name)
-        {
-            if (Raw(name) is not { } value) return null;
-            string text = InvariantText.Of(value);
-            return Modes.FirstOrDefault(mode => string.Equals(mode, text, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("RecallModeInvalid: " + name);
-        }
+        ScriptBlock[]? Handlers(string name) => Raw(name) is { } value ? QuietRuntime.NormalizeHandlers(value) : null;
+        string? Encoding(string name) => Raw(name) is { } value ? StreamEncodings.Canonical(InvariantText.Of(value)) ?? throw new InvalidOperationException("RecallModeInvalid: " + name) : null;
+        string? both = Encoding("Encoding");
         int? budget = null;
         if (Raw("MaxRecordBytes") is { } size)
         {
@@ -61,10 +56,10 @@ internal sealed class RecallReplayOptions
         }
         return new RecallReplayOptions
         {
-            Output = Block("Output"), StdOut = Block("StdOut"), StdErr = Block("StdErr"), Complete = Block("Complete"), Projection = Block("Projection"),
+            OnOutput = Handlers("OnOutput"), OnStdOut = Handlers("OnStdOut"), OnStdErr = Handlers("OnStdErr"), OnComplete = Handlers("OnComplete"), Projection = Block("Projection"),
             Data = values["Data"],
             State = Raw("State") switch { null => new Hashtable(StringComparer.OrdinalIgnoreCase), Hashtable table => table, _ => throw new InvalidOperationException("RecallStateMustBeHashtable") },
-            StdoutMode = Mode("StdoutMode"), StderrMode = Mode("StderrMode"),
+            StdOutEncoding = Encoding("StdOutEncoding") ?? both, StdErrEncoding = Encoding("StdErrEncoding") ?? both,
             RecordDelimiterBound = values.ContainsKey("RecordDelimiter"),
             RecordDelimiter = Raw("RecordDelimiter") is { } delimiter ? Convert.ToString(delimiter, CultureInfo.InvariantCulture) : null,
             MaxRecordBytes = budget,
@@ -135,21 +130,21 @@ internal static class RecallReplayer
         var request = new Hashtable(StringComparer.OrdinalIgnoreCase)
         {
             ["AsObject"] = true, ["Data"] = options.Data, ["State"] = options.State,
-            ["StdoutMode"] = capture.Settings.StdoutMode, ["StderrMode"] = capture.Settings.StderrMode,
+            ["StdOutEncoding"] = capture.Settings.StdOutEncoding, ["StdErrEncoding"] = capture.Settings.StdErrEncoding,
             ["MaxRecordBytes"] = capture.Settings.MaxRecordBytes, ["MaxItems"] = 20, ["MaxOutputBytes"] = 4096,
         };
         if (capture.Settings.RecordDelimiter is not null) request["RecordDelimiter"] = capture.Settings.RecordDelimiter;
-        if (options.StdoutMode is not null) request["StdoutMode"] = options.StdoutMode;
-        if (options.StderrMode is not null) request["StderrMode"] = options.StderrMode;
+        if (options.StdOutEncoding is not null) request["StdOutEncoding"] = options.StdOutEncoding;
+        if (options.StdErrEncoding is not null) request["StdErrEncoding"] = options.StdErrEncoding;
         if (options.MaxRecordBytes is { } budget) request["MaxRecordBytes"] = budget;
         if (options.RecordDelimiterBound)
         {
             if (string.IsNullOrEmpty(options.RecordDelimiter)) request.Remove("RecordDelimiter"); else request["RecordDelimiter"] = options.RecordDelimiter;
         }
-        if (options.Output is not null) request["Output"] = options.Output;
-        if (options.StdOut is not null) request["StdOut"] = options.StdOut;
-        if (options.StdErr is not null) request["StdErr"] = options.StdErr;
-        if (options.Complete is not null) request["Complete"] = options.Complete;
+        if (options.OnOutput is not null) request["OnOutput"] = options.OnOutput;
+        if (options.OnStdOut is not null) request["OnStdOut"] = options.OnStdOut;
+        if (options.OnStdErr is not null) request["OnStdErr"] = options.OnStdErr;
+        if (options.OnComplete is not null) request["OnComplete"] = options.OnComplete;
         if (options.Projection is not null) request["Projection"] = options.Projection;
         return request;
     }
@@ -200,22 +195,24 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
     /// <summary>Explicit durable store root.</summary>
     [Parameter(ParameterSetName = "Id")]
     public string? RecallRoot { get; set; }
-    /// <summary>Streaming callback receiving event and fresh runtime.</summary>
-    [Parameter] public ScriptBlock? Output { get; set; }
-    /// <summary>Callback receiving only stdout events.</summary>
-    [Parameter] public ScriptBlock? StdOut { get; set; }
-    /// <summary>Callback receiving only stderr events.</summary>
-    [Parameter] public ScriptBlock? StdErr { get; set; }
-    /// <summary>Optional completion callback.</summary>
-    [Parameter] public ScriptBlock? Complete { get; set; }
+    /// <summary>One or more streaming callbacks receiving event and fresh runtime.</summary>
+    [Parameter] public ScriptBlock[]? OnOutput { get; set; }
+    /// <summary>One or more callbacks receiving only stdout events.</summary>
+    [Parameter] public ScriptBlock[]? OnStdOut { get; set; }
+    /// <summary>One or more callbacks receiving only stderr events.</summary>
+    [Parameter] public ScriptBlock[]? OnStdErr { get; set; }
+    /// <summary>One or more completion callbacks, run in order.</summary>
+    [Parameter] public ScriptBlock[]? OnComplete { get; set; }
     /// <summary>Caller-owned fresh business state.</summary>
     [Parameter] public object? Data { get; set; }
     /// <summary>Caller-owned fresh auxiliary state.</summary>
     [Parameter] public Hashtable State { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Optional Text or Bytes override.</summary>
-    [Parameter] [ValidateSet("Text", "Bytes")] public string? StdoutMode { get; set; }
-    /// <summary>Optional Text or Bytes override.</summary>
-    [Parameter] [ValidateSet("Text", "Bytes")] public string? StderrMode { get; set; }
+    /// <summary>Optional encoding override of both streams; the option of one stream wins.</summary>
+    [Parameter] [ValidateSet(typeof(StreamEncodingNames))] public string? Encoding { get; set; }
+    /// <summary>Optional encoding override of stdout and of the terminal stream.</summary>
+    [Parameter] [ValidateSet(typeof(StreamEncodingNames))] public string? StdOutEncoding { get; set; }
+    /// <summary>Optional encoding override of stderr.</summary>
+    [Parameter] [ValidateSet(typeof(StreamEncodingNames))] public string? StdErrEncoding { get; set; }
     /// <summary>Optional record delimiter override; null or empty clears framing.</summary>
     [Parameter] [AllowNull] public string? RecordDelimiter { get; set; }
     /// <summary>Optional positive framing budget override.</summary>
@@ -236,8 +233,8 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
                 : RecallCommandSupport.ResolveCapture(InputObject);
             var options = new RecallReplayOptions
             {
-                Output = Output, StdOut = StdOut, StdErr = StdErr, Complete = Complete, Projection = Projection, Data = Data, State = State,
-                StdoutMode = StdoutMode, StderrMode = StderrMode, RecordDelimiterBound = MyInvocation.BoundParameters.ContainsKey(nameof(RecordDelimiter)),
+                OnOutput = OnOutput, OnStdOut = OnStdOut, OnStdErr = OnStdErr, OnComplete = OnComplete, Projection = Projection, Data = Data, State = State,
+                StdOutEncoding = StreamEncodings.Canonical(StdOutEncoding ?? Encoding), StdErrEncoding = StreamEncodings.Canonical(StdErrEncoding ?? Encoding), RecordDelimiterBound = MyInvocation.BoundParameters.ContainsKey(nameof(RecordDelimiter)),
                 RecordDelimiter = RecordDelimiter, MaxRecordBytes = MyInvocation.BoundParameters.ContainsKey(nameof(MaxRecordBytes)) ? MaxRecordBytes : null,
                 AllowPartial = AllowPartial,
             };

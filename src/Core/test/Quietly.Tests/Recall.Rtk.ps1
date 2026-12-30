@@ -21,7 +21,7 @@ function Invoke-QuietRecallRtkComparison {
         [void][IO.File]::WriteAllTextAsync($path,(ConvertTo-Json -InputObject $Cases -Depth 16).Replace("`r`n","`n")+"`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
         $arguments+=@('-CasesPath',$path)
     }
-    $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 300 -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList $arguments
+    $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 300 -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString()|ConvertFrom-Json} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList $arguments
     if($result.Outcome -ne 'Success'){throw ('RecallComparisonWorkerFailed: '+($result.Error|ConvertTo-Json -Compress))}
     return $result.Data
 }

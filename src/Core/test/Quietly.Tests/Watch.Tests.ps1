@@ -26,7 +26,7 @@ function Test-QuietWatch {
         ArgumentList = @($Fixture,'args','watch')
         TimeoutSeconds = 5
         DataFactory = { @{ Iteration = $batches.Count + 1 } }.GetNewClosure()
-        Complete = {
+        OnComplete = {
             param($runtime)
             $batches.Add($runtime.Watch)
             if($batches.Count -eq 1){

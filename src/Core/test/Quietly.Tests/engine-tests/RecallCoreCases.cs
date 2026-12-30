@@ -242,10 +242,10 @@ internal static class RecallCoreCases
             }
             finally { RecallStore.PublishClock = TimeProvider.System; }
 
-            var largest = new RecallJournalMetadata { Version = 3, RecallId = "0123456789abcdef0123456789abcdef", CreatedUtc = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) };
-            // 62936 is the longest command line whose largest checkpoint fills the manifest limit exactly.
-            RecallStore.EnsureManifestCapacity(largest with { ArgvString = new string('a', 62936) });
-            Expect<InvalidDataException>(() => RecallStore.EnsureManifestCapacity(largest with { ArgvString = new string('a', 62937) }), "RecallManifestLimit");
+            var largest = new RecallJournalMetadata { RecallId = "0123456789abcdef0123456789abcdef", CreatedUtc = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) };
+            // 62928 is the longest command line whose largest checkpoint fills the manifest limit exactly.
+            RecallStore.EnsureManifestCapacity(largest with { ArgvString = new string('a', 62928) });
+            Expect<InvalidDataException>(() => RecallStore.EnsureManifestCapacity(largest with { ArgvString = new string('a', 62929) }), "RecallManifestLimit");
             var valid = new RecallJournalMetadata { RecallId = Id() };
             RecallStore.Validate(valid with { RecallName = new string('n', 256) });
             Expect<InvalidDataException>(() => RecallStore.Validate(valid with { RecallName = new string('n', 257) }), "RecallManifestInvalid");

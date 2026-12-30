@@ -246,7 +246,7 @@ Executes independent native byte and object invariants in a companion module.
         $performance.Add(@{Kind='ColdEngine';Milliseconds=$cold.Elapsed.TotalMilliseconds;Runtime=$identity.Engine.Runtime})
         foreach($size in @(4096,16384)){
             $before=Get-QuietEngine;$watch=[Diagnostics.Stopwatch]::StartNew()
-            $r=quiet -AsObject -Role Infrastructure -ReadBlockBytes $size -StdoutMode Bytes -Output {param($e,$r)} $dotnet $fixture emit 8388608
+            $r=quiet -AsObject -Role Infrastructure -ReadBlockBytes $size -StdOutEncoding Bytes -OnOutput {param($e,$r)} $dotnet $fixture emit 8388608
             $elapsed=$watch.Elapsed.TotalMilliseconds;$after=Get-QuietEngine
             Assert-QuietEqual $r.Outcome Success
             Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 8388608
@@ -257,7 +257,7 @@ Executes independent native byte and object invariants in a companion module.
     $cases['C# protocol and concurrent SQLite assertions']={
         $assembly=[IO.Path]::Combine($PSScriptRoot,'lib/engine-tests/Quietly.Engine.Tests.dll')
         $nativeDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/resources/runtime/runtimes/'+[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier+'/native')
-        $r=quiet -AsObject -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} $dotnet $assembly $nativeDirectory
+        $r=quiet -AsObject -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString()|ConvertFrom-Json} $dotnet $assembly $nativeDirectory
         # The runner's report names the failed C# cases: keep it as evidence and name them, since a bare outcome is not diagnosable.
         $report=if($r.Data -isnot [Text.StringBuilder] -and $null -ne $r.Data -and $r.Data.PSObject.Properties['Cases']){$r.Data}else{$null}
         if($report){Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'engine-cases.json')) $report}
@@ -286,7 +286,7 @@ Executes independent native byte and object invariants in a companion module.
         if($result.Failed){throw 'SqlitePersistenceMutationFailed'}
     }
     $cases['PTY reports a merged terminal counter without fake stderr separation']={
-        $r=quiet -AsObject -Transport Pty -Data @{Seen=0L;Text=[Text.StringBuilder]::new()} -Output {param($e,$r)$r.Data.Seen+=$e.ByteCount;[void]$r.Data.Text.Append($e.Text)} $dotnet $fixture terminal
+        $r=quiet -AsObject -Transport Pty -Data @{Seen=0L;Text=[Text.StringBuilder]::new()} -OnOutput {param($e,$r)$r.Data.Seen+=$e.ByteCount;[void]$r.Data.Text.Append($e.Text)} $dotnet $fixture terminal
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Execution.Native.StdoutBytesRead $null
         Assert-QuietEqual $r.Execution.Native.StderrBytesRead $null
@@ -294,7 +294,7 @@ Executes independent native byte and object invariants in a companion module.
         if(!$r.Data.Text.ToString().Contains('out') -or !$r.Data.Text.ToString().Contains('err')){throw 'PTY lost stdout or stderr'}
     }
     $cases['exact stdout/stderr counters with no capture']={
-        $r=quiet -AsObject -StdoutMode Bytes -StderrMode Bytes -Data @{Seen=0L} -Output {param($e,$r)$r.Data.Seen+=$e.Bytes.Length} $dotnet $fixture mixed 123456 234567
+        $r=quiet -AsObject -StdOutEncoding Bytes -StdErrEncoding Bytes -Data @{Seen=0L} -OnOutput {param($e,$r)$r.Data.Seen+=$e.Bytes.Length} $dotnet $fixture mixed 123456 234567
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 123456
         Assert-QuietEqual $r.Execution.Native.StderrBytesRead 234567
@@ -304,7 +304,7 @@ Executes independent native byte and object invariants in a companion module.
     $cases['AsObject does not enumerate or serialize business getters']={
         $business=[pscustomobject]@{Marker='local'}
         $business|Add-Member ScriptProperty Forbidden {throw 'Business object was enumerated for measurements'}
-        $r=quiet -AsObject -Data $business -Output {param($e,$r)} $dotnet $fixture emit 10
+        $r=quiet -AsObject -Data $business -OnOutput {param($e,$r)} $dotnet $fixture emit 10
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual ([object]::ReferenceEquals($r.Data,$business)) $true
         $chained = $r.Success({ param($result) Assert-QuietEqual $result.Data.Marker 'local'; 'ignored output' }).
@@ -313,13 +313,13 @@ Executes independent native byte and object invariants in a companion module.
         Invoke-QuietConformance $r
     }
     $cases['fluent result defaults classify native failures, listener errors and recall']={
-        $failed = quiet -AsObject -Output {} $dotnet $fixture fail
+        $failed = quiet -AsObject -OnOutput {} $dotnet $fixture fail
         Assert-QuietEqual $failed.Outcome Failed
         Assert-QuietEqual $failed.Completeness.Source $true
         Assert-QuietEqual $failed.Completeness.Analysis $true
         Assert-QuietEqual $failed.Error.Count 0
 
-        $listenerError = quiet -AsObject -CollectEvents -Listeners { throw 'Expected listener error' } -Complete {
+        $listenerError = quiet -AsObject -CollectEvents -Listeners { throw 'Expected listener error' } -OnComplete {
             param($runtime)
             $runtime.Emit('Fixture', 'record')
         } $dotnet $fixture emit 1
@@ -329,14 +329,14 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual $listenerError.Error.Count 1
         Assert-QuietEqual $listenerError.Error[0].Code ListenerFailed
 
-        $stopped = quiet -AsObject -TimeoutSeconds 3 -Interaction { param($runtime) $runtime.Exit(0) } -Output {} $dotnet $fixture hang
+        $stopped = quiet -AsObject -TimeoutSeconds 3 -Interaction { param($runtime) $runtime.Exit(0) } -OnOutput {} $dotnet $fixture hang
         Assert-QuietEqual $stopped.Outcome Success
         Assert-QuietEqual $stopped.Completeness.Source $false
         Assert-QuietEqual $stopped.Completeness.Analysis $true
         Assert-QuietEqual $stopped.Error.Count 0
 
-        $capture = quiet -AsObject -Recall -Output {} $dotnet $fixture emit 1
-        $replay = Invoke-QuietRecall $capture -Complete { param($runtime) 'offline' }
+        $capture = quiet -AsObject -Recall -OnOutput {} $dotnet $fixture emit 1
+        $replay = Invoke-QuietRecall $capture -OnComplete { param($runtime) 'offline' }
         $seen = [Collections.Generic.List[string]]::new()
         foreach ($item in @($failed, $listenerError, $stopped)) {
             $returned = $item.OnSuccess({ throw 'Failed result ran its success action' }).
@@ -348,8 +348,8 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual ($seen -join ',') "$($failed.InvocationId),$($listenerError.InvocationId),$($stopped.InvocationId),offline"
     }
     $cases['fluent result predicates compose lazily and keep one decision per result']={
-        $result = quiet -AsObject -Data @{ Score = 3 } -Output {} $dotnet $fixture emit 1
-        $other = quiet -AsObject -Data @{ Score = 3 } -Output {} $dotnet $fixture emit 1
+        $result = quiet -AsObject -Data @{ Score = 3 } -OnOutput {} $dotnet $fixture emit 1
+        $other = quiet -AsObject -Data @{ Score = 3 } -OnOutput {} $dotnet $fixture emit 1
         $trace = [Collections.Generic.List[string]]::new()
         $threshold = 2
         $fields = $result.PSObject.Properties.Name -join ','
@@ -382,7 +382,7 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual $result.Measurement.OutputBytes $null
     }
     $cases['fluent result predicates validate Boolean output and propagate caller errors']={
-        $result = quiet -AsObject -Output {} $dotnet $fixture fail
+        $result = quiet -AsObject -OnOutput {} $dotnet $fixture fail
         foreach ($rule in @({}, { 'true' }, { $true; $false })) {
             $message = ''
             try { $null = $result.AsFailureWhen($rule).OnFailure({ throw 'Invalid rule reached its action' }) }
@@ -405,7 +405,7 @@ Executes independent native byte and object invariants in a companion module.
     }
     $cases['large output retains only bounded transport blocks']={
         $before=[GC]::GetTotalMemory($true)
-        $r=quiet -AsObject -StdoutMode Bytes -Output {param($e,$r)} $dotnet $fixture emit 67108864
+        $r=quiet -AsObject -StdOutEncoding Bytes -OnOutput {param($e,$r)} $dotnet $fixture emit 67108864
         $after=[GC]::GetTotalMemory($true)
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 67108864
@@ -413,7 +413,7 @@ Executes independent native byte and object invariants in a companion module.
         Invoke-QuietConformance $r
     }
     $cases['nested callback inherits context without serializing child objects']={
-        $r=quiet -AsObject -C nested -Data @{Child=$null} -Output {param($e,$r)if(!$r.Data.Child){$r.Data.Child=quiet -AsObject -Data @{Bytes=0L} -StdoutMode Bytes -Output {param($e,$r)$r.Data.Bytes+=$e.Bytes.Length} $dotnet $fixture emit 29}} $dotnet $fixture emit 17
+        $r=quiet -AsObject -C nested -Data @{Child=$null} -OnOutput {param($e,$r)if(!$r.Data.Child){$r.Data.Child=quiet -AsObject -Data @{Bytes=0L} -StdOutEncoding Bytes -OnOutput {param($e,$r)$r.Data.Bytes+=$e.Bytes.Length} $dotnet $fixture emit 29}} $dotnet $fixture emit 17
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Data.Child.Context nested
         Assert-QuietEqual $r.Data.Child.Data.Bytes 29
@@ -422,73 +422,101 @@ Executes independent native byte and object invariants in a companion module.
         Invoke-QuietConformance $r.Data.Child
     }
     $cases['assigned child failure remains visible']={
-        $r=quiet -AsObject -Output {param($e,$r)$child=quiet -AsObject -Output {param($e,$r)} $dotnet $fixture fail} $dotnet $fixture emit 1
+        $r=quiet -AsObject -OnOutput {param($e,$r)$child=quiet -AsObject -OnOutput {param($e,$r)} $dotnet $fixture fail} $dotnet $fixture emit 1
         Assert-QuietEqual $r.Outcome Failed
         Assert-QuietEqual $r.Execution.Issues.Count 1
     }
     $cases['context is not sticky across independent invocations']={
-        $named=quiet -AsObject -C named -Output {param($e,$r)} $dotnet $fixture emit 1
-        $generic=quiet -AsObject -Output {param($e,$r)} $dotnet $fixture emit 1
+        $named=quiet -AsObject -C named -OnOutput {param($e,$r)} $dotnet $fixture emit 1
+        $generic=quiet -AsObject -OnOutput {param($e,$r)} $dotnet $fixture emit 1
         Assert-QuietEqual $named.Context named
         Assert-QuietEqual $generic.Context $null
     }
     $cases['stdin bytes are exact and output is drained while feeding']={
         $bytes=[byte[]]::new(1048576);[Random]::new(42).NextBytes($bytes)
-        $r=quiet -AsObject -InputBytes $bytes -Data @{Hash=[Text.StringBuilder]::new()} -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Hash.Append($e.Text)}} -Complete {param($r) @{Hash=$r.Data.Hash.ToString()}} $dotnet $fixture hash
+        $r=quiet -AsObject -InputBytes $bytes -Data @{Hash=[Text.StringBuilder]::new()} -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Hash.Append($e.Text)}} -OnComplete {param($r) @{Hash=$r.Data.Hash.ToString()}} $dotnet $fixture hash
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Execution.Native.StdinBytesWritten $bytes.Length
         Assert-QuietEqual $r.Data.Hash ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)))
     }
     $cases['UTF8 and NUL framing preserve split Unicode characters']={
-        $r=quiet -AsObject -RecordDelimiter ([string][char]0) -Data ([Collections.Generic.List[string]]::new()) -Output {param($e,$r)$r.Data.Add($e.Text)} $dotnet $fixture unicode
+        $r=quiet -AsObject -RecordDelimiter ([string][char]0) -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r)$r.Data.Add($e.Text)} $dotnet $fixture unicode
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Data.Count 2
         Assert-QuietEqual $r.Data[0] 'é漢🙂'
         Assert-QuietEqual $r.Data[1] 'fin'
     }
+    $cases['a call configured over several statements returns what the one-line call returns']={
+        $read={param($line,$runtime)$runtime.Data.Records.Add($line.Kind+':'+$line.Text)}
+        $first={param($runtime)$runtime.Data.Command=$runtime.ArgvString}
+        $second={param($runtime)[pscustomobject]@{Records=$runtime.Data.Records.ToArray();Command=$runtime.Data.Command}}
+        $line=quiet -AsObject -RecordDelimiter ([string][char]0) -Data @{Records=[Collections.Generic.List[string]]::new()} -OnStdOut $read -OnComplete $first,$second $dotnet $fixture unicode
+        $q=New-QuietCall
+        $q.FilePath=$dotnet
+        $q.ArgumentList=@($fixture,'unicode')
+        $q.RecordDelimiter=[string][char]0
+        $q.DataFactory={@{Records=[Collections.Generic.List[string]]::new()}}
+        $q.OnStdOut=$read
+        $q.OnComplete.Add($first)
+        $q.OnComplete.Add($second)
+        $q.AsObject=$true
+        foreach($attempt in 1,2){
+            $r=$q.Start()
+            Assert-QuietEqual $r.Outcome $line.Outcome
+            Assert-QuietEqual ($r.Data.Records -join '|') 'Text:é漢🙂|Text:fin'
+            Assert-QuietEqual ($line.Data.Records -join '|') 'Text:é漢🙂|Text:fin'
+            Assert-QuietEqual $r.Data.Command $line.Data.Command
+            Assert-QuietEqual ($r.PSObject.TypeNames -contains 'Quietly.Result') $true
+        }
+        $q.Encoding='Text'
+        $refusal='';try{$null=$q.Start()}catch{$refusal=$_.Exception.GetBaseException().Message}
+        Assert-QuietEqual $refusal InvalidTransportOrStreamMode
+        $unknown=$false;try{$q.StdOut={}}catch{$unknown=$true}
+        Assert-QuietEqual $unknown $true
+    }
     $cases['truncated UTF8 fails analysis rather than dropping bytes']={
-        $r=quiet -AsObject -Output {param($e,$r)} $dotnet $fixture invalid
+        $r=quiet -AsObject -OnOutput {param($e,$r)} $dotnet $fixture invalid
         Assert-QuietEqual $r.Outcome Failed
         Assert-QuietEqual $r.Completeness.Analysis $false
         Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 1
     }
     $cases['Complete runs once after Output failure and native drain']={
         $state=@{Calls=0}
-        $r=quiet -AsObject -State $state -Output {param($e,$r)throw 'expected parser failure'} -Complete {param($r)$r.State.Calls++} $dotnet $fixture emit 131072
+        $r=quiet -AsObject -State $state -OnOutput {param($e,$r)throw 'expected parser failure'} -OnComplete {param($r)$r.State.Calls++} $dotnet $fixture emit 131072
         Assert-QuietEqual $r.Outcome Failed
         Assert-QuietEqual $state.Calls 1
         Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 131072
     }
     $cases['accidental Output emission never becomes business Data']={
-        $r=quiet -AsObject -Data @{Kept=$true} -Output {param($e,$r)'accidental'} $dotnet $fixture emit 1
+        $r=quiet -AsObject -Data @{Kept=$true} -OnOutput {param($e,$r)'accidental'} $dotnet $fixture emit 1
         Assert-QuietEqual $r.Outcome Failed
         Assert-QuietEqual $r.Data.Kept $true
     }
     $cases['timeout preserves partial native state']={
-        $r=quiet -AsObject -TimeoutSeconds 0.3 -Output {param($e,$r)} $dotnet $fixture hang
+        $r=quiet -AsObject -TimeoutSeconds 0.3 -OnOutput {param($e,$r)} $dotnet $fixture hang
         Assert-QuietEqual $r.Outcome Timeout
         Assert-QuietEqual $r.Completeness.Source $false
     }
     $cases['interactive cancellation affects only the owned child']={
-        $r=quiet -AsObject -Interaction {param($r)$r.Cancel()} -Output {param($e,$r)} $dotnet $fixture hang
+        $r=quiet -AsObject -Interaction {param($r)$r.Cancel()} -OnOutput {param($e,$r)} $dotnet $fixture hang
         Assert-QuietEqual $r.Outcome Cancelled
         Assert-QuietEqual $r.Completeness.Source $false
     }
     $cases['delimiter overflow fails analysis and still drains bytes']={
-        $r=quiet -AsObject -RecordDelimiter "`n" -MaxRecordBytes 64 -Output {param($e,$r)} $dotnet $fixture emit 20000
+        $r=quiet -AsObject -RecordDelimiter "`n" -MaxRecordBytes 64 -OnOutput {param($e,$r)} $dotnet $fixture emit 20000
         Assert-QuietEqual $r.Outcome Failed
         Assert-QuietEqual $r.Completeness.Analysis $false
         Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 20000
     }
     $cases['native arguments preserve empty strings spaces and Unicode']={
-        $r=quiet -AsObject -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)[void]$r.Data.Append($e.Text)} -Complete {param($r),@($r.Data.ToString()|ConvertFrom-Json)} $dotnet $fixture args '' 'a b' 'é🙂' '--native'
+        $r=quiet -AsObject -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)[void]$r.Data.Append($e.Text)} -OnComplete {param($r),@($r.Data.ToString()|ConvertFrom-Json)} $dotnet $fixture args '' 'a b' 'é🙂' '--native'
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Data.Count 4
         Assert-QuietEqual $r.Data[0] ''
         Assert-QuietEqual $r.Data[2] 'é🙂'
     }
     $cases['delivery is bounded and AsObject remains unserialized until requested']={
-        $r=quiet -AsObject -Data @{Values=@(1..100)} -Output {param($e,$r)} $dotnet $fixture emit 2000
+        $r=quiet -AsObject -Data @{Values=@(1..100)} -OnOutput {param($e,$r)} $dotnet $fixture emit 2000
         Assert-QuietEqual $r.Deliveries.Count 0
         $json=$r|ConvertTo-QuietJson -MaxItems 5 -MaxOutputBytes 1024
         $doc=$json|ConvertFrom-Json
@@ -499,7 +527,7 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual $r.Deliveries[0].Text $json
     }
     $cases['empty singleton and nested arrays preserve JSON shape']={
-        $r=quiet -AsObject -Data @{Empty=@();One=@(7);Nested=@(@(1,2),@(3,4));Nothing=$null;Object=@{}} -Output {param($e,$r)} $dotnet $fixture emit 1
+        $r=quiet -AsObject -Data @{Empty=@();One=@(7);Nested=@(@(1,2),@(3,4));Nothing=$null;Object=@{}} -OnOutput {param($e,$r)} $dotnet $fixture emit 1
         $json=$r|ConvertTo-QuietJson
         $doc=$json|ConvertFrom-Json -AsHashtable
         Assert-QuietEqual ($doc.Data.Empty -is [array]) $true
@@ -509,7 +537,7 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual $doc.Data.Nothing $null
     }
     $cases['bounded delivery preserves failure identity without serializing omitted business data']={
-        $r=quiet -AsObject -Data @{Large=('é'*5000)} -Output {param($e,$r)throw ('diagnostic '*1000)} $dotnet $fixture emit 10
+        $r=quiet -AsObject -Data @{Large=('é'*5000)} -OnOutput {param($e,$r)throw ('diagnostic '*1000)} $dotnet $fixture emit 10
         $json=$r|ConvertTo-QuietJson -MaxOutputBytes 300
         $document=$json|ConvertFrom-Json
         Assert-QuietEqual $document.Outcome Failed
@@ -524,7 +552,7 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual $named.RootDeliveryBytes $null
     }
     $cases['delivery token count observes produced text only']={
-        $r=quiet -AsObject -Data @{Message='évidence'} -Output {param($e,$r)} $dotnet $fixture emit 1
+        $r=quiet -AsObject -Data @{Message='évidence'} -OnOutput {param($e,$r)} $dotnet $fixture emit 1
         Assert-QuietEqual $r.Measurement.OutputTokens $null
         $text=Out-QuietResult -InputObject $r -Tokenizer o200k_base
         if($r.Measurement.OutputTokens -le 0){throw 'Exact delivery tokenizer was not applied'}
@@ -569,7 +597,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
     Binary='git';ModuleVersion='0.1.0';VersionRange='fixture';Qualification='Synthetic'
     Probe={
         param($runtime)
-        $r=quiet -AsObject -Role Probe -Data @{Version=''} -Output {param($e,$r)if($e.Stream -eq 'stdout'){$r.Data.Version+=$e.Text}} -Complete {param($r)$r.Data.Version} -FilePath $runtime.Request.FilePath -ArgumentList @('--version')
+        $r=quiet -AsObject -Role Probe -Data @{Version=''} -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){$r.Data.Version+=$e.Text}} -OnComplete {param($r)$r.Data.Version} -FilePath $runtime.Request.FilePath -ArgumentList @('--version')
         if($r.Outcome -ne 'Success'){throw 'FixtureVersionProbeFailed'}
         $r.Data.Trim()
     }
@@ -578,10 +606,10 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
     Execute={
         param($runtime)
         $rows=[Collections.Generic.List[string]]::new()
-        $r=quiet -AsObject -WorkingDirectory $runtime.Request.WorkingDirectory -Environment $runtime.Request.Environment -RecordDelimiter ([string][char]0) -Data $rows -Output {
+        $r=quiet -AsObject -WorkingDirectory $runtime.Request.WorkingDirectory -Environment $runtime.Request.Environment -RecordDelimiter ([string][char]0) -Data $rows -OnOutput {
             param($e,$r)
             if($e.Stream -eq 'stdout' -and $e.Text.Length){$r.Data.Add($e.Text)}
-        } -Complete {param($r)[pscustomobject]@{Entries=$r.Data.ToArray();Count=$r.Data.Count}} -FilePath $runtime.Request.FilePath -ArgumentList $runtime.Request.ArgumentList
+        } -OnComplete {param($r)[pscustomobject]@{Entries=$r.Data.ToArray();Count=$r.Data.Count}} -FilePath $runtime.Request.FilePath -ArgumentList $runtime.Request.ArgumentList
         if($r.Outcome -ne 'Success' -or !$r.Completeness.Source -or !$r.Completeness.Analysis){throw 'FixtureStatusIncomplete'}
         $r.Data
     }
@@ -590,7 +618,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
         [IO.File]::WriteAllText([IO.Path]::Combine($statusModule.Module,'src/Handler.ps1'),$handler,[Text.UTF8Encoding]::new($false))
         $repo=[IO.Path]::Combine($parent,'status-repository');[void][IO.Directory]::CreateDirectory($repo)
         $gitEnvironment=@{GIT_CONFIG_NOSYSTEM='1';GIT_CONFIG_GLOBAL=[IO.Path]::Combine($parent,'empty.gitconfig');GIT_CONFIG_COUNT='0'}
-        $init=quiet -AsObject -WorkingDirectory $repo -Environment $gitEnvironment -Output {param($e,$r)} git init
+        $init=quiet -AsObject -WorkingDirectory $repo -Environment $gitEnvironment -OnOutput {param($e,$r)} git init
         Assert-QuietEqual $init.Outcome Success
         $module=Import-Module ([IO.Path]::Combine($statusModule.Module,$statusName+'.psd1')) -PassThru
         try{
@@ -614,7 +642,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
     $cases['security audit counterexamples are closed with independent evidence']={
         $run=[IO.Path]::Combine($WorkspaceRoot,'artifacts/security-regressions/'+[guid]::NewGuid().ToString('N'))
         $worker=[IO.Path]::Combine($PSScriptRoot,'audit/Invoke-AuditWorker.ps1')
-        $r=quiet -AsObject -Role Infrastructure -TimeoutSeconds 120 -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} pwsh -NoProfile -File $worker -WorkspaceRoot $WorkspaceRoot -RunDirectory $run
+        $r=quiet -AsObject -Role Infrastructure -TimeoutSeconds 120 -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString()|ConvertFrom-Json} pwsh -NoProfile -File $worker -WorkspaceRoot $WorkspaceRoot -RunDirectory $run
         # The failure bundle keeps no audit summary: the message names each unresolved check and its evidence.
         $detail=''
         $summaryPath=[IO.Path]::Combine($run,'summary.json')
@@ -670,6 +698,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
         'context is not sticky across independent invocations'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'stdin bytes are exact and output is drained while feeding'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'UTF8 and NUL framing preserve split Unicode characters'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'a call configured over several statements returns what the one-line call returns'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'truncated UTF8 fails analysis rather than dropping bytes'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'Complete runs once after Output failure and native drain'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'accidental Output emission never becomes business Data'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}

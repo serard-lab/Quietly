@@ -1,7 +1,7 @@
 # Analyzing a non-Git executable
 
 `AGENTS.md` uses Git for every example. Quietly itself is not tied to Git: without a registered
-handler, supply `-Output` and `-Complete` callbacks and the engine runs the command directly.
+handler, supply `-OnOutput` and `-OnComplete` callbacks and the engine runs the command directly.
 
 This example inventories the installed .NET SDKs with `dotnet --list-sdks`. Its output was read
 from `dotnet --list-sdks` before writing the parser: one record per line, `<version> [<sdk root>]`.
@@ -22,7 +22,7 @@ $sdkComplete = {
     param($runtime)
     [pscustomobject]@{ InstalledSdks = $runtime.Data.Sdks.Count; Sdks = $runtime.Data.Sdks.ToArray() }
 }
-$sdks = quiet -AsObject -C sdk-inventory -WorkingDirectory $workingDirectory -RecordDelimiter "`n" -Data @{ Sdks = [Collections.Generic.List[object]]::new() } -Output $sdkOutput -Complete $sdkComplete -FilePath dotnet -ArgumentList @('--list-sdks')
+$sdks = quiet -AsObject -C sdk-inventory -WorkingDirectory $workingDirectory -RecordDelimiter "`n" -Data @{ Sdks = [Collections.Generic.List[object]]::new() } -OnOutput $sdkOutput -OnComplete $sdkComplete -FilePath dotnet -ArgumentList @('--list-sdks')
 if ($sdks.Outcome -ne 'Success' -or !$sdks.Completeness.Source -or !$sdks.Completeness.Analysis -or $sdks.Error.Count) {
     Out-QuietResult $sdks -MaxItems 5 -MaxOutputBytes 4096
     throw 'DotnetSdkInventoryIncomplete'
@@ -35,8 +35,8 @@ Verified on this repository's local module: the call returns `Outcome` `Success`
 
 ## What this example shows
 
-- **Direct execution needs both callbacks.** `-Output` accumulates records in `runtime.Data`;
-  `-Complete` returns the single business object.
+- **Direct execution needs both callbacks.** `-OnOutput` accumulates records in `runtime.Data`;
+  `-OnComplete` returns the single business object.
 - **Fail on unrecognized records.** The parser throws on a line that does not match, instead of
   skipping it. A skipped line would silently produce an incomplete inventory.
 - **A parser covers one format.** This one covers `--list-sdks` only. It does not parse

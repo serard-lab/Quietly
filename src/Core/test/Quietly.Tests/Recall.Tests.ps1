@@ -16,7 +16,7 @@ function Invoke-QuietRecallTests {
     $engineTests=[IO.Path]::Combine($PSScriptRoot,'lib/engine-tests/Quietly.Engine.Tests.dll')
     $cases=[ordered]@{};$metrics=[Collections.Generic.List[object]]::new()
     $cases['Recall compiled unit properties and malformed archive fuzz']={
-        $r=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -Output {param($e,$r) if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r) $r.Data.ToString()|ConvertFrom-Json} dotnet $engineTests --recall-only
+        $r=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r) if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r) $r.Data.ToString()|ConvertFrom-Json} dotnet $engineTests --recall-only
         Assert-QuietEqual $r.Outcome Success (($r.Data|ConvertTo-Json -Depth 8 -Compress))
         Assert-QuietEqual $r.Data.Failed 0
         Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'recall-csharp.json')) $r.Data
@@ -24,7 +24,7 @@ function Invoke-QuietRecallTests {
     $cases['Recall rejects invalid capture options before native execution']={
         foreach($options in @(@('-Recall'),@('-AsObject','-RecallMaxBytes','1KiB'),@('-Recall','-AsObject','-RecallMaxBytes','0'),@('-Recall','-AsObject','-RecallMaxBytes','All','-RecallPolicy','Tail'))){
             $rejected=$false
-            try{$null=quiet @options -Output {} dotnet $fixture emit 1}catch{$rejected=$true}
+            try{$null=quiet @options -OnOutput {} dotnet $fixture emit 1}catch{$rejected=$true}
             Assert-QuietEqual $rejected $true
         }
     }
@@ -36,10 +36,10 @@ function Invoke-QuietRecallTests {
             $collector.Append('stdout',$bytes)
             $settings=[Quietly.RecallAnalysisSettings]::new('Bytes','Bytes',[NullString]::Value,1024)
             $capture=$collector.Snapshot($true,$settings)
-            $a=Invoke-QuietRecall $capture -Data @{Count=0L} -Output {param($e,$r)$r.Data.Count+=$e.ByteCount}
+            $a=Invoke-QuietRecall $capture -Data @{Count=0L} -OnOutput {param($e,$r)$r.Data.Count+=$e.ByteCount}
             Assert-QuietEqual $a.Data.Count $size
             $bad=([string]$size)+'KiB-invalid-'+$iteration
-            $rejected=$false;try{$null=quiet -AsObject -Recall -RecallMaxBytes $bad -Output {} dotnet $fixture emit 1}catch{$rejected=$true}
+            $rejected=$false;try{$null=quiet -AsObject -Recall -RecallMaxBytes $bad -OnOutput {} dotnet $fixture emit 1}catch{$rejected=$true}
             Assert-QuietEqual $rejected $true
         }
     }
@@ -48,13 +48,13 @@ function Invoke-QuietRecallTests {
         try{
             foreach($mode in @('InProcess','Process')){
                 Stop-QuietEngine;(Get-QuietTestConfiguration).Values['engine.hosting']=$mode
-                $r=quiet -AsObject -Recall -RecallMaxBytes All -StdoutMode Bytes -StderrMode Bytes -Output {} dotnet $fixture mixed 92161 11000
+                $r=quiet -AsObject -Recall -RecallMaxBytes All -StdOutEncoding Bytes -StdErrEncoding Bytes -OnOutput {} dotnet $fixture mixed 92161 11000
                 Assert-QuietEqual $r.Outcome Success
                 Assert-QuietEqual $r.Recall.ReceivedBytes 103161
                 Assert-QuietEqual $r.Recall.CaptureComplete $true
                 $before=Get-QuietEngine
                 foreach($iteration in 1..2){
-                    $a=Invoke-QuietRecall $r -Data @{stdout=0L;stderr=0L} -Output {param($e,$r) $r.Data[$e.Stream]+=$e.ByteCount}
+                    $a=Invoke-QuietRecall $r -Data @{stdout=0L;stderr=0L} -OnOutput {param($e,$r) $r.Data[$e.Stream]+=$e.ByteCount}
                     Assert-QuietEqual $a.Data.stdout 92161;Assert-QuietEqual $a.Data.stderr 11000
                     Assert-QuietEqual $a.Completeness.Analysis $true
                     $null=Out-QuietResult $a
@@ -69,23 +69,23 @@ function Invoke-QuietRecallTests {
         }finally{Stop-QuietEngine;(Get-QuietTestConfiguration).Values['engine.hosting']=$oldMode}
     }
     $cases['Recall survives callback failures and preserves invalid UTF8 for byte reanalysis']={
-        $r=quiet -AsObject -Recall -Output {throw 'independent parser defect'} dotnet $fixture emit 18000
+        $r=quiet -AsObject -Recall -OnOutput {throw 'independent parser defect'} dotnet $fixture emit 18000
         Assert-QuietEqual $r.Outcome Failed;Assert-QuietEqual $r.Recall.RetainedBytes 18000
-        $a=Invoke-QuietRecall $r -StdoutMode Bytes -Data @{Count=0L} -Output {param($e,$r) $r.Data.Count+=$e.ByteCount}
+        $a=Invoke-QuietRecall $r -StdOutEncoding Bytes -Data @{Count=0L} -OnOutput {param($e,$r) $r.Data.Count+=$e.ByteCount}
         Assert-QuietEqual $a.Data.Count 18000
-        $bad=quiet -AsObject -Recall -Output {} dotnet $fixture invalid
+        $bad=quiet -AsObject -Recall -OnOutput {} dotnet $fixture invalid
         Assert-QuietEqual $bad.Outcome Failed
-        $fixed=Invoke-QuietRecall $bad -StdoutMode Bytes -Data @{Count=0L} -Output {param($e,$r) $r.Data.Count+=$e.ByteCount}
+        $fixed=Invoke-QuietRecall $bad -StdOutEncoding Bytes -Data @{Count=0L} -OnOutput {param($e,$r) $r.Data.Count+=$e.ByteCount}
         Assert-QuietEqual $fixed.Data.Count 1
     }
     $cases['Recall policies expose gaps and partial analysis never claims completeness']={
         foreach($policy in @('Head','Tail','HeadAndTail')){
-            $r=quiet -AsObject -Recall -RecallMaxBytes 9 -RecallPolicy $policy -StdoutMode Bytes -Output {} dotnet $fixture emit 100
+            $r=quiet -AsObject -Recall -RecallMaxBytes 9 -RecallPolicy $policy -StdOutEncoding Bytes -OnOutput {} dotnet $fixture emit 100
             Assert-QuietEqual $r.Recall.RetainedBytes 9
             Assert-QuietEqual $r.Recall.OmittedBytes 91
-            $rejected=$false;try{$null=Invoke-QuietRecall $r -Output {}}catch{$rejected=$true}
+            $rejected=$false;try{$null=Invoke-QuietRecall $r -OnOutput {}}catch{$rejected=$true}
             Assert-QuietEqual $rejected $true
-            $a=Invoke-QuietRecall $r -AllowPartial -Output {} -Complete {param($r) 99}
+            $a=Invoke-QuietRecall $r -AllowPartial -OnOutput {} -OnComplete {param($r) 99}
             Assert-QuietEqual $a.Data 99;Assert-QuietEqual $a.Completeness.Analysis $false
         }
     }
@@ -99,45 +99,45 @@ function Invoke-QuietRecallTests {
             $r.Data.Records.Add($e.Text)
         }
         $live=@{Expected=$false;WriteRejected=$false;Records=[Collections.Generic.List[string]]::new()}
-        $r=quiet -AsObject -Recall -RecordDelimiter ([string][char]0) -Data $live -Output $checkRuntime dotnet $fixture unicode
+        $r=quiet -AsObject -Recall -RecordDelimiter ([string][char]0) -Data $live -OnOutput $checkRuntime dotnet $fixture unicode
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $live.WriteRejected $true
         Assert-QuietEqual ($live.Records -join '|') 'é漢🙂|fin'
         $offline=@{Expected=$true;WriteRejected=$false;Records=[Collections.Generic.List[string]]::new()}
-        $a=Invoke-QuietRecall $r -Data $offline -Output $checkRuntime -Complete {param($r) $r.IsRecall}
+        $a=Invoke-QuietRecall $r -Data $offline -OnOutput $checkRuntime -OnComplete {param($r) $r.IsRecall}
         Assert-QuietEqual $a.Outcome Success
         Assert-QuietEqual $a.Data $true
         Assert-QuietEqual $offline.WriteRejected $true
         Assert-QuietEqual ($offline.Records -join '|') 'é漢🙂|fin'
-        $blocked=Invoke-QuietRecall $r -Output {param($e,$r) $r.WriteText('must not execute')}
+        $blocked=Invoke-QuietRecall $r -OnOutput {param($e,$r) $r.WriteText('must not execute')}
         Assert-QuietEqual $blocked.Outcome Failed
-        $blockedExit=Invoke-QuietRecall $r -Output {param($e,$r) $r.Exit(0)}
+        $blockedExit=Invoke-QuietRecall $r -OnOutput {param($e,$r) $r.Exit(0)}
         Assert-QuietEqual $blockedExit.Outcome Failed
         Assert-QuietEqual ($blockedExit.Error[0].Message -match 'ProcessControlUnavailableDuringRecall') $true
-        $nested=Invoke-QuietRecall $r -Output {$null=quiet -AsObject -Output {} dotnet --version}
+        $nested=Invoke-QuietRecall $r -OnOutput {$null=quiet -AsObject -OnOutput {} dotnet --version}
         Assert-QuietEqual $nested.Outcome Failed
-        $ignored=Invoke-QuietRecall $r -StdoutMode Bytes -RecordDelimiter $null -Output {param($e,$r) $r.MarkIgnored()}
+        $ignored=Invoke-QuietRecall $r -StdOutEncoding Bytes -RecordDelimiter $null -OnOutput {param($e,$r) $r.MarkIgnored()}
         Assert-QuietEqual ($ignored.Cursor.DeclaredIgnoredSequences.Count -gt 0) $true
     }
     $cases['Recall native failure empty timeout and cancellation retain their actual source status']={
-        $r=quiet -AsObject -Recall -Output {} dotnet $fixture fail
+        $r=quiet -AsObject -Recall -OnOutput {} dotnet $fixture fail
         Assert-QuietEqual $r.Outcome Failed;Assert-QuietEqual $r.Recall.RetainedBytes 17
-        $replayed=Invoke-QuietRecall $r -Output {}
+        $replayed=Invoke-QuietRecall $r -OnOutput {}
         Assert-QuietEqual $replayed.ExitCode 7
         Assert-QuietEqual $replayed.RequestedExitCode $null
-        $empty=quiet -AsObject -Recall -Output {} dotnet $fixture emit 0
+        $empty=quiet -AsObject -Recall -OnOutput {} dotnet $fixture emit 0
         Assert-QuietEqual $empty.Recall.Events.Count 0;Assert-QuietEqual $empty.Recall.CaptureComplete $true
-        $timeout=quiet -AsObject -Recall -TimeoutSeconds 0.2 -Output {} dotnet $fixture hang
+        $timeout=quiet -AsObject -Recall -TimeoutSeconds 0.2 -OnOutput {} dotnet $fixture hang
         Assert-QuietEqual $timeout.Outcome Timeout
         Assert-QuietEqual $timeout.Recall.SourceComplete $false
-        $cancel=quiet -AsObject -Recall -Interaction {param($r)$r.Cancel()} -Output {} dotnet $fixture hang
+        $cancel=quiet -AsObject -Recall -Interaction {param($r)$r.Cancel()} -OnOutput {} dotnet $fixture hang
         Assert-QuietEqual $cancel.Outcome Cancelled;Assert-QuietEqual $cancel.Recall.SourceComplete $false
     }
     $cases['PTY Recall retains merged terminal source status']={
-        $pty=quiet -AsObject -Recall -Transport Pty -Data @{Terminal=0} -Output {
+        $pty=quiet -AsObject -Recall -Transport Pty -Data @{Terminal=0} -OnOutput {
             param($e,$r)
             if($e.Stream -ceq 'terminal'){$r.Data.Terminal++}
-        } -StdOut {throw 'TerminalRoutedToStdOut'} -StdErr {throw 'TerminalRoutedToStdErr'} dotnet $fixture terminal
+        } -OnStdOut {throw 'TerminalRoutedToStdOut'} -OnStdErr {throw 'TerminalRoutedToStdErr'} dotnet $fixture terminal
         Assert-QuietEqual $pty.Outcome Success
         Assert-QuietEqual ($pty.Data.Terminal -gt 0) $true
         Assert-QuietEqual @($pty.Recall.Events|Where-Object Stream -NE terminal).Count 0
@@ -147,23 +147,23 @@ function Invoke-QuietRecallTests {
         $manifest=[IO.Path]::ChangeExtension($module,'.psd1')
         $manifestLiteral="'"+[Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($manifest)+"'"
         $command='Import-Module '+$manifestLiteral+' -ErrorAction Stop; '+
-            '$probe=quiet -AsObject -Complete {param($r) $r.Mode+"|"+($null -ne $r.Ui)} dotnet --version; '+
+            '$probe=quiet -AsObject -OnComplete {param($r) $r.Mode+"|"+($null -ne $r.Ui)} dotnet --version; '+
             '[Console]::WriteLine("quiet-prompt="+$probe.Data); exit'
         $pty=quiet -AsObject -Transport Pty -TimeoutSeconds 20 -Data ([Text.StringBuilder]::new()) -Interaction {
             param($r)
             $r.WriteText($command+"`r")
-        } -Output {param($e,$r) [void]$r.Data.Append($e.Text)} -FilePath ([Environment]::ProcessPath) -ArgumentList @('-NoProfile','-NoLogo')
+        } -OnOutput {param($e,$r) [void]$r.Data.Append($e.Text)} -FilePath ([Environment]::ProcessPath) -ArgumentList @('-NoProfile','-NoLogo')
         Assert-QuietEqual $pty.Outcome Success
         Assert-QuietEqual ($pty.Data.ToString() -cmatch 'quiet-prompt=User\|True') $true
     }
     $cases['Recall export import comparison fixture and reducer are independent offline tools']={
-        $r=quiet -AsObject -Recall -StdoutMode Bytes -Output {} dotnet $fixture emit 30
+        $r=quiet -AsObject -Recall -StdOutEncoding Bytes -OnOutput {} dotnet $fixture emit 30
         $path=[IO.Path]::Combine($RunDirectory,'roundtrip.qrecall');Export-QuietRecall $r $path
         $imported=Import-QuietRecall $path -MaxBytes 30
         Assert-QuietEqual $imported.CaptureId $r.Recall.CaptureId
-        $comparison=Compare-QuietRecallAnalysis $imported -First @{Output={param($e,$r) $r.Data.Count+=$e.ByteCount}} -Second @{Output={param($e,$r) $r.Data.Count+=$e.ByteCount}} -DataFactory {@{Count=0L}}
+        $comparison=Compare-QuietRecallAnalysis $imported -First @{OnOutput={param($e,$r) $r.Data.Count+=$e.ByteCount}} -Second @{OnOutput={param($e,$r) $r.Data.Count+=$e.ByteCount}} -DataFactory {@{Count=0L}}
         Assert-QuietEqual $comparison.Equal $true
-        $different=Compare-QuietRecallAnalysis $imported -First @{Complete={1}} -Second @{Complete={2}}
+        $different=Compare-QuietRecallAnalysis $imported -First @{OnComplete={1}} -Second @{OnComplete={2}}
         Assert-QuietEqual $different.Equal $false
         $destination=Export-QuietRecallFixture $r ([IO.Path]::Combine($RunDirectory,'fixture'))
         $rejected=$false;try{& ([IO.Path]::Combine($destination,'Regression.Tests.ps1'))}catch{$rejected=$true};Assert-QuietEqual $rejected $true
@@ -176,11 +176,11 @@ function Invoke-QuietRecallTests {
             foreach($iteration in 1..3){
                 $options=@();if($variant -ne 'Disabled'){$options=@('-Recall','-RecallMaxBytes',$(if($variant -eq 'All'){'All'}else{'64KiB'}))}
                 $watch=[Diagnostics.Stopwatch]::StartNew()
-                $r=quiet -AsObject @options -StdoutMode Bytes -Output {} dotnet $fixture emit 1048576
+                $r=quiet -AsObject @options -StdOutEncoding Bytes -OnOutput {} dotnet $fixture emit 1048576
                 Assert-QuietEqual $r.Outcome Success
                 $metrics.Add(@{Variant=$variant;Iteration=$iteration;ElapsedMs=$watch.Elapsed.TotalMilliseconds;Allocation=$r.Measurement.Allocation;Received=1048576;Retained=$(if($variant -eq 'Disabled'){0}else{$r.Recall.RetainedBytes});DeliveryBytes=$null})
                 if($variant -eq 'All'){
-                    $a=Invoke-QuietRecall $r -Output {}
+                    $a=Invoke-QuietRecall $r -OnOutput {}
                     $metrics.Add(@{Variant='Reanalysis';Iteration=$iteration;ElapsedMs=$a.Execution.ElapsedMs;Allocation=$a.Measurement.Allocation;Received=0;Retained=$r.Recall.RetainedBytes;DeliveryBytes=$null})
                 }
             }
@@ -191,7 +191,7 @@ function Invoke-QuietRecallTests {
     }
     $cases['SaveRecall persists all disk bytes independently of bounded memory and replays by id']={
         $root=[IO.Path]::Combine($RunDirectory,'durable-store')
-        $saved=quiet -AsObject -SaveRecall -Recall -RecallMaxBytes 1024 -RecallName 'build-é' -RecallRoot $root -StdoutMode Bytes -StderrMode Bytes -Output {} dotnet $fixture mixed 16384 2048
+        $saved=quiet -AsObject -SaveRecall -Recall -RecallMaxBytes 1024 -RecallName 'build-é' -RecallRoot $root -StdOutEncoding Bytes -StdErrEncoding Bytes -OnOutput {} dotnet $fixture mixed 16384 2048
         Assert-QuietEqual $saved.Outcome Success
         Assert-QuietEqual $saved.Recall.IsSaved $true
         Assert-QuietEqual $saved.Recall.RetainedBytes 18432
@@ -201,12 +201,12 @@ function Invoke-QuietRecallTests {
         $listed=@(Get-QuietSavedRecall -RecallRoot $root -RecallName 'build-*')
         Assert-QuietEqual $listed.Count 1;Assert-QuietEqual $listed[0].RecallId $id
         $before=Get-QuietEngine
-        $analysis=quiet -AsObject -RecallId $id -RecallRoot $root -Data @{N=0L;Argv=$null} -StdOut {
+        $analysis=quiet -AsObject -RecallId $id -RecallRoot $root -Data @{N=0L;Argv=$null} -OnStdOut {
             param($e,$r)
             if (!$r.IsRecall) { throw 'RecallIdRuntimeFlagMissing' }
             $r.Data.N+=$e.ByteCount
             $r.Data.Argv=$r.ArgvString
-        } -StdErr {param($e,$r)$r.Data.N+=$e.ByteCount} -Complete {
+        } -OnStdErr {param($e,$r)$r.Data.N+=$e.ByteCount} -OnComplete {
             param($r)
             if($r.Data.Argv -cne $r.ArgvString){throw 'ReplayCommandChanged'}
             @{Bytes=$r.Data.N;Argv=$r.ArgvString;Mode=$r.Mode}
@@ -219,7 +219,7 @@ function Invoke-QuietRecallTests {
         $delivery=Out-QuietResult $analysis|ConvertFrom-Json
         Assert-QuietEqual $delivery.Data.Final 18432
         $after=Get-QuietEngine;Assert-QuietEqual $after.Requests $before.Requests
-        $rejected=$false;try{$null=quiet -AsObject -RecallId $id -RecallRoot $root -Output {} dotnet $fixture emit 1}catch{$rejected=$true};Assert-QuietEqual $rejected $true
+        $rejected=$false;try{$null=quiet -AsObject -RecallId $id -RecallRoot $root -OnOutput {} dotnet $fixture emit 1}catch{$rejected=$true};Assert-QuietEqual $rejected $true
         $manifest=[IO.File]::ReadAllTextAsync([IO.Path]::Combine($saved.Recall.StoragePath,'manifest.json')).GetAwaiter().GetResult()
         Assert-QuietEqual $manifest.Contains('FilePath') $false
         $worker=[IO.Path]::Combine($RunDirectory,'restart-recall.ps1')
@@ -237,13 +237,13 @@ Saved identity.
 param([string]$ModulePath,[string]$Root,[string]$Id)
 $ErrorActionPreference='Stop'
 Import-Module $ModulePath
-$r=quiet -AsObject -RecallId $Id -RecallRoot $Root -Data @{N=0L} -Output {param($e,$r)$r.Data.N+=$e.ByteCount} -Complete {param($r)$r.Data.N+7}
+$r=quiet -AsObject -RecallId $Id -RecallRoot $Root -Data @{N=0L} -OnOutput {param($e,$r)$r.Data.N+=$e.ByteCount} -OnComplete {param($r)$r.Data.N+7}
 if($r.Outcome -ne 'Success' -or $null -ne $r.Execution.Native){throw 'RestartReplayFailed'}
 $r.Data|ConvertTo-Json -Compress
 '@
         [void][IO.File]::WriteAllTextAsync($worker,$code.Replace("`r`n","`n")+"`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
         $module=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1')
-        $r=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} pwsh -NoProfile -File $worker -ModulePath $module -Root $root -Id $id
+        $r=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString()|ConvertFrom-Json} pwsh -NoProfile -File $worker -ModulePath $module -Root $root -Id $id
         Assert-QuietEqual $r.Outcome Success;Assert-QuietEqual $r.Data 18439
     }
     $cases['SaveRecall host crash recovers complete records in a fresh session']={
@@ -261,31 +261,31 @@ Independent finite native producer.
 #>
 param([string]$ModulePath,[string]$Root,[string]$Fixture)
 Import-Module $ModulePath
-$null=quiet -AsObject -SaveRecall -RecallName crash -RecallRoot $Root -StdoutMode Bytes -Output {[Environment]::Exit(83)} dotnet $Fixture emit 32768
+$null=quiet -AsObject -SaveRecall -RecallName crash -RecallRoot $Root -StdOutEncoding Bytes -OnOutput {[Environment]::Exit(83)} dotnet $Fixture emit 32768
 throw 'CrashCallbackNotExecuted'
 '@
         [void][IO.File]::WriteAllTextAsync($worker,$code.Replace("`r`n","`n")+"`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
         $module=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1')
-        $crash=quiet -AsObject -Role Infrastructure -TimeoutSeconds 20 -Output {} pwsh -NoProfile -File $worker -ModulePath $module -Root $root -Fixture $fixture
+        $crash=quiet -AsObject -Role Infrastructure -TimeoutSeconds 20 -OnOutput {} pwsh -NoProfile -File $worker -ModulePath $module -Root $root -Fixture $fixture
         Assert-QuietEqual $crash.Outcome Failed
         Assert-QuietEqual $crash.Execution.Native.ExitCode 83
         $entries=@(Get-QuietSavedRecall -RecallRoot $root -RecallName crash)
         Assert-QuietEqual $entries.Count 1;Assert-QuietEqual $entries[0].State Interrupted
-        $replay=quiet -AsObject -RecallId $entries[0].RecallId -RecallRoot $root -Data @{N=0L} -Output {param($e,$r)$r.Data.N+=$e.ByteCount}
+        $replay=quiet -AsObject -RecallId $entries[0].RecallId -RecallRoot $root -Data @{N=0L} -OnOutput {param($e,$r)$r.Data.N+=$e.ByteCount}
         Assert-QuietEqual ($replay.Data.N -gt 0 -and $replay.Data.N -le 32768) $true
         Assert-QuietEqual $replay.Recall.Recovered $true
         Assert-QuietEqual $replay.Completeness.Source $false
     }
     $cases['durable transport ZIP compression reports measurements and imports by stable id']={
         $root=[IO.Path]::Combine($RunDirectory,'zip-store')
-        $r=quiet -AsObject -SaveRecall -RecallRoot $root -RecallName zipped -Zip -Compress 9 -StdoutMode Bytes -Output {} dotnet $fixture emit 65536
+        $r=quiet -AsObject -SaveRecall -RecallRoot $root -RecallName zipped -Zip -Compress 9 -StdOutEncoding Bytes -OnOutput {} dotnet $fixture emit 65536
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Recall.Transport.CompressionLevel 9
         Assert-QuietEqual ($r.Recall.Transport.Ratio -gt 0 -and $r.Recall.Transport.Ratio -lt 1) $true
         $importRoot=[IO.Path]::Combine($RunDirectory,'zip-imports')
         $imported=Import-QuietRecall $r.Recall.Transport.Path -MaxBytes All -RecallRoot $importRoot
         Assert-QuietEqual $imported.RecallId $r.Recall.RecallId
-        $analysis=Invoke-QuietRecall -RecallId $imported.RecallId -RecallRoot $importRoot -Data @{N=0L;Argv=$null} -StdOut {
+        $analysis=Invoke-QuietRecall -RecallId $imported.RecallId -RecallRoot $importRoot -Data @{N=0L;Argv=$null} -OnStdOut {
             param($e,$r)
             $r.Data.N+=$e.ByteCount
             $r.Data.Argv=$r.ArgvString
@@ -294,16 +294,16 @@ throw 'CrashCallbackNotExecuted'
         Assert-QuietEqual $analysis.Data.Argv $r.Recall.ArgvString
         $copy=Export-QuietRecall $r -Path ([IO.Path]::Combine($RunDirectory,'transport-copy.zip')) -Zip -Compress 0 -PassThru
         Assert-QuietEqual $copy.CompressionLevel 0
-        $duplicate=quiet -AsObject -SaveRecall -RecallRoot $root -RecallName zipped -Output {} dotnet $fixture emit 1
+        $duplicate=quiet -AsObject -SaveRecall -RecallRoot $root -RecallName zipped -OnOutput {} dotnet $fixture emit 1
         Assert-QuietEqual (@(Get-QuietSavedRecall -RecallRoot $root -RecallName zipped).Count) 2
         Assert-QuietEqual ($duplicate.Recall.RecallId -ne $r.Recall.RecallId) $true
     }
     $cases['disk failure remains visible while the finite native source is fully drained']={
-        $r=quiet -AsObject -SaveRecall -RecallRoot ([IO.Path]::Combine($RunDirectory,'failed-store')) -ReadBlockBytes 1024 -StdoutMode Bytes -Data @{N=0L;Calls=0} -Output {
+        $r=quiet -AsObject -SaveRecall -RecallRoot ([IO.Path]::Combine($RunDirectory,'failed-store')) -ReadBlockBytes 1024 -StdOutEncoding Bytes -Data @{N=0L;Calls=0} -OnOutput {
             param($e,$r)
             $r.Data.N+=$e.ByteCount
             if($r.Data.N -eq $e.ByteCount){[void]$r.RecallWriter.DisposeAsync().GetAwaiter().GetResult()}
-        } -Complete {param($r)$r.Data.Calls++} dotnet $fixture emit 32768
+        } -OnComplete {param($r)$r.Data.Calls++} dotnet $fixture emit 32768
         Assert-QuietEqual $r.Outcome Failed
         Assert-QuietEqual $r.Execution.Native.ExitCode 0
         Assert-QuietEqual $r.Data.N 32768;Assert-QuietEqual $r.Data.Calls 1

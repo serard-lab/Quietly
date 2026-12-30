@@ -43,7 +43,7 @@ function Invoke-QuietGitRepositoryMutation {
     $trackRefs=$Request.Name -cin @('switch','reset','merge','rebase','cherry-pick','revert')
     $refsBefore=if($trackRefs){Read-QuietGitReferences $Runtime $Prefix}else{$null}
     if($trackRefs -and ($refsBefore.Outcome -ne 'Success' -or !$refsBefore.Completeness.Source -or !$refsBefore.Completeness.Analysis)){throw 'InitialReferencesUnavailable: operation was not executed.'}
-    $native=Invoke-QuietGitNative $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) -Data $null -Output {param($e,$r)} -Complete {param($r)}
+    $native=Invoke-QuietGitNative $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) -Data $null -OnOutput {param($e,$r)} -OnComplete {param($r)}
     $after=Read-QuietGitWorkingState $Runtime $Prefix
     $refsAfter=if($trackRefs){Read-QuietGitReferences $Runtime $Prefix}else{$null}
     $available=$after.Outcome -eq 'Success' -and $after.Completeness.Source -and $after.Completeness.Analysis
@@ -116,7 +116,7 @@ function Invoke-QuietGitRemote {
     if(!$Binding.Subcommand -and !$Binding.Operands.Count){$r=Read-QuietGitRemotes $Runtime $Prefix -Role Business;return $r.Data}
     if($Binding.Subcommand -cin @('get-url','show')){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('remote')+@($Request.Arguments)) remote}
     $before=Read-QuietGitRemotes $Runtime $Prefix
-    $native=Invoke-QuietGitNative $Runtime ($Prefix+@('remote')+@($Request.Arguments)) -Data $null -Output {param($e,$r)} -Complete {param($r)}
+    $native=Invoke-QuietGitNative $Runtime ($Prefix+@('remote')+@($Request.Arguments)) -Data $null -OnOutput {param($e,$r)} -OnComplete {param($r)}
     $after=Read-QuietGitRemotes $Runtime $Prefix
     return @{Command='remote';Subcommand=$Binding.Subcommand;GitVersion=$Runtime.State.DetectedVersion;ExitCode=$native.Execution.Native.ExitCode;Before=$before.Data.Remotes;After=$after.Data.Remotes;Observation=@{BeforeAvailable=($before.Outcome -eq 'Success');AfterAvailable=($after.Outcome -eq 'Success');Scope='Non-atomic local remote configuration only; remote refs are not inferred.'}}
 }
@@ -140,7 +140,7 @@ function Invoke-QuietGitConfig {
     $get=$sub -ceq 'get' -or '--get' -cin $flags -or '--get-all' -cin $flags -or (!$sub -and !$write -and !$list -and $Binding.Operands.Count -eq 1)
     if(!$sub -and !$list -and !$get -and $Binding.Operands.Count -ge 2){$write=$true}
     if($write){
-        $native=Invoke-QuietGitNative $Runtime ($Prefix+@('config')+@($Request.Arguments)) -Data $null -Output {param($e,$r)} -Complete {param($r)}
+        $native=Invoke-QuietGitNative $Runtime ($Prefix+@('config')+@($Request.Arguments)) -Data $null -OnOutput {param($e,$r)} -OnComplete {param($r)}
         return @{Command='config';GitVersion=$Runtime.State.DetectedVersion;ExitCode=$native.Execution.Native.ExitCode;Operation='Write';OperationOutcome=$native.Outcome;Scope='Requested native config write only; values are not echoed and effective settings are not inferred.'}
     }
     if((!$list -and !$get) -or @($flags|Where-Object {$_ -cin @('--show-origin','--show-scope','--name-only','--get-regexp','--get-urlmatch','--get-color','--get-colorbool')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('config')+@($Request.Arguments)) config -Delimiter $(if('-z' -cin $flags -or '--null' -cin $flags){0}else{10})}
@@ -168,7 +168,7 @@ function Invoke-QuietGitCreate {
     Git global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $native=Invoke-QuietGitNative $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) -Data $null -Output {param($e,$r)} -Complete {param($r)}
+    $native=Invoke-QuietGitNative $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) -Data $null -OnOutput {param($e,$r)} -OnComplete {param($r)}
     $operands=@($Binding.Operands)
     $destination=if($Request.Name -eq 'init'){if($operands.Count){$operands[-1]}else{'.'}}elseif($operands.Count -eq 2){$operands[-1]}else{$null}
     $identity=$null

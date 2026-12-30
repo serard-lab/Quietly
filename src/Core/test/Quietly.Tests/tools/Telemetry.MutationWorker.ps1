@@ -32,14 +32,14 @@ function Invoke-TelemetryCase {
 }
 try{
     Invoke-TelemetryCase 'AsObject and new Complete object expose inclusive allocation intervals' {
-        $r=quiet -AsObject -C allocated -Complete {param($runtime)[pscustomobject]@{Buffer=[byte[]]::new(65536)}} $dotnet $Fixture emit 8192
+        $r=quiet -AsObject -C allocated -OnComplete {param($runtime)[pscustomobject]@{Buffer=[byte[]]::new(65536)}} $dotnet $Fixture emit 8192
         if($r.Outcome -ne 'Success' -or $r.Measurement.Allocation.Status -ne 'Measured' -or $r.Measurement.CompleteAllocation.AllocatedBytes -lt 65536 -or $r.Measurement.Allocation.AllocatedBytes -lt $r.Measurement.CompleteAllocation.AllocatedBytes){throw 'AllocationIntervalMissing'}
         if($r.Measurement.OutputBytes -ne $null -or $r.Measurement.ReductionBytes -ne $null){throw 'AsObjectInventedDeliverySize'}
         $report=Get-QuietlyGain -C allocated -AsObject
         if($report.RootInvocationAllocatedBytes -ne $r.Measurement.Allocation.AllocatedBytes -or $report.RootCompleteAllocatedBytes -ne $r.Measurement.CompleteAllocation.AllocatedBytes){throw 'AllocationPersistenceMissing'}
     }
     Invoke-TelemetryCase 'actual delivery uses native bytes and resets the local reduction' {
-        $r=quiet -AsObject -Data @{Count=1} -Output {param($event,$runtime)} $dotnet $Fixture emit 8192
+        $r=quiet -AsObject -Data @{Count=1} -OnOutput {param($event,$runtime)} $dotnet $Fixture emit 8192
         $text=Out-QuietResult $r
         if($r.Measurement.ReductionBytes -ne 8192-[Text.Encoding]::UTF8.GetByteCount($text)){throw 'LocalDeliveryReductionChanged'}
     }

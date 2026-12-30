@@ -78,10 +78,10 @@ Writes explicitly requested blob output as an owned business artifact, not an en
     $file=[IO.FileStream]::new($path,$fileOptions)
     $hash=[Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
     $sink=@{File=$file;Hash=$hash;Bytes=0L;Path=$path;OwnerId=$owner;Object=$Object}
-    $r=Invoke-QuietGitNative $Runtime $Arguments -StdoutMode Bytes -StderrMode Bytes -Data $sink -Output {
+    $r=Invoke-QuietGitNative $Runtime $Arguments -StdOutEncoding Bytes -StdErrEncoding Bytes -Data $sink -OnOutput {
         param($e,$r)
         if($e.Stream -eq 'stdout'){[void]$r.Data.File.WriteAsync($e.Bytes,0,$e.Bytes.Length).GetAwaiter().GetResult();$r.Data.Hash.AppendData($e.Bytes);$r.Data.Bytes+=$e.Bytes.Length}
-    } -Complete {
+    } -OnComplete {
         param($r)
         [void]$r.Data.File.FlushAsync().GetAwaiter().GetResult()
         @{Command='show';ObjectType='blob';Expression=$r.Data.Object;OutputMode='Artifact';Artifact=@{Kind='Git.RequestedShowOutput';Path=$r.Data.Path;OwnerId=$r.Data.OwnerId;Bytes=$r.Data.Bytes;SHA256=[Convert]::ToHexString($r.Data.Hash.GetHashAndReset());Complete=($r.Execution.SourceComplete -and $r.AnalysisComplete);Representation='Exact requested git show output; transformations, if requested, are preserved.'}}
