@@ -245,6 +245,10 @@ internal static class RecallDurableCases
                 string directory = await Directory(manifest);
                 await RejectAsync(() => RecallStore.OpenDirectoryAsync(directory));
             }
+            bool refused = false;
+            try { JsonSerializer.Serialize(settings, new JsonSerializerOptions { Converters = { new RecallModeSettingsConverter() } }); }
+            catch (NotSupportedException) { refused = true; }
+            Require(refused, "The former names were written");
         });
 
         await test("Recall rejects oversized argv before creating a journal", async () =>

@@ -249,8 +249,12 @@ public sealed partial class QuietRuntime
 
     /// <summary>Reads the blocks of one event handler option, which needs at least one.</summary>
     /// <param name="value">Raw argument of -OnOutput, -OnStdOut, -OnStdErr or -OnComplete.</param>
-    internal static ScriptBlock[] NormalizeHandlers(object? value) =>
-        NormalizeBlocks(value, "CallbackMustBeScriptBlock") is { Length: > 0 } blocks ? blocks : throw new InvalidOperationException("CallbackMustBeScriptBlock");
+    internal static ScriptBlock[] NormalizeHandlers(object? value)
+    {
+        const string code = "CallbackMustBeScriptBlock";
+        ScriptBlock[] blocks = NormalizeBlocks(value, code);
+        return blocks.Length > 0 ? blocks : throw new InvalidOperationException(code);
+    }
 
     /// <summary>Accepts a single ScriptBlock or a sequence of ScriptBlock values; rejects anything else.</summary>
     /// <param name="value">Raw option value.</param>

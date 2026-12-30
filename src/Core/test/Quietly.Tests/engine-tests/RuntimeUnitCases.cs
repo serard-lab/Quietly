@@ -97,6 +97,7 @@ internal static class RuntimeUnitCases
             var settings = RuntimeCmdlet.RecallSettings(new Hashtable { ["StdOutEncoding"] = "Utf8", ["StdErrEncoding"] = "Bytes", ["RecordDelimiter"] = ";", ["MaxRecordBytes"] = 5 });
             Require(settings == new RecallAnalysisSettings("Utf8", "Bytes", ";", 5), "Recall settings: " + settings);
             Require(RuntimeCmdlet.RecallSettings(new Hashtable { ["StdOutEncoding"] = "Utf16", ["StdErrEncoding"] = "Other", ["MaxRecordBytes"] = 1 }) == new RecallAnalysisSettings("Utf16", "Utf8", null, 1), "Default recall settings");
+            Require(RuntimeCmdlet.RecallSettings(new Hashtable { ["StdErrEncoding"] = "Bytes", ["MaxRecordBytes"] = 1 }) == new RecallAnalysisSettings("Utf8", "Bytes", null, 1), "Default stdout recall setting");
             return Task.CompletedTask;
         });
 

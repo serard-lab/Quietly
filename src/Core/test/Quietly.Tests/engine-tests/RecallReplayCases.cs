@@ -274,8 +274,8 @@ internal static class RecallReplayCases
             RecallReplayOptions given = RecallReplayOptions.Parse(new Hashtable { ["Data"] = 3, ["State"] = state, ["RecordDelimiter"] = ";", ["AllowPartial"] = false });
             Require(Equals(given.Data, 3) && ReferenceEquals(given.State, state) && given.RecordDelimiter == ";" && !given.AllowPartial, "ReplayOptionsGiven");
             ScriptBlock block = ScriptBlock.Create("1");
-            RecallReplayOptions streams = RecallReplayOptions.Parse(new Hashtable { ["OnStdOut"] = block, ["OnStdErr"] = block, ["Encoding"] = "bytes", ["StdErrEncoding"] = "utf16", ["MaxRecordBytes"] = 1 });
-            Require(streams.OnStdOut!.Single() == block && streams.OnStdErr!.Single() == block && streams.OnOutput is null && streams.OnComplete is null && streams.StdOutEncoding == "Bytes" && streams.StdErrEncoding == "Utf16" && streams.MaxRecordBytes == 1 && streams.Data is null, "ReplayStreamOptionsParsed");
+            RecallReplayOptions streams = RecallReplayOptions.Parse(new Hashtable { ["OnStdOut"] = block, ["OnStdErr"] = block, ["Encoding"] = "bytes", ["StdErrEncoding"] = "utf16", ["MaxRecordBytes"] = 1, ["Projection"] = block });
+            Require(streams.OnStdOut!.Single() == block && streams.OnStdErr!.Single() == block && streams.OnOutput is null && streams.OnComplete is null && streams.StdOutEncoding == "Bytes" && streams.StdErrEncoding == "Utf16" && streams.MaxRecordBytes == 1 && streams.Data is null && streams.Projection == block, "ReplayStreamOptionsParsed");
             Require(RecallReplayOptions.Parse(new Hashtable { ["MaxRecordBytes"] = (long)int.MaxValue }).MaxRecordBytes == int.MaxValue, "The largest framing budget was refused");
             return Task.CompletedTask;
         });
