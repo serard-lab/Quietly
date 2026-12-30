@@ -81,6 +81,12 @@ Describe 'Resolve-QuietScriptsTestLocation' {
     }
 }
 
+Describe 'Test-QuietScriptsTestLocationWindowsHost' {
+    It 'tells whether this process runs on Windows' {
+        & $script:runnerModule { Test-QuietScriptsTestLocationWindowsHost } | Should -Be $IsWindows
+    }
+}
+
 Describe 'Get-QuietScriptsTestSkippedSelection' {
     It 'selects the skipped tests by file and escaped full name' {
         $report = [IO.Path]::Combine($TestDrive, 'skipped-report.json')
