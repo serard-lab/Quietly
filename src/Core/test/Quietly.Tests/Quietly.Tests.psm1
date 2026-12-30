@@ -711,7 +711,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
             $batch=Invoke-QuietTestCaseWorkers -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Cases $stage.Cases.ToArray() -MaxConcurrency $plan.MaxConcurrency -StopOnFirstFailure:$stopOnFirst -SkipTty:($env:QUIETLY_TEST_SKIP_TTY -ceq '1') -ExpectedRuntimeIdentifier $env:QUIETLY_TEST_EXPECT_RID -OnCase {
                 param($name,$caseState,$caseResult)
                 if($caseState -ceq 'Passed'){$counts.Passed++}elseif($caseState -ceq 'Failed'){$counts.Failed++}
-                if($OnProgress){& $OnProgress ('['+$caseMetadata[$name].TestKind+'] '+$name) $caseState $counts.Passed $counts.Failed}
+                if($OnProgress){& $OnProgress ('['+$caseMetadata[$name].TestKind+'] '+$name) $caseState $counts.Passed $counts.Failed $caseResult.PSObject.Properties['Error']?.Value}
             }
             $passed=$counts.Passed;$failed=$counts.Failed
             foreach($item in $batch.Cases){
@@ -731,7 +731,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
             $failure=$null
             try{$null=& $cases[$name];$passed++;$state='Passed'}catch{$failed++;$state='Failed';$failure=$_.Exception.Message}
             $results.Add([pscustomobject]@{Name=$name;State=$state;Error=$failure;TestKind=$metadata.TestKind;Dependencies=@($metadata.Dependencies);ExecutionMode=if($caseWorker){'CaseWorker'}else{$plannedCase.Mode}})
-            if($OnProgress){& $OnProgress $progressName $state $passed $failed}
+            if($OnProgress){& $OnProgress $progressName $state $passed $failed $failure}
             if($state -eq 'Failed' -and $stopOnFirst){$stoppedAt="stopped at case $($passed+$failed) of $($cases.Count)"}
         }
     }

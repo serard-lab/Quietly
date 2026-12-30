@@ -115,8 +115,12 @@ Describe 'New-QuietReportStream and Read-QuietReportStream' {
     }
 
     It 'bounds MaxLines between 1 and 100' {
-        {Read-QuietReportStream -State $state -MaxLines 0}|Should -Throw
-        {Read-QuietReportStream -State $state -MaxLines 101}|Should -Throw
+        {Read-QuietReportStream -State $state -MaxLines 0}|Should -Throw -ErrorId 'ParameterArgumentValidationError,Read-QuietReportStream'
+        {Read-QuietReportStream -State $state -MaxLines 101}|Should -Throw -ErrorId 'ParameterArgumentValidationError,Read-QuietReportStream'
+        & $script:append $path (& $script:utf8 (((1..101|ForEach-Object {"line $_"}) -join "`n")+"`n"))
+        $lines=Read-QuietReportStream -State $state -MaxLines 100
+        $lines.Count|Should -Be 100
+        $lines[0]|Should -BeExactly 'line 2'
     }
 }
 
@@ -133,5 +137,25 @@ Describe 'Format-QuietReportMarks' {
     It 'returns a line without a mark unchanged' {
         Format-QuietReportMarks -Line '[a][?][t] plain' | Should -BeExactly '[a][?][t] plain'
         Format-QuietReportMarks -Line '' | Should -BeExactly ''
+    }
+}
+
+Describe 'Format-QuietTestCaseFailure' {
+    It 'joins the cross, the case name and the message' {
+        Format-QuietTestCaseFailure -Name '[Unit] a case' -Message 'Expected 1, got 2' | Should -BeExactly ([char]0x2717+' [Unit] a case: Expected 1, got 2')
+    }
+
+    It 'keeps a message on one line and drops its control characters' {
+        $line=Format-QuietTestCaseFailure -Name 'a' -Message "`r`n one`r`n`ttwo$([char]27)[31m three `n"
+        [string]::Equals($line,[char]0x2717+' a: one two [31m three',[StringComparison]::Ordinal) | Should -BeTrue -Because $line
+    }
+
+    It 'says that a failure has no message: <Label>' -ForEach @(@{Label='null';Message=$null},@{Label='empty';Message=''},@{Label='blank';Message=" `n "}) {
+        Format-QuietTestCaseFailure -Name 'a' -Message $Message | Should -BeExactly ([char]0x2717+' a: no message')
+    }
+
+    It 'keeps 1,000 characters whole and clips a longer message' {
+        Format-QuietTestCaseFailure -Name 'a' -Message ('x'*1000) | Should -BeExactly ([char]0x2717+' a: '+'x'*1000)
+        Format-QuietTestCaseFailure -Name 'a' -Message ('^'+'x'*1000) | Should -BeExactly ([char]0x2717+' a: ^'+'x'*999+[char]0x2026)
     }
 }

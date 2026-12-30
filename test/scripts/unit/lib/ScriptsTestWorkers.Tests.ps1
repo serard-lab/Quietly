@@ -198,6 +198,7 @@ Describe 'Invoke-QuietScriptsParallelTestWorker in process' {
                 foreach ($shard in $shards) {
                     $done++; & $OnShard $shard $done $shards.Count
                     if ($done -eq 1) { $script:liveFinished = [IO.File]::ReadAllText($statusPath) | ConvertFrom-Json }
+                    if ($done -eq 2) { $script:liveCrashed = [IO.File]::ReadAllText($statusPath) | ConvertFrom-Json }
                 }
                 $shards
             }
@@ -331,6 +332,13 @@ Describe 'Invoke-QuietScriptsParallelTestWorker in process' {
         $liveFirst.Case | Should -BeExactly '3/2+ test(s) run; 0/2 work item(s) finished'
         @($liveFinished.Counters.PSObject.Properties.Value) | Should -Be @(3, 2, 4, 0, '1/2') -Because 'the saved report of a finished item counts its failed and skipped tests'
         $liveFinished.Case | Should -BeExactly '9/2 test(s) run; 1/2 work item(s) finished'
+    }
+
+    It 'counts an item whose worker died as one failure in the run status' {
+        $null = Invoke-QuietTestRunnerWorker -Module $runnerModule -Root $TestDrive 'Invoke-QuietScriptsParallelTestWorker' @{} $parallel
+        $liveCrashed.Passed, $liveCrashed.Failed | Should -Be @(2, 1) -Because 'a dead worker saved no report to count'
+        @($liveCrashed.Counters.PSObject.Properties.Value) | Should -Be @(2, 1, 0, 1, '2/2')
+        $liveCrashed.Case | Should -BeExactly '3/2 test(s) run; 2/2 work item(s) finished'
     }
 
     It 'records each file''s duration to the millisecond' {

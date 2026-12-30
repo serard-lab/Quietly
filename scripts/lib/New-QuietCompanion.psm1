@@ -213,7 +213,7 @@ function __RUNNER__ {
     .PARAMETER WorkspaceRoot
     Quietly checkout providing the imported modules.
     .PARAMETER OnProgress
-    Optional progress callback receiving the case, state, passed and failed counts.
+    Optional progress callback receiving the case, state, passed and failed counts, then the message of a failed case.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$WorkspaceRoot, [scriptblock]$OnProgress)
@@ -251,7 +251,7 @@ function __RUNNER__ {
             $errorText = $_.ToString()
             $failed++
         }
-        if ($OnProgress) { $null = & $OnProgress $label $state $passed $failed }
+        if ($OnProgress) { $null = & $OnProgress $label $state $passed $failed $errorText }
         [pscustomobject]@{Name=$caseName; State=$state; Error=$errorText; TestKind=$caseMetadata[$caseName].TestKind; Dependencies=$caseMetadata[$caseName].Dependencies}
     }
     if (!$passed -and !$failed) { throw 'CompanionTestCaseNotFound' }

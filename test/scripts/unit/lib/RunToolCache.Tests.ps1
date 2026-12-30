@@ -305,6 +305,11 @@ Describe 'run tool cache lock' {
         & $module { param($path,$value) Exit-QuietRunToolCacheLock -Path $path -Stream $value } $lockPath $stream
         @($script:waits)|Should -Be @(250,250)
     }
+    It 'waits up to ten minutes when the caller gives no timeout' {
+        # No clock is injected and a real wait would last ten minutes: the declared default is evaluated instead.
+        $timeout=& $script:library {(Get-Command Enter-QuietRunToolCacheLock).ScriptBlock.Ast.Body.ParamBlock.Parameters|Where-Object {$_.Name.VariablePath.UserPath -ceq 'TimeoutSeconds'}}
+        $timeout.DefaultValue.SafeGetValue()|Should -Be 600
+    }
     It 'pauses for the duration it is given' {
         $clock=[Diagnostics.Stopwatch]::StartNew()
         & $script:library {Wait-QuietRunToolCacheLock -Milliseconds 60}

@@ -409,6 +409,22 @@ Describe 'Freshness of the PR CI receipt' {
         {Read-QuietPullRequestCiSnapshot $root 'example/Quietly' 7} | Should -Throw '*PullRequestCiSnapshotUnavailable*'
     }
 
+    It 'refuses <Case> before any GitHub request' -ForEach @(
+        @{Case='a repository without an owner';Repository='Quietly';Number=7}
+        @{Case='a repository with a third segment';Repository='example/Quietly/pulls';Number=7}
+        @{Case='a repository with a space';Repository='example/Qui etly';Number=7}
+        @{Case='a repository with a trailing newline';Repository="example/Quietly`n";Number=7}
+        @{Case='the number zero';Repository='example/Quietly';Number=0}
+    ) {
+        {Read-QuietPullRequestCiSnapshot $root $Repository $Number} | Should -Throw -ErrorId 'ParameterArgumentValidationError,Read-QuietPullRequestCiSnapshot'
+        Should -Invoke Invoke-QuietPullRequestTool -ModuleName PullRequestCi -Exactly -Times 0
+    }
+
+    It 'reads the first pull request of a repository' {
+        $adapter={param($arguments) ConvertTo-Json -Depth 5 @{number=1;state='open';draft=$false;body='';merge_commit_sha='c'*40;head=@{sha='a'*40;ref='chore/work'};base=@{sha='b'*40;ref='develop'}}}
+        (Read-QuietPullRequestCiSnapshot $root 'example/Quietly' 1 -GitHubCommand $adapter).number | Should -Be 1
+    }
+
     It 'accepts the object names of a SHA-256 repository' {
         $script:head='a'*64;$script:base='b'*64;$script:merge='c'*64
         $snapshot=Read-QuietPullRequestCiSnapshot $root 'example/Quietly' 7

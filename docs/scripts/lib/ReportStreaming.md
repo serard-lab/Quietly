@@ -11,7 +11,7 @@ Located at `scripts/lib/ReportStreaming.psm1`. Load with `Import-Module ([IO.Pat
 Explicit export surface:
 
 ```powershell
-Export-ModuleMember -Function 'New-QuietReportStream','Read-QuietReportStream','Format-QuietReportMarks'
+Export-ModuleMember -Function 'New-QuietReportStream','Read-QuietReportStream','Format-QuietReportMarks','Format-QuietTestCaseFailure'
 ```
 
 
@@ -21,7 +21,7 @@ imported; create `New-QuietReportStream -Path <run-owned-log>`; poll `Read-Quiet
 
 ## Dependencies and effects
 
-Reads at most 64 KiB per poll with incremental strict UTF-8 decoding; keeps a bounded line tail and partial record. Does not write or start a process. Watch-Tests and Wait-WorkspaceWorker share this implementation. `Format-QuietReportMarks -Line` colors the test marks of a line for a terminal: `✓` green, `✗` red, `∞` gray, each followed by a reset. Both callers apply it only on a terminal, so logs, redirected output and CI artifacts keep plain lines.
+Reads at most 64 KiB per poll with incremental strict UTF-8 decoding; keeps a bounded line tail and partial record. Does not write or start a process. Watch-Tests and Wait-WorkspaceWorker share this implementation. `Format-QuietReportMarks -Line` colors the test marks of a line for a terminal: `✓` green, `✗` red, `∞` gray, each followed by a reset. Both callers apply it only on a terminal, so logs, redirected output and CI artifacts keep plain lines. `Format-QuietTestCaseFailure -Name -Message` describes one failed case as `✗ <name>: <message>`, on one line, with at most 1,000 characters of message; [Invoke-TestWorker.ps1](../Invoke-TestWorker.md) prints it.
 
 ## Critical review and verdict
 

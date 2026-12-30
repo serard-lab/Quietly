@@ -44,18 +44,16 @@ function Read-QuietContainerConfigurationFile {
         $Value}
     foreach($key in $document.Keys){
         switch -CaseSensitive ($key){
-            'schema'{}
+            'schema'{continue}
             'runtime'{$settings.Runtime=& $choice 'runtime' $document[$key] @('auto','podman','docker','none')}
-            'machine'{
-                # Empty keeps Podman's default connection; otherwise a Podman machine name.
-                $value=$document[$key]
+            # Empty keeps Podman's default connection; otherwise a Podman machine name.
+            'machine'{$value=$document[$key]
                 if($null -eq $value){$value=''}
                 # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern lists both cases of every letter it accepts (A-Za-z), so ignoring case matches the same names.
                 if($value -isnot [string] -or $value -cnotmatch '\A([A-Za-z0-9][A-Za-z0-9._-]*)?\z'){throw ('ContainerConfigurationValueInvalid: '+$name+': machine must be a Podman machine name')}
                 $settings.Machine=$value
             }
-            'scriptsTests'{
-                $section=$document[$key]
+            'scriptsTests'{$section=$document[$key]
                 if($section -isnot [Collections.IDictionary]){throw ('ContainerConfigurationValueInvalid: '+$name+': scriptsTests must be a mapping')}
                 $tests=[ordered]@{}
                 foreach($field in $section.Keys){
@@ -63,16 +61,14 @@ function Read-QuietContainerConfigurationFile {
                     switch -CaseSensitive ($field){
                         'location'{$tests.Location=& $choice 'scriptsTests.location' $value @('auto','host','container')}
                         'quietly'{$tests.Quietly=& $choice 'scriptsTests.quietly' $value @('auto','on','off')}
-                        'image'{
-                            # Empty keeps the default image; otherwise a plain reference, optionally pinned by digest.
-                            if($null -eq $value){$value=''}
+                        # Empty keeps the default image; otherwise a plain reference, optionally pinned by digest.
+                        'image'{if($null -eq $value){$value=''}
                             if($value -isnot [string] -or $value -cnotmatch '\A([a-z0-9][a-z0-9._/:-]*(@sha256:[a-f0-9]{64})?)?\z'){throw ('ContainerConfigurationValueInvalid: '+$name+': scriptsTests.image must be an image reference')}
                             $tests.Image=$value
                         }
-                        'throttleLimit'{
-                            # A plain decimal integer: the YAML reader returns every scalar as text, quoted or not.
-                            # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern holds digits only, which have no case.
-                            if($value -isnot [string] -or $value -cnotmatch '\A(0|[1-9][0-9]?)\z' -or [int]$value -gt 64){throw ('ContainerConfigurationValueInvalid: '+$name+': scriptsTests.throttleLimit must be an integer from 0 to 64')}
+                        # A plain decimal integer: the YAML reader returns every scalar as text, quoted or not.
+                        # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern holds digits only, which have no case.
+                        'throttleLimit'{if($value -isnot [string] -or $value -cnotmatch '\A(0|[1-9][0-9]?)\z' -or [int]$value -gt 64){throw ('ContainerConfigurationValueInvalid: '+$name+': scriptsTests.throttleLimit must be an integer from 0 to 64')}
                             $tests.ThrottleLimit=[int]$value
                         }
                         default{throw ('ContainerConfigurationKeyUnknown: '+$name+': scriptsTests.'+$field)}

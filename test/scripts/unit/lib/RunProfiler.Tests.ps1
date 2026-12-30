@@ -125,6 +125,12 @@ Describe 'Invoke-RunProfiled' {
         $rows[1].Text|Should -BeExactly (('z'*199)+'…')
     }
 
+    It 'refuses <Case> as a label, which names the report file' -ForEach @(
+        @{Case='a path';Label='../Box'},@{Case='a space';Label='a b'},@{Case='81 characters';Label='x'*81},@{Case='a trailing newline';Label="Box`n"}
+    ) {
+        {Invoke-RunProfiled -ScriptBlock {} -OutputDirectory $TestDrive -Label $Label -ProfilerModulePath 'unused.psd1'}|Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-RunProfiled'
+    }
+
     It 'fails without a trace and counts the failure' {
         $manifest=New-TestProfilerModule "'no trace'"
         $logger=New-TestLogger
