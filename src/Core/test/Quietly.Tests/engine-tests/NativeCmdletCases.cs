@@ -393,11 +393,22 @@ internal static class NativeCmdletCases
                 string blocked = Path.Combine(directory, "blocked-root");
                 File.WriteAllText(blocked, "a file where the recall root would be");
                 string unused = Path.Combine(directory, "unused.log");
-                Reset(runspace);
-                try { Native(runspace, "echo", "'-SaveRecall','-RecallRoot',$args[1],'-LogFile',$args[2],'-OnComplete',{ [void]$global:quietNative.Add('ran') }", blocked, unused); throw new InvalidOperationException("A recall was created under a file"); }
-                catch (Exception error) when (error is not InvalidOperationException { Message: "A recall was created under a file" }) { }
-                Require(Collected(runspace).Count == 0, "A call without its recall ran");
+                string Blocked(string options)
+                {
+                    Reset(runspace);
+                    try { Native(runspace, "echo", options + "'-SaveRecall','-RecallRoot',$args[1],'-OnComplete',{ [void]$global:quietNative.Add('ran') }", blocked, unused); }
+                    catch (Exception error)
+                    {
+                        Require(Collected(runspace).Count == 0, "A call without its recall ran");
+                        return error.Message;
+                    }
+                    throw new InvalidOperationException("A recall was created under a file");
+                }
+                string logged = Blocked("'-LogFile',$args[2],");
                 using (new FileStream(unused, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                // The same failure reaches a caller that asked for no log.
+                string plain = Blocked("");
+                Require(logged == plain, "The failure of the recall depends on the log: " + logged + " / " + plain);
                 return Task.CompletedTask;
             });
 
@@ -427,12 +438,13 @@ internal static class NativeCmdletCases
             {
                 DeliveryCmdletCases.Script(runspace, "param($command) $global:quietChild = $command; Register-QuietHandler 'probe-log' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
                     + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) foreach ($call in @(@('first','Business'),@('watched','Observation'),@('second','Business'))) { "
-                    + "$null = $rt.InvokeCompanionCommand(@{Arguments=@($global:quietStub) + $call[0];Options=@{Role=$call[1];SuccessExitCodes=@(7);OnStdOut={}}}) }; 'served'}}", [StubCommand("echo")]);
+                    + "$null = $rt.InvokeCompanionCommand(@{Arguments=@($global:quietStub) + $call[0];Options=@{Role=$call[1];SuccessExitCodes=@(7);OnStdOut={param($e,$r) $r.Request.LogFile = 'named by a callback'}}}) }; 'served'}}", [StubCommand("echo")]);
                 try
                 {
                     string served = Path.Combine(directory, "handler.log");
                     PSObject result = DeliveryCmdletCases.Script(runspace, "param($path, $log) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='probe-log';LogFile=$log}", EngineCaseHost.FileName, served).Single();
                     string text = File.ReadAllText(served);
+                    // Its business calls name a file in their request once they run: they opened none, so they close none.
                     Require(Text(result, "Outcome") == "Success" && Text(result, "Data") == "served", "A handler-served call with a log: " + Dump(result));
                     Require(text.Contains("\"Arguments\":[\"first\"]", StringComparison.Ordinal) && text.Contains("\"Arguments\":[\"second\"]", StringComparison.Ordinal) && !text.Contains("\"Arguments\":[\"watched\"]", StringComparison.Ordinal),
                         "The log of a handler-served call: " + text);
@@ -841,6 +853,8 @@ internal static class NativeCmdletCases
                         + "';VersionRange='*';TestVersion={param($v) [void]$global:quietNative.Add('version=' + $v); $true};ProbeFactory={param($rt) $global:quietProbes++; "
                         + "@{Arguments=@($global:quietStub) + 'qv=9z4k';Options=@{Role='Probe';SuccessExitCodes=@(7);RecordDelimiter='LF';Data=@{};"
                         + "OnStdOut={param($e,$c) if ($e.Text -match 'qv=([^\"]+)') { $c.Data.V = $Matches[1] }};OnComplete={param($c) $c.Data.V}}}};Execute={param($rt) 'served'}}");
+                DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'probe-object' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
+                    + "';VersionRange='*';TestVersion={param($v) [void]$global:quietNative.Add('version=' + $v.GetType().Name + ':' + $v); $true};Probe={[version]'2.0'};Execute={param($rt) 'served'}}");
                 (PSObject Result, string Versions, int Probes) Call(string id, string value)
                 {
                     Reset(runspace);
@@ -867,8 +881,10 @@ internal static class NativeCmdletCases
                     var whole = Call("probe-whole", "zz-absent-9");
                     var reused = Call("probe-whole", "");
                     Require(whole.Versions == "version=9z4k" && whole.Probes == 3 && reused.Versions == "version=9z4k" && reused.Probes == 3, "A version probed whole under a redaction: " + whole.Probes + " then " + reused.Probes);
+                    // Only a text is masked: a version of another type reaches the handler as the probe returned it.
+                    Require(Call("probe-object", "2.0").Versions == "version=Version:2.0", "A version that is no text under a redaction");
                 }
-                finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-masked; Unregister-QuietHandler probe-whole; $global:quietProbes = $null"); }
+                finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-masked; Unregister-QuietHandler probe-whole; Unregister-QuietHandler probe-object; $global:quietProbes = $null"); }
                 return Task.CompletedTask;
             });
 

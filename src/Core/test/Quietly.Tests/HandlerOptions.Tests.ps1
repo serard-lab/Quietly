@@ -15,7 +15,8 @@ function Test-QuietHandlerOptions {
     #>
     param([string]$Fixture,[string]$Dotnet,[string]$RunDirectory)
 
-    $root=[IO.Path]::Combine($RunDirectory,'handler-options')
+    # Normalized: a run directory may mix separators, and the paths Core hands over do not.
+    $root=[IO.Path]::GetFullPath([IO.Path]::Combine($RunDirectory,'handler-options'))
     [void][IO.Directory]::CreateDirectory($root)
     $id='test-handler-options'
     # What the handler saw: the caller's runtime, and the runtime of the call it made.

@@ -220,7 +220,7 @@ public sealed partial class QuietRuntime
         for (Exception? current = error; current is not null; current = current.InnerException)
             if (current is RedactionException refusal) return refusal.Message;
         if (error is InvalidOperationException { Message: "CallbackUnexpectedOutput" or "CallbackMustBeScriptBlock" }) return error.Message;
-        int line = error is RuntimeException { ErrorRecord.InvocationInfo: { } position } ? position.ScriptLineNumber : 0;
+        int line = error is RuntimeException script && script.ErrorRecord.InvocationInfo is { } position ? position.ScriptLineNumber : 0;
         return error.GetType().Name + (line > 0 ? " at script line " + line.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") + "; its message is withheld.";
     }
 

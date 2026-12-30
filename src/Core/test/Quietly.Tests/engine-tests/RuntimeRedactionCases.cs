@@ -210,6 +210,7 @@ internal static class RuntimeRedactionCases
             });
 
             Require(QuietRuntime.RedactFailure(new IOException("a secret")) == "IOException; its message is withheld.", "A failure without a script line: " + QuietRuntime.RedactFailure(new IOException("a secret")));
+            Require(QuietRuntime.RedactFailure(new RuntimeException("a secret")) == "RuntimeException; its message is withheld.", "A script failure without a position: " + QuietRuntime.RedactFailure(new RuntimeException("a secret")));
             Require(QuietRuntime.RedactFailure(new InvalidOperationException("a secret")) == "InvalidOperationException; its message is withheld.", "A failure that is no code of Core");
             var refusal = new RedactionException("RedactUnavailable: pass -Redact to the call.");
             Require(QuietRuntime.RedactFailure(new Exception("outer", new Exception("middle", refusal))) == refusal.Message && QuietRuntime.RedactFailure(refusal) == refusal.Message, "A refusal of the redaction lost its code");

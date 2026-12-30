@@ -161,8 +161,8 @@ public sealed partial class InvokeQuietCallCommand
         finally
         {
             if (runtime.RecallWriter is { } disposable) disposable.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            // Only the call that named the file closes it: a handler's business call writes to its caller's log.
-            if (request.ContainsKey("LogFile")) runtime.Log?.Dispose();
+            // Only the call that opened the file closes it: a handler's business call writes to its caller's log.
+            runtime.OwnedLog?.Dispose();
             runtime.LeaveRedaction();
             QuietCallState.Pop();
             if (runtime.StartState != "NotStarted")

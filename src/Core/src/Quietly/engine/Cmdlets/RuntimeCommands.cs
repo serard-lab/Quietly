@@ -93,6 +93,8 @@ public sealed partial class QuietRuntime
     public bool RecallSaveFailed { get; set; }
     /// <summary>Destination of -LogFile: opened by this call, or the caller's while a handler serves it through this call.</summary>
     internal RecordLog? Log { get; set; }
+    /// <summary>The log this call opened, which it alone closes; null when it writes to its caller's log or to none.</summary>
+    internal RecordLog? OwnedLog { get; set; }
     /// <summary>True once this call reported that its log could not be written.</summary>
     public bool LogFailed { get; private set; }
     /// <summary>True when the runtime replays retained bytes instead of running a process.</summary>
@@ -335,7 +337,7 @@ public abstract class RuntimeCmdlet : EngineCmdlet
         runtime.JoinRedaction(parent);
         // The log of a call a handler serves receives the handler's business calls, not its probes and observations.
         // A call nested in a callback is another call: it logs only where it names a file itself.
-        if (request.ContainsKey("LogFile")) runtime.Log = RecordLog.Open(InvariantText.Of(QuietRuntime.Unwrap(request["LogFile"])));
+        if (request.ContainsKey("LogFile")) runtime.Log = runtime.OwnedLog = RecordLog.Open(InvariantText.Of(QuietRuntime.Unwrap(request["LogFile"])));
         else if (parent?.Handler is not null && InvariantText.Of(QuietRuntime.Unwrap(request["Role"])) == "Business") runtime.Log = parent.Log;
         string? name = request.ContainsKey("RecallName") ? Convert.ToString(QuietRuntime.Unwrap(request["RecallName"]), CultureInfo.InvariantCulture) : null;
         if (request.ContainsKey("SaveRecall") && LanguagePrimitives.IsTrue(request["SaveRecall"]))
@@ -345,7 +347,7 @@ public abstract class RuntimeCmdlet : EngineCmdlet
             // A redacted call writes its command line at its end, once every value is registered: no manifest ever holds it as the caller wrote it.
             try { runtime.RecallWriter = RecallStore.CreateAsync(root, name, RecallSettings(request), runtime.Redaction is null ? runtime.ArgvString : null, runtime.Redaction is not null).GetAwaiter().GetResult(); }
             // No call will run to close the log this one opened.
-            catch (Exception) when (request.ContainsKey("LogFile")) { runtime.Log?.Dispose(); throw; }
+            catch (Exception) { runtime.OwnedLog?.Dispose(); throw; }
         }
         if (request.ContainsKey("RecallOptions"))
             runtime.RecallCollector = new RecallCollector((RecallOptions)LanguagePrimitives.ConvertTo(request["RecallOptions"], typeof(RecallOptions)), runtime.RecallWriter?.RecallId, name);
