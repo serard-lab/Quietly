@@ -57,9 +57,11 @@ dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*" --stop-on-first-fa
 - `-StopOnFirstFailure` stops at the first failing case; the report states "stopped at case N of M" and is flagged incomplete. Both options combine.
 - `-Case` and `-StopOnFirstFailure` reach the Core, Git or Vagrant runner through `QUIETLY_TEST_CASE` and `QUIETLY_TEST_STOP_ON_FIRST_FAILURE`. Summaries carry `Partial`, `Incomplete`, `StoppedAt` and `Skipped`.
 - `-Case` selects the PowerShell cases of a suite, never the C# cases inside the compiled runner: select those with the runner's own `--case`. A wildcard that matches no case reports `Success` with 0 passed, which is no evidence.
+- The default mode of that runner omits the configuration, delivery and cmdlet cases. Select those with `<nativeDir> --configuration-delivery-only <YamlDotNet.dll> --case "*watch*"`.
 - Git cases share one repository and run in order: a filter that drops an earlier case makes a later one fail.
 - `--progress`, on `Quietly.Engine.Tests.dll` only, writes `Case: <name>` to standard error as each case starts. After a timeout, the last name is the case that was running.
 - Ask before launching a full local companion campaign, unless the user explicitly requested that run.
+- The loop around a run, and what a workstation or a worktree needs for it: [how-to-develop](how-to-develop.md).
 - Mutation runs in CI. Never run `Invoke-ScriptsMutation.ps1` on the workstation, not even with `-Target`, and run the engine campaign of [engine-qualification](engine-qualification.md) there only when the user asks.
 - Kill a survivor from the report of its hosted batch, prove the new test with the unit tests, and say that the mutation proof is still to come.
 

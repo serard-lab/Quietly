@@ -1,23 +1,11 @@
 ---
 kind: scope
-scopes: .editorconfig, .gitattributes, .vscode/**, .wsl/**, scripts/Initialize-Workspace.ps1, scripts/Install-DevelopmentWorkstation.ps1, scripts/Set-WslConfiguration.ps1, scripts/New-WslTemplate.ps1, scripts/*-PodmanMachine.ps1, scripts/Switch-Podman.ps1, scripts/Remove-DuplicateClaudeProjects.ps1, scripts/Enable-WindowsSymbolicLinks.ps1
+scopes: .editorconfig, .gitattributes, .vscode/**, .wsl/**, scripts/Install-DevelopmentWorkstation.ps1, scripts/Set-WslConfiguration.ps1, scripts/New-WslTemplate.ps1, scripts/*-PodmanMachine.ps1, scripts/Switch-Podman.ps1, scripts/Remove-DuplicateClaudeProjects.ps1, scripts/Enable-WindowsSymbolicLinks.ps1
 facets: dependencies, platforms
 ---
-# Workstation, editor and daily loop
+# Workstation and editor
 
-Guides: [first setup](../docs/README-first-setup.md), [development workstation](../docs/README-development-workstation.md), [editor extensions](../docs/README-development-editor-extensions.md).
-
-## Daily loop
-
-```powershell
-pwsh -NoProfile -File scripts/Initialize-Workspace.ps1
-pwsh -NoProfile -File scripts/Build-Workspace.ps1
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git # visible monitor; -Suite All for every companion
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 # the gates a commit runs
-```
-
-- `Initialize-Workspace.ps1` verifies the monorepo structure and optionally restores Core's pinned resources.
-- Rebuild before a run when binaries are missing or stale, and use a fresh process.
+Guides: [first setup](../docs/README-first-setup.md), [development workstation](../docs/README-development-workstation.md), [editor extensions](../docs/README-development-editor-extensions.md). Developing a change, in a checkout or a worktree: [how-to-develop](how-to-develop.md).
 
 ## Setup scripts
 
