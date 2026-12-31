@@ -50,7 +50,7 @@ function Invoke-QuietTagCommand {
     Exact native argument vector without shell evaluation.
     #>
     param([ValidateSet('git','gh')][string]$Executable,[string[]]$Arguments)
-    $result=quiet -AsObject -C tag-removal -WorkingDirectory $WorkspaceRoot -RecordDelimiter "`n" -Data ([Text.StringBuilder]::new()) -OnOutput {
+    $result=quiet -AsObject -C tag-removal -WorkingDirectory $WorkspaceRoot -RecordDelimiter LF -Data ([Text.StringBuilder]::new()) -OnOutput {
         param($processEvent,$runtime)
         if($processEvent.Stream -ne 'stdout'){return}
         if($runtime.Data.Length+$processEvent.Text.Length -gt 2097152){throw 'TagMetadataTooLarge'}

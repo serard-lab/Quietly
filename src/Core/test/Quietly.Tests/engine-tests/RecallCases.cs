@@ -111,7 +111,7 @@ internal static class RecallCases
             byte[] input = Encoding.UTF8.GetBytes("été\0漢字\0🙂\0fin");
             foreach (int seed in Enumerable.Range(19271, 150))
             {
-                using var state = new TextStreamState("\0", 1024); var records = new List<string>();
+                using var state = new TextStreamState(TextFraming.Character, 1024, '\0'); var records = new List<string>();
                 foreach (byte[] block in RecallDevelopment.Fragment(input, seed, 7)) records.AddRange(state.Frame(state.Decode(block)));
                 records.Add(state.Finish());
                 Check(records.SequenceEqual(new[] { "été", "漢字", "🙂", "fin" }), "fragmentation changed semantic records");
@@ -119,6 +119,7 @@ internal static class RecallCases
             return Task.CompletedTask;
         });
         await RecallDurableCases.RunAsync(test, settings);
+        await RecallRedactionCases.RunAsync(test, settings);
         await RecallArchiveValidationCases.RunAsync(test, settings);
         await RecallStorageEdgeCases.RunAsync(test, settings);
         await RecallCoreCases.RunAsync(test);

@@ -14,7 +14,7 @@ $workingDirectory = (Get-Location).Path
 $sdkOutput = {
     param($event, $runtime)
     if ($event.Stream -ne 'stdout') { return }
-    $match = [regex]::Match($event.Text.TrimEnd([char[]]"`r`n"), '^(?<version>\S+) \[(?<path>.+)\]$')
+    $match = [regex]::Match($event.Text, '^(?<version>\S+) \[(?<path>.+)\]$')
     if (!$match.Success) { throw 'InvalidDotnetSdkRecord' }
     [void]$runtime.Data.Sdks.Add([pscustomobject]@{ Version = $match.Groups['version'].Value; Root = $match.Groups['path'].Value })
 }
@@ -22,7 +22,7 @@ $sdkComplete = {
     param($runtime)
     [pscustomobject]@{ InstalledSdks = $runtime.Data.Sdks.Count; Sdks = $runtime.Data.Sdks.ToArray() }
 }
-$sdks = quiet -AsObject -C sdk-inventory -WorkingDirectory $workingDirectory -RecordDelimiter "`n" -Data @{ Sdks = [Collections.Generic.List[object]]::new() } -OnOutput $sdkOutput -OnComplete $sdkComplete -FilePath dotnet -ArgumentList @('--list-sdks')
+$sdks = quiet -AsObject -C sdk-inventory -WorkingDirectory $workingDirectory -RecordDelimiter LF -Data @{ Sdks = [Collections.Generic.List[object]]::new() } -OnOutput $sdkOutput -OnComplete $sdkComplete -FilePath dotnet -ArgumentList @('--list-sdks')
 if ($sdks.Outcome -ne 'Success' -or !$sdks.Completeness.Source -or !$sdks.Completeness.Analysis -or $sdks.Error.Count) {
     Out-QuietResult $sdks -MaxItems 5 -MaxOutputBytes 4096
     throw 'DotnetSdkInventoryIncomplete'

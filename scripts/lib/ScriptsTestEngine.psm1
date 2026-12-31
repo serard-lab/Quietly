@@ -53,7 +53,7 @@ function Invoke-QuietScriptsTestQuietLauncher {
         Import-Module $request.EngineManifest -Global -DisableNameChecking -ErrorAction Stop
         $command=Get-QuietScriptsWorkerCommand -ModulePath ([IO.Path]::Combine($PSScriptRoot,'ScriptsTestWorkers.psm1')) -WorkerFunction 'Invoke-QuietScriptsTestWorker' -RequestPath $RequestPath
         # The run's own limit: the engine never stops an item that the run still waits for.
-        $result=Invoke-Quietly -Mode Script -AsObject -Context 'scripts-tests' -WorkingDirectory $request.WorkspaceRoot -TimeoutSeconds ([int]$request.TimeoutSeconds) -RecordDelimiter "`n" -MaxRecordBytes 1048576 -Data @{State=(New-QuietScriptsTestRelayState)} -OnOutput {
+        $result=Invoke-Quietly -Mode Script -AsObject -Context 'scripts-tests' -WorkingDirectory $request.WorkspaceRoot -TimeoutSeconds ([int]$request.TimeoutSeconds) -RecordDelimiter LF -MaxRecordBytes 1048576 -Data @{State=(New-QuietScriptsTestRelayState)} -OnOutput {
             param($record,$runtime)
             $line=([string]$record.Text).TrimEnd("`r","`n")
             # PSMutant-Equivalent: -cne -> -ne: the engine names a record's stream stdout, stderr or terminal, in lowercase only.

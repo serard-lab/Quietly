@@ -14,12 +14,14 @@ public sealed class ProjectionState
     public bool UnknownOmissions { get; set; }
     /// <summary>Nodes visited so far.</summary>
     public int Nodes { get; set; }
+    /// <summary>True when the delivery has no budget (-NoBudget): the node count ends nothing. The depth still does, as it guards a cycle.</summary>
+    public bool Unbounded { get; init; }
 }
 
 /// <summary>Builds the bounded delivery view of a business value; never used by AsObject.</summary>
 public static class QuietProjection
 {
-    /// <summary>Maximum nodes visited in one delivery.</summary>
+    /// <summary>Maximum nodes visited in one delivery that has a budget.</summary>
     private const int MaxNodes = 512;
     /// <summary>Default structural depth.</summary>
     public const int DefaultDepth = 24;
@@ -35,7 +37,7 @@ public static class QuietProjection
         if (value is PSObject wrapped && wrapped.BaseObject is not PSCustomObject) value = wrapped.BaseObject;
         if (value is null) return null;
         state.Nodes++;
-        if (depth <= 0 || state.Nodes > MaxNodes) { state.Omitted++; state.UnknownOmissions = true; return "[StructureLimit]"; }
+        if (depth <= 0 || !state.Unbounded && state.Nodes > MaxNodes) { state.Omitted++; state.UnknownOmissions = true; return "[StructureLimit]"; }
         if (value is string text)
         {
             if (text.Length <= maxCharacters) return text;

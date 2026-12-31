@@ -15,9 +15,9 @@ $readVersion = {
     $child = quiet -AsObject -Role $role -WorkingDirectory $parent.Request.WorkingDirectory `
         -Environment $parent.Request.Environment -TimeoutSeconds $parent.Request.TimeoutSeconds `
         -FilePath $parent.Request.FilePath -ArgumentList @($form) `
-        -RecordDelimiter "`n" -MaxRecordBytes 1024 -Data @{ Version = $null } -OnStdOut {
+        -RecordDelimiter LF -MaxRecordBytes 1024 -Data @{ Version = $null } -OnStdOut {
             param($event, $runtime)
-            if ($null -ne $runtime.Data.Version -or $event.Text.TrimEnd("`r") -cnotmatch '^git version (\S+)$') {
+            if ($null -ne $runtime.Data.Version -or $event.Text -cnotmatch '^git version (\S+)$') {
                 throw 'Unexpected Git version record'
             }
             $runtime.Data.Version = $Matches[1]
@@ -63,7 +63,7 @@ try {
     }).OnSuccess({
         param($r)
         $control = quiet -AsObject -FilePath git -ArgumentList @('--version') `
-            -RecordDelimiter "`n" -MaxRecordBytes 1024 -Data @{ Line = $null } -OnStdOut {
+            -RecordDelimiter LF -MaxRecordBytes 1024 -Data @{ Line = $null } -OnStdOut {
                 param($event, $runtime)
                 $runtime.Data.Line = $event.Text.Trim()
             }
@@ -85,6 +85,8 @@ try {
 `AsSuccessWhen` returns the same result for chaining and registers a Boolean predicate. The predicate here spells out the default rules. When it returns true, `OnSuccess` reads `git --version` with a separate callback and compares its literal record to the projected version. When it returns false, `OnFailure` throws before the independent check runs. See [fluent result handling](README-streaming.md#handle-success-and-failure), the [runtime registry](../src/Core/src/Quietly/engine/Cmdlets/HandlerCommands.cs) and the [Git version projection](../src/Git/src/Quietly.Git/src/Queries.ps1).
 
 To pass a setting to this handler, add `-HandlerArguments @{ Label = 'Git' }` before `-FilePath` and read `$runtime.HandlerArguments.Label` in `Execute`. A nested `quiet` call receives its own value only when you supply one. See [handler arguments](README-streaming.md#pass-a-value-to-handlers-and-callbacks).
+
+A caller can put `-Listeners`, `-LogFile`, `-Redact` and other options in front of a call this handler serves. Core applies them without any code in the handler: under `-Redact` the nested call above reads lines that Core already masked. Where the tool writes a value in a form of its own, register an [output handler](README-streaming.md#decode-output-before-it-is-read) that decodes the record first, as the Git companion does for the paths Git quotes; never decode in the parser, after the mask. Pass on from `$runtime.Request` the options that suit the tool, such as `-TimeoutSeconds`, and refuse under `$runtime.IsRedacted` a form that would copy native bytes to a file of your own. Read the tool whole: a handler sets no limit on what the tool writes. If the handler summarizes its answer, list everything when `$runtime.NoBudget` is true: the caller lifted the [output budgets](README-streaming.md#output-budgets). See [caller options on a handler-served call](README-streaming.md#caller-options-on-a-handler-served-call).
 
 ## Load the handler from a standalone module
 
@@ -141,7 +143,7 @@ The [Vagrant handler](../src/Vagrant/src/Quietly.Vagrant/src/Commands.ps1#L91) p
 ```powershell
 param($event, $childRuntime)
 if ($event.Stream -ne 'stdout') { return }
-$parsed = ConvertFrom-QuietVagrantMachineReadableLine $event.Text.TrimEnd("`r")
+$parsed = ConvertFrom-QuietVagrantMachineReadableLine $event.Text
 if ($null -eq $parsed) { return }
 
 $Runtime.Emit($parsed.Type, $parsed)

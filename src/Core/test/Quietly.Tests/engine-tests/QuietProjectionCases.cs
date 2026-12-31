@@ -57,6 +57,20 @@ internal static class QuietProjectionCases
             return Task.CompletedTask;
         });
 
+        await run("delivery projection without a budget visits every node and still stops at its depth", () =>
+        {
+            if (new ProjectionState().Unbounded) throw new InvalidOperationException("A delivery has no budget by default");
+            var state = new ProjectionState { Unbounded = true };
+            var copy = (object?[])QuietProjection.Project(Enumerable.Range(0, 600).ToList(), state, int.MaxValue, int.MaxValue)!;
+            if (copy.Length != 600 || (int)copy[511]! != 511 || (int)copy[599]! != 599) throw new InvalidOperationException("A node was cut without a budget: " + Render(copy[511]) + " " + Render(copy[599]));
+            if (state.Omitted != 0 || state.UnknownOmissions || state.Nodes != 601) throw new InvalidOperationException($"Counters {state.Omitted} {state.UnknownOmissions} {state.Nodes}");
+            // The depth guards a structure that holds itself: lifting the budgets does not lift it.
+            var deep = new ProjectionState { Unbounded = true };
+            string nested = Render(QuietProjection.Project(new object[] { new object[] { 1 } }, deep, int.MaxValue, int.MaxValue, 2));
+            if (nested != "[[\"[StructureLimit]\"]]" || deep.Omitted != 1 || !deep.UnknownOmissions) throw new InvalidOperationException("The depth was lifted with the budgets: " + nested);
+            return Task.CompletedTask;
+        });
+
         await run("members read dictionaries, wrapped and custom objects alike and replace a note in place", () =>
         {
             var custom = new PSObject();

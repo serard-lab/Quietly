@@ -26,7 +26,7 @@ The timer example returns three objects through the pipeline.
 ```powershell
 $result = ./scripts/Invoke-Quiet.ps1 -Code {
     param($runtime)
-    $runtime.Data.Result = quiet -AsObject -RecordDelimiter "`n" `
+    $runtime.Data.Result = quiet -AsObject -RecordDelimiter LF `
         -Data @{ Version = $null; Records = 0 } `
         -OnOutput {
             param($event, $native)

@@ -94,8 +94,14 @@ internal static class RuntimeUnitCases
                 source.Cancel();
                 Require(QuietRuntime.CancellationRequested(new Hashtable { ["CancellationToken"] = source.Token }), "A cancelled token was ignored");
             });
-            var settings = RuntimeCmdlet.RecallSettings(new Hashtable { ["StdOutEncoding"] = "Utf8", ["StdErrEncoding"] = "Bytes", ["RecordDelimiter"] = ";", ["MaxRecordBytes"] = 5 });
-            Require(settings == new RecallAnalysisSettings("Utf8", "Bytes", ";", 5), "Recall settings: " + settings);
+            // A capture stores the characters of a named line ending, and a record byte as a number of its own.
+            foreach (var (name, characters) in new[] { ("LF", "\n"), ("CRLF", "\r\n"), ("crlf", "\r\n") })
+            {
+                var settings = RuntimeCmdlet.RecallSettings(new Hashtable { ["StdOutEncoding"] = "Utf8", ["StdErrEncoding"] = "Bytes", ["RecordDelimiter"] = name, ["MaxRecordBytes"] = 5 });
+                Require(settings == new RecallAnalysisSettings("Utf8", "Bytes", characters, 5), "Recall settings: " + settings);
+            }
+            Require(RuntimeCmdlet.RecallSettings(new Hashtable { ["StdOutEncoding"] = "Bytes", ["StdErrEncoding"] = "Bytes", ["RecordByte"] = PSObject.AsPSObject(200), ["MaxRecordBytes"] = 5 }) == new RecallAnalysisSettings("Bytes", "Bytes", null, 5, 200), "Recall settings lost the record byte");
+            Require(Code(() => RuntimeCmdlet.RecallSettings(new Hashtable { ["StdOutEncoding"] = "Utf8", ["StdErrEncoding"] = "Utf8", ["RecordDelimiter"] = "\n", ["MaxRecordBytes"] = 5 })).StartsWith("InvalidRecordDelimiter", StringComparison.Ordinal), "A delimiter that is no name was stored");
             Require(RuntimeCmdlet.RecallSettings(new Hashtable { ["StdOutEncoding"] = "Utf16", ["StdErrEncoding"] = "Other", ["MaxRecordBytes"] = 1 }) == new RecallAnalysisSettings("Utf16", "Utf8", null, 1), "Default recall settings");
             Require(RuntimeCmdlet.RecallSettings(new Hashtable { ["StdErrEncoding"] = "Bytes", ["MaxRecordBytes"] = 1 }) == new RecallAnalysisSettings("Utf8", "Bytes", null, 1), "Default stdout recall setting");
             return Task.CompletedTask;
@@ -171,9 +177,9 @@ internal static class RuntimeUnitCases
                 ScriptBlock add = ScriptBlock.Create("param($e,$r) $r.State.Add($e.Text)"), kind = ScriptBlock.Create("param($e,$r) $r.State.Add($e.Kind + ':' + $e.ByteCount)");
                 Require(Read("a\r\nb\r\n", ("OnOutput", add)).SequenceEqual(["a\r\nb\r\n"]), "A general handler alone was framed");
                 Require(Read("a\r\nb\r\n", ("OnOutput", add), ("OnStdErr", ScriptBlock.Create(""))).SequenceEqual(["a", "b"]), "The general handler did not share the lines");
-                Require(Read("a\r\nb\r", ("OnStdOut", add), ("RecordDelimiter", "\n")).SequenceEqual(["a\r", "b\r"]), "An explicit delimiter lost a carriage return");
-                Require(Read("a;b\r\n", ("OnStdOut", add), ("RecordDelimiter", ";")).SequenceEqual(["a", "b\r\n"]), "An explicit delimiter was not used");
-                Require(Read("a\n\r", ("OnStdOut", add)).SequenceEqual(["a"]), "A lone final carriage return became a line");
+                Require(Read("a\nb\r\n", ("OnStdOut", add), ("RecordDelimiter", "CRLF")).SequenceEqual(["a\nb"]), "An explicit delimiter gave way to the default lines");
+                Require(Read("a;b\r\n", ("OnStdOut", add), ("RecordByte", 59)).SequenceEqual(["a", "b\r\n"]), "A record byte gave way to the default lines");
+                Require(Read("a\n\r", ("OnStdOut", add)).SequenceEqual(["a", "\r"]) && Read("a\n\r", ("OnOutput", add), ("RecordDelimiter", "LF")).SequenceEqual(["a", "\r"]), "Default lines and LF read a lone final carriage return differently");
                 Require(Read("a\nb\n", ("OnStdOut", kind), ("StdOutEncoding", "Bytes")).SequenceEqual(["Bytes:4"]), "A byte stream was framed");
             });
             return Task.CompletedTask;
@@ -187,7 +193,7 @@ internal static class RuntimeUnitCases
                 byte[][] blocks = [[0xE9], [0, 0x0A, 0]];
                 List<object> Read(string stream, string stdout, string stderr)
                 {
-                    var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdOutEncoding"] = stdout, ["StdErrEncoding"] = stderr, ["MaxRecordBytes"] = 2, ["RecordDelimiter"] = "\n", ["OnOutput"] = ScriptBlock.Create("param($e,$r) $r.State.Add($e.Kind + ':' + $e.Text + ':' + $e.ByteCount)") } };
+                    var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdOutEncoding"] = stdout, ["StdErrEncoding"] = stderr, ["MaxRecordBytes"] = 2, ["RecordDelimiter"] = "LF", ["OnOutput"] = ScriptBlock.Create("param($e,$r) $r.State.Add($e.Kind + ':' + $e.Text + ':' + $e.ByteCount)") } };
                     foreach (byte[] block in blocks) runtime.StreamBlock(stream, block);
                     runtime.CompleteStreams();
                     if (!runtime.AnalysisComplete) ((List<object>)runtime.State!).Add(Codes(runtime));
@@ -279,6 +285,29 @@ internal static class RuntimeUnitCases
                 Require(Phases(both) == "DecodeIncomplete/Drain", "Draining went on after a failure: " + Phases(both));
                 try { both.TextStreams["stderr"].Decode([0x41]); throw new Exception("A skipped decoder was not disposed"); }
                 catch (ObjectDisposedException) { }
+
+                // Byte streams are cut on the record byte alone; a line ending never frames them.
+                var framed = new QuietRuntime { Data = new List<string>(), Request = new Hashtable { ["StdOutEncoding"] = "Bytes", ["StdErrEncoding"] = "Bytes", ["MaxRecordBytes"] = 3, ["RecordByte"] = 0, ["OnOutput"] = ScriptBlock.Create("param($e,$r) $r.Data.Add($e.Stream + ':' + $e.Kind + ':' + ($e.Bytes -join ',') + ':' + $e.ByteCount + ':' + $e.Text)") } };
+                var block = (PSObject)framed.StreamBlock("stdout", [1, 0, 0, 2])!;
+                Require(((byte[])block.Properties["Bytes"].Value).Length == 4 && block.Properties["Kind"].Value is "Bytes", "A framed byte block did not return the block itself");
+                framed.StreamBlock("stderr", [9]);
+                framed.StreamBlock("stdout", [3, 0, 4]);
+                Require(string.Join("|", (List<string>)framed.Data) == "stdout:Bytes:1:1:|stdout:Bytes::0:|stdout:Bytes:2,3:2:", "Byte records before the end: " + string.Join("|", (List<string>)framed.Data));
+                framed.CompleteStreams();
+                Require(string.Join("|", ((List<string>)framed.Data).Skip(3)) == "stdout:Bytes:4:1:|stderr:Bytes:9:1:" && framed.AnalysisComplete, "The rest of each byte stream: " + string.Join("|", (List<string>)framed.Data));
+                try { _ = framed.ByteStreams["stdout"].Push([1]).ToArray(); throw new Exception("A byte framer was not disposed"); }
+                catch (ObjectDisposedException) { }
+                var oversized = new QuietRuntime { Request = new Hashtable { ["StdOutEncoding"] = "Bytes", ["MaxRecordBytes"] = 3, ["RecordByte"] = 0, ["OnOutput"] = ScriptBlock.Create("param($e,$r)") } };
+                Require(oversized.StreamBlock("stdout", [1, 2, 3, 0]) is not null && oversized.StreamBlock("stdout", [1, 2, 3, 4]) is null, "A byte record of the limit was refused, or a longer one accepted");
+                Require(!oversized.AnalysisComplete && Phases(oversized) == "DecodeOrFramingFailed/Output" && Message(oversized) == "GitRecordTooLarge", "A byte record over the limit: " + Phases(oversized));
+                var lines = new QuietRuntime { Data = new List<string>(), Request = new Hashtable { ["StdOutEncoding"] = "Bytes", ["MaxRecordBytes"] = 8, ["RecordDelimiter"] = "LF", ["OnOutput"] = ScriptBlock.Create("param($e,$r) $r.Data.Add($e.Bytes -join ',')") } };
+                lines.StreamBlock("stdout", [1, 10, 2]);
+                lines.CompleteStreams();
+                Require(string.Join("|", (List<string>)lines.Data) == "1,10,2" && lines.ByteStreams.Count == 0, "A line ending framed a byte stream");
+                var unnamed = new QuietRuntime { Request = new Hashtable { ["StdOutEncoding"] = "Utf8", ["MaxRecordBytes"] = 8, ["RecordDelimiter"] = "\n", ["OnOutput"] = ScriptBlock.Create("param($e,$r)") } };
+                Require(unnamed.StreamBlock("stdout", [65]) is null && Phases(unnamed) == "DecodeOrFramingFailed/Output" && Message(unnamed).StartsWith("InvalidRecordDelimiter", StringComparison.Ordinal), "A delimiter that is no name framed text: " + Phases(unnamed));
+                var silent = new QuietRuntime { AnalysisComplete = false, Request = new Hashtable { ["StdOutEncoding"] = "Utf8", ["MaxRecordBytes"] = 8 } };
+                Require(silent.StreamBlock("stdout", [0xFF]) is PSObject skipped && skipped.Properties["Text"].Value is null && silent.Errors.Count == 0 && silent.TextStreams.Count == 0, "A failed analysis still decoded a block");
 
                 var output = new QuietRuntime { Request = new Hashtable { ["StdOutEncoding"] = "Bytes", ["OnOutput"] = ScriptBlock.Create("param($e,$r) throw 'plain'") } };
                 output.StreamBlock("stdout", [1]);

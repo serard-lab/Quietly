@@ -128,14 +128,14 @@ internal static class ScriptCmdletCases
             try
             {
                 var request = Request(Path.Combine(directory, "names.ps1"));
-                request["AsObject"] = false; request["AsJson"] = true; request["AsYaml"] = false; request["UI"] = true; request["CollectEvents"] = true; request["MeasurePhases"] = false;
+                request["AsObject"] = false; request["AsJson"] = true; request["AsYaml"] = false; request["UI"] = true; request["CollectEvents"] = true; request["MeasurePhases"] = false; request["NoBudget"] = true;
                 request["WorkingDirectory"] = directory; request["Context"] = "ctx";
-                foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "DataFactory", "StateFactory", "Interaction" }) request[callback] = ScriptBlock.Create("'" + callback + "'");
+                foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "DataFactory", "StateFactory", "Interaction", "Redact" }) request[callback] = ScriptBlock.Create("'" + callback + "'");
                 request["OnComplete"] = ScriptBlock.Create("1\r\n2\r3");
                 string source = ScriptDefinitionBuilder.Build(request, directory, out _);
-                foreach (string line in new[] { "-AsObject:False", "-AsJson:True", "-AsYaml:False", "-UI:True", "-CollectEvents:True", "-MeasurePhases:False" })
+                foreach (string line in new[] { "-AsObject:False", "-AsJson:True", "-AsYaml:False", "-UI:True", "-CollectEvents:True", "-MeasurePhases:False", "-NoBudget:True" })
                     Require(source.Contains("$quietArguments.Add('" + line + "')", StringComparison.Ordinal), "A switch was not written: " + line);
-                foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "DataFactory", "StateFactory", "Interaction" })
+                foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "DataFactory", "StateFactory", "Interaction", "Redact" })
                     Require(source.Contains("$quietArguments.Add('-" + callback + "')\n$quietArguments.Add(({\n'" + callback + "'\n}))", StringComparison.Ordinal), "A callback was not copied: " + callback);
                 Require(source.Contains("({\n1\n2\n3\n})", StringComparison.Ordinal) && !source.Contains('\r'), "Line breaks were not normalized");
                 foreach (string derived in new[] { "FilePath", "ArgumentList", "WorkingDirectory" })
@@ -143,7 +143,7 @@ internal static class ScriptCmdletCases
                 Require(!source.Contains("-Script'", StringComparison.Ordinal), "The destination was stored as an option");
                 int asJson = source.IndexOf("'-AsJson:", StringComparison.Ordinal), complete = source.IndexOf("'-OnComplete'", StringComparison.Ordinal), context = source.IndexOf("'-Context'", StringComparison.Ordinal);
                 Require(asJson < context && context < complete, "Options were not sorted");
-                foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "DataFactory", "StateFactory", "Interaction" })
+                foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "DataFactory", "StateFactory", "Interaction", "Redact" })
                 {
                     var plain = Request(Path.Combine(directory, "plain.ps1"));
                     plain[callback] = "text";
@@ -231,6 +231,9 @@ internal static class ScriptCmdletCases
                 ExpectFailure(runspace, "QuietScriptExtensionRequired", Request(Path.Combine(directory, "bad.txt")));
                 ExpectFailure(runspace, "QuietScriptParentMissing", Request(Path.Combine(directory, "missing", "child.ps1")));
                 var withoutCallback = Request(Path.Combine(directory, "none.ps1")); withoutCallback.Remove("OnComplete");
+                ExpectFailure(runspace, "QuietScriptCallbackRequired", withoutCallback);
+                // A redaction callback masks the output; it is no reader of it.
+                withoutCallback["Redact"] = ScriptBlock.Create("1");
                 ExpectFailure(runspace, "QuietScriptCallbackRequired", withoutCallback);
                 foreach (string key in new[] { "Recall", "RecallId", "SaveRecall", "Zip", "Compress", "AllowPartial", "CancellationToken", "recallmaxbytes" })
                 {

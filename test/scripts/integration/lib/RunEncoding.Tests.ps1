@@ -15,7 +15,7 @@ param([string]$Manifest, [int]$CodePage)
 $ErrorActionPreference = 'Stop'
 Import-Module $Manifest -ErrorAction Stop
 $emit = "[Console]::OutputEncoding = [Text.Encoding]::GetEncoding($CodePage); [Console]::Out.WriteLine([string][char]0x2500 * 3)"
-$result = quiet -AsObject -RecordDelimiter "`n" -TimeoutSeconds 60 -Data @{ Lines = 0 } -OnOutput { param($event, $runtime) $runtime.Data.Lines++ } -OnComplete { param($runtime) } pwsh -NoProfile -Command $emit
+$result = quiet -AsObject -RecordDelimiter LF -TimeoutSeconds 60 -Data @{ Lines = 0 } -OnOutput { param($event, $runtime) $runtime.Data.Lines++ } -OnComplete { param($runtime) } pwsh -NoProfile -Command $emit
 ConvertTo-Json -Compress -InputObject @{ Outcome = [string]$result.Outcome; Code = $(if ($result.Error) { [string]$result.Error[0]['Code'] } else { '' }) }
 '@
 }

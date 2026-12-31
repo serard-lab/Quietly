@@ -42,7 +42,7 @@ Describe 'Invoke-QuietReleaseGitOperation' {
         $calls.Count | Should -Be 1
         $calls[0].C | Should -BeExactly 'caller-label'
         $calls[0].WorkingDirectory | Should -BeExactly 'C:\repo'
-        $calls[0].RecordDelimiter | Should -BeExactly "`n"
+        $calls[0].RecordDelimiter | Should -BeExactly 'LF'
         $calls[0].AsObject | Should -BeTrue
         $calls[0].FilePath | Should -BeExactly 'git'
         @($calls[0].Arguments) | Should -BeExactly @('rev-parse', '--show-toplevel')

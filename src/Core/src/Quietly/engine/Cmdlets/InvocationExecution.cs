@@ -33,13 +33,18 @@ public sealed partial class InvokeQuietCallCommand
             try
             {
                 runtime.Transition("Running");
-                request["FilePath"] = ApplicationResolver.Resolve(Text(request["FilePath"]), CurrentDirectory);
-                if (QuietRuntime.HasAnalysisCallback(request))
+                // A redaction callback that fails on the command line stops the call before anything starts: its diagnostic makes the outcome.
+                if (runtime.RedactCommand())
                 {
-                    runtime.HandlerArguments = original["HandlerArguments"];
-                    runtime.RunNative();
+                    runtime.RevealUi();
+                    request["FilePath"] = ApplicationResolver.Resolve(Text(request["FilePath"]), CurrentDirectory);
+                    if (QuietRuntime.HasAnalysisCallback(request))
+                    {
+                        runtime.HandlerArguments = original["HandlerArguments"];
+                        RunDirect(runtime);
+                    }
+                    else outcome = RunCompanion(runtime, original);
                 }
-                else outcome = RunCompanion(runtime, original);
             }
             catch (Exception error) when (error is not PipelineStoppedException)
             {
@@ -63,11 +68,13 @@ public sealed partial class InvokeQuietCallCommand
             // The native outcome decides; a failure caught above also cleared AnalysisComplete, so it stays a failure below even after a native success.
             if (runtime.Execution is not null) outcome = Text(PropertyReader.Get(runtime.Execution, "Outcome"));
             RecallCapture? diskRecall = null;
+            // A capture of redacted output misses what a failed analysis withheld: it is then no complete source.
+            bool captured = Flag(runtime.Execution, "SourceComplete") && runtime.CaptureComplete;
             if (runtime.RecallWriter is { } writer)
             {
                 try
                 {
-                    diskRecall = writer.CompleteAsync(Flag(runtime.Execution, "SourceComplete"), StatusOf(runtime.Execution)).GetAwaiter().GetResult();
+                    diskRecall = writer.CompleteAsync(captured, StatusOf(runtime.Execution), redactions: runtime.Redactions, argvString: runtime.ArgvString).GetAwaiter().GetResult();
                     if (request.ContainsKey("Zip") && LanguagePrimitives.IsTrue(request["Zip"]))
                     {
                         int level = request.ContainsKey("Compress") ? Convert.ToInt32(QuietRuntime.Unwrap(request["Compress"]), CultureInfo.InvariantCulture) : 6;
@@ -81,7 +88,9 @@ public sealed partial class InvokeQuietCallCommand
                     runtime.Errors.Add(new Hashtable { ["Code"] = "RecallSaveFailed", ["Phase"] = "SaveRecall", ["Message"] = error.Message });
                 }
             }
+            runtime.MaskErrors();
             if (runtime.RecallSaveFailed && outcome == "Success") outcome = "Failed";
+            if (runtime.LogFailed && outcome == "Success") outcome = "Failed";
             if (!runtime.AnalysisComplete && outcome == "Success") outcome = "Failed";
             var issues = runtime.Children.Where(child => !string.Equals(Text(Members.Get(child, "Outcome")), "Success", StringComparison.OrdinalIgnoreCase)).ToList();
             if (issues.Count > 0 && outcome == "Success") outcome = Text(Members.Get(issues[0], "Outcome"));
@@ -129,13 +138,14 @@ public sealed partial class InvokeQuietCallCommand
             ResultMethods.Attach(result);
             FinalProperties.Set(result, "Execution", execution);
             FinalProperties.Set(result, "Completeness", completeness);
+            if (request.ContainsKey("Redact")) FinalProperties.Set(result, "Redaction", runtime.RedactionReport());
             if (diskRecall is not null)
             {
-                if (runtime.RecallCollector is { } collector) diskRecall.AttachMemorySnapshot(collector.Snapshot(Flag(runtime.Execution, "SourceComplete"), RecallSettings(request), diskRecall.SourceStatus, runtime.ArgvString));
+                if (runtime.RecallCollector is { } collector) diskRecall.AttachMemorySnapshot(collector.Snapshot(captured, RecallSettings(request), diskRecall.SourceStatus, runtime.ArgvString, runtime.Redaction is not null, runtime.Redactions));
                 FinalProperties.Set(result, "Recall", diskRecall);
             }
             else if (runtime.RecallCollector is { } memory)
-                FinalProperties.Set(result, "Recall", memory.Snapshot(Flag(runtime.Execution, "SourceComplete"), RecallSettings(request), StatusOf(runtime.Execution), runtime.ArgvString));
+                FinalProperties.Set(result, "Recall", memory.Snapshot(captured, RecallSettings(request), StatusOf(runtime.Execution), runtime.ArgvString, runtime.Redaction is not null, runtime.Redactions));
             Members.SetNote(measurement, "Allocation", allocation.Stop());
             Hashtable? phases = null;
             if (measurePhases)
@@ -151,6 +161,9 @@ public sealed partial class InvokeQuietCallCommand
         finally
         {
             if (runtime.RecallWriter is { } disposable) disposable.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            // Only the call that opened the file closes it: a handler's business call writes to its caller's log.
+            runtime.OwnedLog?.Dispose();
+            runtime.LeaveRedaction();
             QuietCallState.Pop();
             if (runtime.StartState != "NotStarted")
             {

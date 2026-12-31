@@ -89,6 +89,7 @@ internal static class Program
         QueryCases.Run(Case);
         StatusCases.Run(Case);
         AttributionCases.Run(Case);
+        QuotedOutputCases.Run(Case);
         PathQueryCases.Run(Case);
         RevisionCases.Run(Case);
         InvocationCases.Run(Case);

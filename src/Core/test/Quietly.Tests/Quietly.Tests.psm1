@@ -31,6 +31,12 @@ if($sourceWorkspace){
 }
 . ([IO.Path]::Combine($PSScriptRoot,'ReadyToRun.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Emit.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'Framing.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'LogFile.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'Redaction.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'HandlerOptions.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'OutputHandlers.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'RedactionHosts.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Performance.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Import.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Status.Aggregation.ps1'))
@@ -98,6 +104,13 @@ Executes independent native byte and object invariants in a companion module.
 
     $cases['native Emit listeners preserve Unicode order and bounded JSON/YAML deliveries']={Test-QuietEmitListeners -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory}
     $cases['HandlerArguments preserve caller values across handlers, callbacks and listeners']={Test-QuietHandlerArguments -Fixture $fixture -Dotnet $dotnet}
+    $cases['records keep the same lines for LF, CRLF and mixed endings and framing options refuse anything else']={Test-QuietRecordFraming -Fixture $fixture -Dotnet $dotnet}
+    $cases['a log file keeps the bytes a tool wrote for every framing, appends, and refuses a destination it cannot use']={Test-QuietLogFile -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
+    $cases['a redacted value reaches no callback, log, diagnostic, delivery or nested call, whatever cuts or frames the output']={Test-QuietRedaction -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
+    $cases['a handler-served call applies, hands on or leaves to its handler each option of its caller, and captures nothing']={Test-QuietHandlerOptions -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
+    $cases['output handlers rewrite each record of their binary before the redaction, the log, the capture, the callbacks and the call of a handler read it']={Test-QuietOutputHandlers -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
+    $cases['a redacted value reaches no callback, diagnostic, delivery or telemetry database in either engine host']={Test-QuietRedactionHosts -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
+    $cases['PTY hands a redacted value to no record, log or command line']={Test-QuietRedactionTerminal -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
     $cases['Timer streams independent native results with bounded delivery and cancellation']={Test-QuietTimer -Fixture $fixture -Dotnet $dotnet}
     $cases['Watch runs a native command again when a watched file changes and tells what changed']={Test-QuietWatch -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
 
@@ -178,6 +191,9 @@ Executes independent native byte and object invariants in a companion module.
     }
     $cases['compiled framing and direct engine measure local overhead independently']={
         foreach($sample in Measure-QuietLocalOverhead -Fixture $fixture -Dotnet $dotnet){$performance.Add($sample)}
+    }
+    $cases['redaction measures ten thousand lines and 64 MiB of bytes with 0, 1 and 256 values']={
+        foreach($sample in Measure-QuietRedaction -Fixture $fixture -Dotnet $dotnet){$performance.Add($sample)}
     }
     $cases['business events measure Emit with listeners and explicit collection']={
         foreach($sample in Measure-QuietEventEmission -Fixture $fixture -Dotnet $dotnet){$performance.Add($sample)}
@@ -440,7 +456,7 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual $r.Data.Hash ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)))
     }
     $cases['UTF8 and NUL framing preserve split Unicode characters']={
-        $r=quiet -AsObject -RecordDelimiter ([string][char]0) -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r)$r.Data.Add($e.Text)} $dotnet $fixture unicode
+        $r=quiet -AsObject -RecordByte 0 -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r)$r.Data.Add($e.Text)} $dotnet $fixture unicode
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Data.Count 2
         Assert-QuietEqual $r.Data[0] 'é漢🙂'
@@ -450,11 +466,11 @@ Executes independent native byte and object invariants in a companion module.
         $read={param($line,$runtime)$runtime.Data.Records.Add($line.Kind+':'+$line.Text)}
         $first={param($runtime)$runtime.Data.Command=$runtime.ArgvString}
         $second={param($runtime)[pscustomobject]@{Records=$runtime.Data.Records.ToArray();Command=$runtime.Data.Command}}
-        $line=quiet -AsObject -RecordDelimiter ([string][char]0) -Data @{Records=[Collections.Generic.List[string]]::new()} -OnStdOut $read -OnComplete $first,$second $dotnet $fixture unicode
+        $line=quiet -AsObject -RecordByte 0 -Data @{Records=[Collections.Generic.List[string]]::new()} -OnStdOut $read -OnComplete $first,$second $dotnet $fixture unicode
         $q=New-QuietCall
         $q.FilePath=$dotnet
         $q.ArgumentList=@($fixture,'unicode')
-        $q.RecordDelimiter=[string][char]0
+        $q.RecordByte=0
         $q.DataFactory={@{Records=[Collections.Generic.List[string]]::new()}}
         $q.OnStdOut=$read
         $q.OnComplete.Add($first)
@@ -503,7 +519,7 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual $r.Completeness.Source $false
     }
     $cases['delimiter overflow fails analysis and still drains bytes']={
-        $r=quiet -AsObject -RecordDelimiter "`n" -MaxRecordBytes 64 -OnOutput {param($e,$r)} $dotnet $fixture emit 20000
+        $r=quiet -AsObject -RecordDelimiter LF -MaxRecordBytes 64 -OnOutput {param($e,$r)} $dotnet $fixture emit 20000
         Assert-QuietEqual $r.Outcome Failed
         Assert-QuietEqual $r.Completeness.Analysis $false
         Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 20000
@@ -606,7 +622,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
     Execute={
         param($runtime)
         $rows=[Collections.Generic.List[string]]::new()
-        $r=quiet -AsObject -WorkingDirectory $runtime.Request.WorkingDirectory -Environment $runtime.Request.Environment -RecordDelimiter ([string][char]0) -Data $rows -OnOutput {
+        $r=quiet -AsObject -WorkingDirectory $runtime.Request.WorkingDirectory -Environment $runtime.Request.Environment -RecordByte 0 -Data $rows -OnOutput {
             param($e,$r)
             if($e.Stream -eq 'stdout' -and $e.Text.Length){$r.Data.Add($e.Text)}
         } -OnComplete {param($r)[pscustomobject]@{Entries=$r.Data.ToArray();Count=$r.Data.Count}} -FilePath $runtime.Request.FilePath -ArgumentList $runtime.Request.ArgumentList
@@ -659,6 +675,14 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
     $caseMetadata=@{
         'native Emit listeners preserve Unicode order and bounded JSON/YAML deliveries'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess')}
         'HandlerArguments preserve caller values across handlers, callbacks and listeners'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
+        'records keep the same lines for LF, CRLF and mixed endings and framing options refuse anything else'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
+        'a log file keeps the bytes a tool wrote for every framing, appends, and refuses a destination it cannot use'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'a redacted value reaches no callback, log, diagnostic, delivery or nested call, whatever cuts or frames the output'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'a handler-served call applies, hands on or leaves to its handler each option of its caller, and captures nothing'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'output handlers rewrite each record of their binary before the redaction, the log, the capture, the callbacks and the call of a handler read it'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'a redacted value reaches no callback, diagnostic, delivery or telemetry database in either engine host'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'PTY hands a redacted value to no record, log or command line'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'redaction measures ten thousand lines and 64 MiB of bytes with 0, 1 and 256 values'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'Timer streams independent native results with bounded delivery and cancellation'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'Watch runs a native command again when a watched file changes and tells what changed'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'configuration and unique tokenized deliveries preserve their contracts'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}

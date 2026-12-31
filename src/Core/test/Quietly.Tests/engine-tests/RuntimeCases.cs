@@ -73,7 +73,8 @@ internal static class RuntimeCases
             {
                 List<string> words = Enumerable.Range(0, random.Next(0, 8)).Select(_ => string.Concat(Enumerable.Range(0, random.Next(1, 6)).Select(_ => alphabet[random.Next(alphabet.Length)]))).Where(w => w.Trim().Length > 0).ToList();
                 bool trailingDelimiter = random.Next(2) == 0;
-                byte[] bytes = Encoding.UTF8.GetBytes(string.Concat(words.Select((w, i) => w + (i < words.Count - 1 || trailingDelimiter ? "\n" : ""))));
+                // Each line ends as a tool on Linux or on Windows would end it: the records must be the same.
+                byte[] bytes = Encoding.UTF8.GetBytes(string.Concat(words.Select((w, i) => w + (i < words.Count - 1 || trailingDelimiter ? (random.Next(2) == 0 ? "\n" : "\r\n") : ""))));
                 var records = new List<string>();
                 var runtime = TextRuntime(records);
                 Script(runspace, "param($rt,$bytes,$cuts) $start=0; foreach($cut in $cuts){ $null=$rt.StreamBlock('stdout',[byte[]]$bytes[$start..($cut-1)]); $start=$cut }; if($start -lt $bytes.Length){ $null=$rt.StreamBlock('stdout',[byte[]]$bytes[$start..($bytes.Length-1)]) }; $rt.CompleteStreams()",
@@ -86,14 +87,14 @@ internal static class RuntimeCases
 
         await run("runtime UTF-8 decoding and record framing survive every byte boundary", () =>
         {
-            foreach (string delimiter in new[] { "\n", "\r\n", "\r" })
+            foreach (var (framing, delimiter) in new[] { (TextFraming.Lf, "\n"), (TextFraming.Lf, "\r\n"), (TextFraming.CrLf, "\r\n"), (TextFraming.Character, "\r") })
             {
                 string source = "été漢🙂" + delimiter + delimiter + "second" + delimiter + "tail";
                 byte[] bytes = Encoding.UTF8.GetBytes(source);
                 string[] expected = ["été漢🙂", "", "second"];
                 for (int split = 0; split <= bytes.Length; split++)
                 {
-                    using var state = new TextStreamState(delimiter, 128);
+                    using var state = new TextStreamState(framing, 128, '\r');
                     var actual = new List<string>();
                     foreach (byte[] block in new[] { bytes[..split], Array.Empty<byte>(), bytes[split..] })
                     {
@@ -103,11 +104,11 @@ internal static class RuntimeCases
                     string remainder = state.Finish();
                     if (remainder.Length > 0) actual.Add(remainder);
                     Require(actual.SequenceEqual(expected.Append("tail")),
-                        $"Delimiter {Convert.ToHexString(Encoding.UTF8.GetBytes(delimiter))}, split {split}: expected [{string.Join("|", expected.Append("tail"))}] got [{string.Join("|", actual)}]");
+                        $"{framing} on {Convert.ToHexString(Encoding.UTF8.GetBytes(delimiter))}, split {split}: expected [{string.Join("|", expected.Append("tail"))}] got [{string.Join("|", actual)}]");
                 }
 
                 // Exercise the maximally fragmented path: one byte per native block.
-                using var fragmented = new TextStreamState(delimiter, 128);
+                using var fragmented = new TextStreamState(framing, 128, '\r');
                 var bytewise = new List<string>();
                 foreach (byte value in bytes)
                     bytewise.AddRange(fragmented.Frame(fragmented.Decode([value])));
@@ -120,7 +121,7 @@ internal static class RuntimeCases
 
         await run("runtime text stream rejects incomplete UTF-8 at EOF", () =>
         {
-            using var state = new TextStreamState("\n", 128);
+            using var state = new TextStreamState(TextFraming.Lf, 128);
             _ = state.Decode([0xF0, 0x9F, 0x99]);
             try { _ = state.Finish(); throw new InvalidOperationException("Incomplete UTF-8 sequence was accepted at EOF"); }
             catch (DecoderFallbackException) { }
@@ -129,7 +130,7 @@ internal static class RuntimeCases
 
         await run("runtime record framing emits empty and unterminated records exactly once", () =>
         {
-            using var state = new TextStreamState("\n", 128);
+            using var state = new TextStreamState(TextFraming.Lf, 128);
             var records = new List<string>();
             records.AddRange(state.Frame(state.Decode(Encoding.UTF8.GetBytes("\nalpha\n\nomega"))));
             string tail = state.Finish();
@@ -188,7 +189,7 @@ internal static class RuntimeCases
         runtime.Request["StdOutEncoding"] = "Utf8";
         runtime.Request["StdErrEncoding"] = "Utf8";
         runtime.Request["MaxRecordBytes"] = 1024;
-        runtime.Request["RecordDelimiter"] = "\n";
+        runtime.Request["RecordDelimiter"] = "LF";
         runtime.Request["OnOutput"] = ScriptBlock.Create("param($e,$r) $r.Data.Add($e.Text)");
         return runtime;
     }

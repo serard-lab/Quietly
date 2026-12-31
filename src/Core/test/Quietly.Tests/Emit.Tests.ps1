@@ -16,7 +16,7 @@ function Test-QuietHandlerArguments {
     $dictionary.Add('limit',3)
     foreach($value in @($dictionary,@{limit=3},'literal',@('first','argument'),@(),$null)){
         $seen=[Collections.Generic.List[object]]::new()
-        $result=quiet -AsObject -HandlerArguments $value -RecordDelimiter "`n" -Listeners {
+        $result=quiet -AsObject -HandlerArguments $value -RecordDelimiter LF -Listeners {
             param($event,$runtime)
             $seen.Add($runtime.HandlerArguments)
         } -OnOutput {
@@ -83,7 +83,7 @@ function Test-QuietEmitListeners {
     $seen=[Collections.Generic.List[string]]::new()
     $text="été`n漢字`n🙂`nlast"
     $options=@{
-        AsObject=$true; CollectEvents=$true; RecordDelimiter="`n"; Data=[Collections.Generic.List[string]]::new()
+        AsObject=$true; CollectEvents=$true; RecordDelimiter='LF'; Data=[Collections.Generic.List[string]]::new()
         Listeners=@(
             {param($event,$runtime) [void]$seen.Add($event.Data.Text)},
             {param($event,$runtime) throw 'ObserverFixtureFailure'}
@@ -149,7 +149,7 @@ function Test-QuietEmitListeners {
     $result=quiet @nested
     if($result.Outcome -ne 'Success' -or $result.Data.OuterRetained -ne 4 -or $result.Data.InnerOutcome -ne 'Success' -or $result.Data.InnerRetained -ne 0 -or $result.Data.InnerHasEvents){throw 'EmitCollectionInheritedByNestedInvocation'}
     foreach($enabled in @($false,$true)){
-        $call=@{AsObject=$true;CollectEvents=$enabled;RecordDelimiter="`n";FilePath=$dotnet;ArgumentList=@($fixture,'chunks','20261108','saved');Script=[IO.Path]::Combine($RunDirectory,'saved-events-'+$enabled+'.ps1');OnOutput={param($event,$runtime)if($event.Stream -eq 'stdout'){$runtime.Emit('Line',$event.Text)}};OnComplete={param($runtime)$runtime.Events.Count}}
+        $call=@{AsObject=$true;CollectEvents=$enabled;RecordDelimiter='LF';FilePath=$dotnet;ArgumentList=@($fixture,'chunks','20261108','saved');Script=[IO.Path]::Combine($RunDirectory,'saved-events-'+$enabled+'.ps1');OnOutput={param($event,$runtime)if($event.Stream -eq 'stdout'){$runtime.Emit('Line',$event.Text)}};OnComplete={param($runtime)$runtime.Events.Count}}
         $definition=quiet @call
         if((Get-Content $definition.FullName -Encoding utf8 -TotalCount 1) -like '#Objective: *'){throw 'SavedCallUnexpectedObjectiveHeader'}
         $saved=& $definition.FullName

@@ -2,18 +2,18 @@ using System.Buffers;
 
 namespace Quietly.Git;
 
-/// <summary>Bounded caller-owned output for one explicitly requested scalar value.</summary>
+/// <summary>Caller-owned output for one explicitly requested scalar value, read whole unless a guard is given.</summary>
 public sealed class GitScalarOutput
 {
     /// <summary>Retained scalar bytes, never a general native transcript.</summary>
     private readonly ArrayBufferWriter<byte> buffer = new();
-    /// <summary>Explicit scalar allocation bound.</summary>
+    /// <summary>Guard on the scalar size; the default is none.</summary>
     private readonly int maximum;
     /// <summary>Terminal state forbids accidental reuse across requests.</summary>
     private bool complete;
-    /// <summary>Creates a bounded scalar collector.</summary>
-    /// <param name="maximumBytes">Maximum scalar size before an explicit failure.</param>
-    public GitScalarOutput(int maximumBytes = 1048576)
+    /// <summary>Creates a scalar collector.</summary>
+    /// <param name="maximumBytes">Guard on the scalar size before an explicit failure; none by default, since what Git writes is not limited.</param>
+    public GitScalarOutput(int maximumBytes = int.MaxValue)
     {
         if (maximumBytes < 1) throw new ArgumentOutOfRangeException(nameof(maximumBytes));
         maximum = maximumBytes;

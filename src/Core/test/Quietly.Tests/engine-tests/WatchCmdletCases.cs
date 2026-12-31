@@ -119,6 +119,15 @@ internal static class WatchCmdletCases
                         Require(drawn.Count == 0, "A dashboard Watch also wrote its results: " + drawn.Count);
                         Require(output.Text.Contains("| every 30 ms | Ctrl+C to stop") && output.Text.Contains("| Success"), "The dashboard heading or status was not drawn: " + output.Text);
                         File.Delete(stop);
+                        // Under a redaction the heading, which holds the command line, waits for the first cycle to read it and is drawn masked.
+                        // The callback is slow on purpose: the dashboard would tick several times before the value is registered.
+                        output.Clear();
+                        DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
+                        Dashboard(runspace, path, "@{UI=$true;Timer=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch';ArgumentList=@('tok-s3cret');"
+                            + "Redact={param($e,$r) if ($e.Stream -eq 'command') { [Threading.Thread]::Sleep(250); $r.Redact('s3cret','token') }}}", stop);
+                        Require(output.Text.Contains("tok-[REDACTED:token] | every 30 ms | Ctrl+C to stop", StringComparison.Ordinal) && output.Text.Contains("| Success", StringComparison.Ordinal)
+                            && !output.Text.Contains("s3cret", StringComparison.Ordinal), "A redacted Watch heading: " + output.Text);
+                        File.Delete(stop);
                         output.Clear();
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
                         _ = Seen();

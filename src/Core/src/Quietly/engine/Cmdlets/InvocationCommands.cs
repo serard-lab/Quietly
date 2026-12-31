@@ -36,7 +36,7 @@ public static class FinalProperties
 
     /// <summary>Installs a read-only metadata property on a result, replacing any earlier member of that name.</summary>
     /// <param name="target">Local result envelope.</param>
-    /// <param name="name">Execution, Completeness or Recall.</param>
+    /// <param name="name">Execution, Completeness, Recall or Redaction.</param>
     /// <param name="value">Detached snapshot, never business Data.</param>
     internal static void Set(PSObject target, string name, object? value)
     {
@@ -59,6 +59,10 @@ public static class FinalProperties
     /// <summary>Getter of the Recall capture.</summary>
     /// <param name="target">Result.</param>
     public static object? GetRecall(PSObject target) => Read(target, "Recall");
+
+    /// <summary>Getter of the Redaction report.</summary>
+    /// <param name="target">Result.</param>
+    public static object? GetRedaction(PSObject target) => Read(target, "Redaction");
 }
 
 /// <summary>Resolves an executable the way command discovery does for applications, without scanning modules.</summary>
@@ -214,7 +218,8 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
                 (bool has, object? value) = RunHandler(handler, runtime);
                 if (has) runtime.Data = value;
             }
-            else if (!original.ContainsKey("HandlerArguments") && LanguagePrimitives.IsTrue(runtime.Request["SaveRecall"])) runtime.RunNative();
+            // Recording or logging is a use of the output: either one runs a call that no callback and no handler would read.
+            else if (!original.ContainsKey("HandlerArguments") && (LanguagePrimitives.IsTrue(runtime.Request["SaveRecall"]) || runtime.Request.ContainsKey("LogFile"))) RunDirect(runtime);
             else
             {
                 runtime.Errors.Add(new Hashtable { ["Code"] = "HandlerNotFound", ["Phase"] = "Resolve", ["Message"] = "No compatible handler is registered. Supply -OnOutput, -OnStdOut, -OnStdErr or -OnComplete for direct execution." });
@@ -224,6 +229,18 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
         }
         // Stryker disable once Block,Statement : once the call returns its runtime is no longer current, which InvokeCompanionCommand refuses already; clearing only frees the closure sooner.
         finally { runtime.CompanionCommandRunner = null; }
+    }
+
+    /// <summary>Runs the tool of a call that reads its output itself, through the output handlers registered for its binary.</summary>
+    /// <param name="runtime">Active call with a resolved executable.</param>
+    private void RunDirect(QuietRuntime runtime)
+    {
+        // Selecting can probe a version: the probe runs through Core as a call of this one, as a handler's does.
+        Func<Hashtable, object>? bound = runtime.CompanionCommandRunner;
+        runtime.CompanionCommandRunner = command => RunCompanionCommand(command, runtime);
+        try { runtime.OutputStages = OutputHandlerRegistry.Select(runtime); }
+        finally { runtime.CompanionCommandRunner = bound; }
+        runtime.RunNative();
     }
 
     /// <summary>Executes a companion's prepared call through Core and finalizes its business result.</summary>
@@ -293,7 +310,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
         "WorkingDirectory", "Environment", "Role", "Data", "State", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete",
         "TimeoutSeconds", "DrainTimeoutSeconds", "ReadBlockBytes", "MaxRecordBytes", "Transport", "TerminalSize",
         "InputText", "InputBytes", "InputPath", "Interaction", "CancellationFile", "CancellationToken",
-        "SuccessExitCodes", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter",
+        "SuccessExitCodes", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter", "RecordByte", "Redact",
     };
 
     /// <summary>Routes quiet -RecallId before native resolution, probing or lifecycle orchestration; replays offline and delivers.</summary>
@@ -317,7 +334,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
     {
         if (delivery == InvocationDelivery.Object) return result;
         return Deliver(result, Convert.ToInt32(QuietRuntime.Unwrap(request["MaxItems"]), CultureInfo.InvariantCulture), Convert.ToInt32(QuietRuntime.Unwrap(request["MaxOutputBytes"]), CultureInfo.InvariantCulture),
-            Text(request["Tokenizer"]), delivery == InvocationDelivery.Yaml, yamlDocumentStart);
+            Text(request["Tokenizer"]), delivery == InvocationDelivery.Yaml, yamlDocumentStart, noBudget: LiftsBudget(request));
     }
 
     /// <summary>Saves counters without serializing or enumerating Result.Data.</summary>

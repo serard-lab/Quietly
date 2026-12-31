@@ -155,6 +155,40 @@ Describe 'Invoke-DisposeCiProcessInstance' {
     }
 }
 
+Describe 'Get-CiProcessSurvivor' {
+    BeforeAll {
+        $script:moment=[datetime]::new(2026,1,2,3,4,5)
+        $script:newListed={param($Name,$Id,$Start,$ParentId) [pscustomobject]@{ProcessName=$Name;Id=$Id;StartTime=$Start;Parent=$(if($ParentId){[pscustomobject]@{Id=$ParentId}})}}
+        $script:survivors={
+            param([object[]]$Listed)
+            $script:listed=$Listed
+            Use-QuietTestFunctionDouble -Module $ciProcessModule -Doubles @{'Get-Process'={ $script:listed }} -Action {
+                & $ciProcessModule {param($Moment) Get-CiProcessSurvivor -Since $Moment} $script:moment
+            }
+        }
+    }
+
+    It 'names the processes started since the moment, that moment included, and leaves out older ones' {
+        $listed=@((& $newListed old 1 $moment.AddSeconds(-1) 9),(& $newListed same 2 $moment 8),(& $newListed orphan 3 $moment.AddSeconds(1) $null))
+        & $survivors $listed|Should -BeExactly 'same 2 (parent 8), orphan 3 (parent )'
+    }
+
+    It 'leaves out a process whose start time cannot be read' {
+        $hidden=[pscustomobject]@{ProcessName='hidden';Id=4;Parent=$null}
+        $hidden|Add-Member -MemberType ScriptProperty -Name StartTime -Value {throw 'Access is denied'}
+        & $survivors @($hidden,(& $newListed seen 5 $moment 6))|Should -BeExactly 'seen 5 (parent 6)'
+    }
+
+    It 'says that it found none' {
+        & $survivors @(& $newListed old 1 $moment.AddSeconds(-1) 9)|Should -BeExactly 'none found'
+    }
+
+    It 'names twenty processes at most' {
+        $listed=@(1..21|ForEach-Object {& $newListed p $_ $moment 1})
+        ((& $survivors $listed) -split ', ')|Should -HaveCount 20
+    }
+}
+
 Describe 'Owned CI process streams' {
     BeforeEach {
         $script:child=[pscustomobject]@{
@@ -171,6 +205,24 @@ Describe 'Owned CI process streams' {
         }
         $script:child|Add-Member -MemberType ScriptMethod -Name WaitForExitAsync -Value { $this.WaitTask }
         $script:records=[Collections.Generic.List[object]]::new()
+        $script:limits=$null
+        $script:since=$null
+        # Limits short enough to wait out in a test.
+        $script:shortLimits=[pscustomobject]@{BufferChars=4096;InputTimeout=[TimeSpan]::FromSeconds(5);ExitTimeout=[TimeSpan]::FromSeconds(3);ExitPoll=[TimeSpan]::FromMilliseconds(50);DrainTimeout=[TimeSpan]::FromMilliseconds(500)}
+        # A stream that returns its chunks, one per read, then stays open without any output.
+        $script:newHeldStream={
+            param([string[]]$Chunks=@(),[int]$DelayMs=0)
+            $stream=[pscustomobject]@{Chunks=[Collections.Generic.Queue[string]]::new($Chunks);DelayMs=$DelayMs;Never=[Threading.Tasks.TaskCompletionSource[int]]::new()}
+            $stream|Add-Member -MemberType ScriptMethod -Name ReadAsync -Value {
+                param($Buffer,$Index,$Count)
+                if(!$this.Chunks.Count){return $this.Never.Task}
+                if($this.DelayMs){Start-Sleep -Milliseconds $this.DelayMs}
+                $chunk=$this.Chunks.Dequeue()
+                $chunk.CopyTo(0,$Buffer,$Index,$chunk.Length)
+                [Threading.Tasks.Task]::FromResult([int]$chunk.Length)
+            }
+            $stream
+        }
         $script:invokeChild={
             param([hashtable]$Extra=@{})
             $doubles=@{
@@ -178,7 +230,9 @@ Describe 'Owned CI process streams' {
                 'Start-CiProcessInstance'={ $script:child.Started }
                 'Stop-CiProcessTree'={ $script:child.Stops++ }
                 'Invoke-DisposeCiProcessInstance'={ $script:child.Disposed=$true }
+                'Get-CiProcessSurvivor'={ param([datetime]$Since) $script:since=$Since; 'stub 42 (parent 7)' }
             }
+            if($script:limits){$doubles['Get-CiProcessStreamLimits']={ $script:limits }}
             Use-QuietTestFunctionDouble -Module $ciProcessModule -Doubles $doubles -Action {
                 Invoke-CiProcess -FilePath ([Environment]::ProcessPath) -OnOutput {param($Record,$State) $State.Add($Record)} -State $script:records @Extra
             }
@@ -190,6 +244,8 @@ Describe 'Owned CI process streams' {
         $limits.BufferChars|Should -Be 4096
         $limits.InputTimeout.TotalSeconds|Should -Be 5
         $limits.ExitTimeout.TotalSeconds|Should -Be 3
+        $limits.ExitPoll.TotalSeconds|Should -Be 1
+        $limits.DrainTimeout.TotalSeconds|Should -Be 10
     }
 
     It 'sends exactly 16 KiB as UTF-8 without a BOM and keeps it outside the result' {
@@ -246,6 +302,78 @@ Describe 'Owned CI process streams' {
         $result=& $script:invokeChild @{TimeoutSeconds=1}
         $result.Outcome|Should -BeExactly 'Timeout'
         $chatty.Calls|Should -BeLessThan 40
+        $script:child.Stops|Should -Be 0
+    }
+
+    It 'keeps the exit code <Code> of a process that exited while its output is held open' -ForEach @(
+        @{Code=0;Outcome='Success'}
+        @{Code=9;Outcome='Failed'}
+    ) {
+        $script:limits=$script:shortLimits
+        $script:child.ExitCode=$Code
+        $script:child.StandardOutput=& $script:newHeldStream @("whole"+[char]10+"cut")
+        $before=[datetime]::Now
+        $output=@(& $script:invokeChild @{TimeoutSeconds=20} 3>&1)
+        $warning=@($output|Where-Object {$_ -is [Management.Automation.WarningRecord]})
+        $result=$output|Where-Object {$_ -isnot [Management.Automation.WarningRecord]}
+        $result.Outcome|Should -BeExactly $Outcome
+        $result.ExitCode|Should -Be $Code
+        $result.ElapsedMs|Should -BeGreaterThan 450
+        $result.ElapsedMs|Should -BeLessThan 15000
+        $script:records.Text|Should -BeExactly @('whole','cut')
+        $script:records.Stream|Should -BeExactly @('stdout','stdout')
+        $warning|Should -HaveCount 1
+        $warning[0].Message|Should -BeExactly ('CiProcessOutputHeld: '+$script:child.StartInfo.FileName+' has exited but another process holds its output open; started since: stub 42 (parent 7)')
+        $script:since|Should -BeGreaterOrEqual $before
+        $script:child.Stops|Should -Be 0
+        $script:child.Disposed|Should -BeTrue
+    }
+
+    It 'emits no empty record for held streams that stay silent' {
+        $script:limits=$script:shortLimits
+        $script:child.StandardOutput=& $script:newHeldStream
+        $script:child.StandardError=& $script:newHeldStream
+        $null=& $script:invokeChild @{TimeoutSeconds=20} 3>$null
+        $script:records.Count|Should -Be 0
+    }
+
+    It 'reads output that keeps arriving after the exit for longer than the allowed silence' {
+        $script:limits=$script:shortLimits
+        $script:child.StandardOutput=& $script:newHeldStream @(1..8|ForEach-Object {"$_"+[char]10}) 100
+        $null=& $script:invokeChild @{TimeoutSeconds=20} 3>$null
+        $script:records.Text|Should -BeExactly @(1..8|ForEach-Object {"$_"})
+    }
+
+    It 'waits for the deadline, not for the allowed silence, while the process runs' {
+        $script:limits=$script:shortLimits
+        $script:child.HasExited=$false
+        $script:child.StandardOutput=& $script:newHeldStream
+        $output=@(& $script:invokeChild @{TimeoutSeconds=1} 3>&1)
+        $warning=@($output|Where-Object {$_ -is [Management.Automation.WarningRecord]})
+        $result=$output|Where-Object {$_ -isnot [Management.Automation.WarningRecord]}
+        $result.Outcome|Should -BeExactly 'Timeout'
+        $result.ElapsedMs|Should -BeGreaterThan 950
+        $warning|Should -HaveCount 1
+        $warning[0].Message|Should -BeExactly ('CiProcessTimeout: '+$script:child.StartInfo.FileName+' still runs at its deadline; started since: stub 42 (parent 7)')
+    }
+
+    It 'notices an exit that comes while the output is already silent' {
+        $script:limits=$script:shortLimits
+        $script:child.StandardOutput=& $script:newHeldStream
+        # Runs for its first three looks, then has exited.
+        $script:looks=0
+        $script:child.PSObject.Properties.Remove('HasExited')
+        $script:child|Add-Member -MemberType ScriptProperty -Name HasExited -Value { $script:looks++; $script:looks -gt 3 }
+        $output=@(& $script:invokeChild @{TimeoutSeconds=20} 3>$null)
+        $output[0].Outcome|Should -BeExactly 'Success'
+        $output[0].ElapsedMs|Should -BeLessThan 15000
+    }
+
+    It 'reports a timeout when the deadline comes before the allowed silence ends' {
+        $script:child.StandardOutput=& $script:newHeldStream
+        $output=@(& $script:invokeChild @{TimeoutSeconds=1} 3>&1)
+        $output|Should -HaveCount 1
+        $output[0].Outcome|Should -BeExactly 'Timeout'
         $script:child.Stops|Should -Be 0
     }
 

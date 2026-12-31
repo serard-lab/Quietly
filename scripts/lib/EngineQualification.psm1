@@ -470,7 +470,10 @@ function New-QuietEngineStrykerConfig {
         'mutation-level'='Standard'
         'coverage-analysis'='perTest'
         concurrency=$Concurrency
-        'additional-timeout'=180000
+        # Stryker adds this once per test session, not per case, and one session tests several mutants whose cases do not
+        # overlap: it covers every case that they stall, up to EngineCaseCatalog.CaseBound (40 s) each. With 180 s, five cases
+        # stalled by one mutant used it up, and the next mutant of the session was reported as a timeout in their place.
+        'additional-timeout'=600000
         verbosity=$Verbosity
         # The progress reporter shows how many mutants are tested while a long campaign runs.
         reporters=@('progress','json','html','cleartext')

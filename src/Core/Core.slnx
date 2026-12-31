@@ -27,8 +27,10 @@
     <File Path="test/Quietly.Tests/CoreMigration.Baseline.ps1" />
     <File Path="test/Quietly.Tests/CoreMigration.Tests.ps1" />
     <File Path="test/Quietly.Tests/Emit.Tests.ps1" />
+    <File Path="test/Quietly.Tests/Framing.Tests.ps1" />
     <File Path="test/Quietly.Tests/Gain.Baseline.ps1" />
     <File Path="test/Quietly.Tests/Gain.Output.Tests.ps1" />
+    <File Path="test/Quietly.Tests/HandlerOptions.Tests.ps1" />
     <File Path="test/Quietly.Tests/Import.DiagnosticProbe.ps1" />
     <File Path="test/Quietly.Tests/Import.Probe.ps1" />
     <File Path="test/Quietly.Tests/Import.Tests.ps1" />
@@ -38,6 +40,8 @@
     <File Path="test/Quietly.Tests/Invoke-GitHubCiSmoke.ps1" />
     <File Path="test/Quietly.Tests/Invoke-PersistentShellBenchmark.ps1" />
     <File Path="test/Quietly.Tests/Invoke-UiConsoleSmoke.ps1" />
+    <File Path="test/Quietly.Tests/LogFile.Tests.ps1" />
+    <File Path="test/Quietly.Tests/OutputHandlers.Tests.ps1" />
     <File Path="test/Quietly.Tests/Performance.Tests.ps1" />
     <File Path="test/Quietly.Tests/PersistentShell.Support.ps1" />
     <File Path="test/Quietly.Tests/PersistentShell.Tests.ps1" />
@@ -54,6 +58,8 @@
     <File Path="test/Quietly.Tests/Recall.Rtk.ps1" />
     <File Path="test/Quietly.Tests/Recall.Tests.ps1" />
     <File Path="test/Quietly.Tests/Recall.Tools.ps1" />
+    <File Path="test/Quietly.Tests/Redaction.Tests.ps1" />
+    <File Path="test/Quietly.Tests/RedactionHosts.Tests.ps1" />
     <File Path="test/Quietly.Tests/Script.Tests.ps1" />
     <File Path="test/Quietly.Tests/SecondPass.Tests.ps1" />
     <File Path="test/Quietly.Tests/Startup.Probe.ps1" />

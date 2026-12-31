@@ -421,6 +421,85 @@ internal static class UiRendererCases
             return Task.CompletedTask;
         });
 
+        await run("the dashboard of a redacted call draws nothing before its values are known, then masks its heading, its lanes and their keys with every value registered so far", () =>
+        {
+            var registry = new Quietly.RedactionRegistry();
+            var surface = new RecordingSurface();
+            var renderer = new QuietUiRenderer(2, surface, (_, _, _) => { }, null, true);
+            renderer.SetHeader(["Project: s3cret", "", "C:/work/s3cret"]);
+            renderer.Write("first s3cret", "box-s3cret");
+            renderer.NewLine("box-s3cret");
+            renderer.Write("second zq7kd", "box-s3cret");
+            // Several ticks pass: the call has not read its command line yet, and no frame may show what it will hide.
+            Thread.Sleep(350);
+            Require(surface.DrawCalls.Count == 0, "A redacted dashboard drew before its values were known: " + surface.DrawCalls.Count);
+            registry.Add("s3cret", "token");
+            renderer.Redact(registry.Display);
+            Require(WaitForDrawCountAbove(surface, 0) > 0, "A redacted dashboard never drew once its values were known");
+            // A value registered later is masked from the next frame on, in the line committed before it too.
+            registry.Add("zq7kd", "user");
+            renderer.Dispose();
+            var frame = Last(surface.DrawCalls);
+            Require(frame.Header.SequenceEqual(["Project: [REDACTED:token]", "", "C:/work/[REDACTED:token]"]), "The heading of a redacted dashboard: " + string.Join("|", frame.Header));
+            LaneSnapshot lane = frame.Lanes.Single();
+            Require(lane.Key == "box-[REDACTED:token]" && lane.Lines.Count == 2 && lane.Lines[0].EndsWith(" first [REDACTED:token]", StringComparison.Ordinal)
+                && lane.Lines[1].EndsWith(" second [REDACTED:user]", StringComparison.Ordinal), "The lane of a redacted dashboard: " + lane.Key + " / " + string.Join("|", lane.Lines));
+            Require(!surface.DrawCalls.Any(call => call.Header.Concat(call.Lanes.SelectMany(shown => shown.Lines.Append(shown.Key))).Any(line => line.Contains("s3cret", StringComparison.Ordinal))),
+                "A frame of a redacted dashboard showed a value registered before it drew");
+            // A drawn line is no output of the tool: the report of the call counts none of these.
+            Require(registry.Replacements == 0 && registry.Labels.All(label => label.Value == 0), "Drawing counted replacements: " + registry.Replacements);
+
+            // A call whose redaction callback failed on the command line never gives the masks: its dashboard shows nothing, the last frame included.
+            var silent = new RecordingSurface();
+            var failedCall = new QuietUiRenderer(1, silent, (_, _, _) => { }, null, true);
+            failedCall.SetHeader(["C:/work/s3cret"]);
+            failedCall.Dispose();
+            Require(silent.DrawCalls.Count == 0 && silent.DisposeCount == 1, "A dashboard without masks drew " + silent.DrawCalls.Count + " frames");
+
+            // Outside a redaction the same lines are drawn as written.
+            var (plainSurface, plain) = NewRenderer(1);
+            plain.SetHeader(["Project: s3cret"]);
+            plain.Write("line s3cret", "box-s3cret");
+            plain.Dispose();
+            var shownPlain = Last(plainSurface.DrawCalls);
+            Require(shownPlain.Header.SequenceEqual(["Project: s3cret"]) && shownPlain.Lanes.Single().Key == "box-s3cret" && shownPlain.Lanes.Single().Lines.Single().EndsWith(" line s3cret", StringComparison.Ordinal),
+                "A dashboard outside a redaction changed its lines");
+            return Task.CompletedTask;
+        });
+
+        await run("a redacted Watch dashboard masks its command line with the running cycle and keeps each completed frame as its own cycle masked it", () =>
+        {
+            var surface = new RecordingSurface();
+            var first = new Quietly.RedactionRegistry();
+            first.Add("s3cret", "token");
+            first.Add("zq7kd", "user");
+            using (var watch = new QuietUiRenderer(1, surface, (_, _, _) => { }, ["Watch tool s3cret"], true))
+            {
+                Thread.Sleep(250);
+                Require(surface.DrawCalls.Count == 0, "A redacted Watch drew its command line before the first cycle read it");
+                watch.Redact(first.Display);
+                watch.SetHeader(["dir zq7kd"]);
+                watch.Write("line zq7kd", "k-zq7kd");
+                watch.PublishWatchFrame("p1 s3cret", () => throw new InvalidOperationException("Unexpected fallback"));
+                // The next cycle starts a redaction of its own, which knows the token and not yet the user.
+                var second = new Quietly.RedactionRegistry();
+                second.Add("s3cret", "token");
+                watch.Redact(second.Display);
+                int drawn = surface.DrawCalls.Count;
+                Require(WaitForDrawCountAbove(surface, drawn + 1) > drawn + 1, "The Watch dashboard stopped drawing between two cycles");
+                var kept = Last(surface.DrawCalls);
+                Require(kept.Header.SequenceEqual(["Watch tool [REDACTED:token]", "p1 [REDACTED:token]", "dir [REDACTED:user]"]), "The frame a cycle completed: " + string.Join("|", kept.Header));
+                Require(kept.Lanes.Single().Key == "k-[REDACTED:user]" && kept.Lanes.Single().Lines.Single().EndsWith(" line [REDACTED:user]", StringComparison.Ordinal),
+                    "The lanes a cycle completed: " + kept.Lanes.Single().Key + " / " + string.Join("|", kept.Lanes.Single().Lines));
+                // A cycle without a lane shows its preview, masked like the rest of its frame.
+                watch.PublishWatchFrame("p2", () => ["preview s3cret zq7kd"]);
+            }
+            var last = Last(surface.DrawCalls);
+            Require(last.Header.SequenceEqual(["Watch tool [REDACTED:token]", "p2", "preview [REDACTED:token] zq7kd"]) && last.Lanes.Length == 0, "The preview of a redacted Watch cycle: " + string.Join("|", last.Header));
+            Require(!surface.DrawCalls.Any(call => call.Header.Any(line => line.Contains("s3cret", StringComparison.Ordinal))), "A frame of a redacted Watch showed its command line");
+            return Task.CompletedTask;
+        });
+
         await run("property: for randomly interleaved writes across randomly named lanes, every lane's final line reflects only its own latest write, independent of write order on other lanes", () =>
         {
             var random = new Random(Seed);

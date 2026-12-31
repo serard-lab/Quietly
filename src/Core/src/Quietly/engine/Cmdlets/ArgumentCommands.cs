@@ -15,16 +15,16 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     // allocates nothing. Keep "new string[]": a mutated element is no constant, and "[...]" would then not compile.
 
     /// <summary>Boolean facade switches; a trailing colon form carries an explicit value.</summary>
-    internal static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress" };
+    internal static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress", "NoBudget" };
 
     /// <summary>Facade options that consume the following argument.</summary>
     internal static ReadOnlySpan<string> Values => new string[]
     {
         "Mode", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Listeners", "Context", "Data", "State", "WorkingDirectory", "TimeoutSeconds", "DrainTimeoutSeconds", "Environment", "Transport",
-        "Encoding", "StdOutEncoding", "StdErrEncoding", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "MaxRecordBytes", "MaxOutputBytes",
+        "Encoding", "StdOutEncoding", "StdErrEncoding", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "RecordByte", "MaxRecordBytes", "MaxOutputBytes",
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
-        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer",
+        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer", "LogFile", "Redact",
         "Watch", "OnWatch", "WatchSkip", "WatchSkipFromFile", "WatchOnly", "WatchOnlyFromFile", "WatchSettle",
     };
 
@@ -45,12 +45,12 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     private static ReadOnlySpan<string> ReplayAllowed => new string[]
     {
         "RecallId", "RecallRoot", "AsObject", "AsJson", "AsYaml", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "Encoding", "StdOutEncoding", "StdErrEncoding",
-        "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial", "MaxItems", "MaxOutputBytes", "Tokenizer",
+        "RecordDelimiter", "RecordByte", "MaxRecordBytes", "Projection", "AllowPartial", "MaxItems", "MaxOutputBytes", "Tokenizer", "NoBudget",
     };
 
     /// <summary>Options forwarded to the offline replay.</summary>
     private static ReadOnlySpan<string> ReplayForwarded =>
-        new string[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial" };
+        new string[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter", "RecordByte", "MaxRecordBytes", "Projection", "AllowPartial" };
 
     /// <summary>Matches the colon form of a switch such as -AsObject:$false.</summary>
     private static readonly Regex Colon = new("^([^:]+):(.*)$", RegexOptions.Compiled | RegexOptions.Singleline);
@@ -135,8 +135,9 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
             try { _ = QuietRuntime.NormalizeHandlers(request[callback]); }
             catch (InvalidOperationException error) { throw new InvalidOperationException(error.Message + ": " + callback); }
         }
-        if (request.ContainsKey("OnWatch") && QuietRuntime.Unwrap(request["OnWatch"]) is not ScriptBlock)
-            throw new InvalidOperationException("CallbackMustBeScriptBlock: OnWatch");
+        foreach (string callback in new[] { "OnWatch", "Redact" })
+            if (request.ContainsKey(callback) && QuietRuntime.Unwrap(request[callback]) is not ScriptBlock)
+                throw new InvalidOperationException("CallbackMustBeScriptBlock: " + callback);
         if (request.ContainsKey("RecallId"))
         {
             if (index != args.Length || request.Keys.Cast<string>().Any(key => Canonical(ReplayAllowed, key) is null)) throw new InvalidOperationException("RecallReplayCannotExecute");
@@ -190,6 +191,8 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
                     throw new InvalidOperationException("QuietScriptUnsupportedOption: " + key);
             exportRequest = (Hashtable)request.Clone();
         }
+        // Read before the defaults fill both budgets in: only a budget the caller wrote conflicts with lifting them.
+        if (DeliveryCmdlet.LiftsBudget(request) && (request.ContainsKey("MaxItems") || request.ContainsKey("MaxOutputBytes"))) throw new InvalidOperationException(DeliveryCmdlet.NoBudgetConflict);
         IDictionary configuration = ConfigurationService.Snapshot(currentDirectory).Values;
                 var defaults = new Hashtable
         {
@@ -239,7 +242,22 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         request.Remove("Encoding");
         request["WorkingDirectory"] = Path.GetFullPath(Text(request["WorkingDirectory"]), currentDirectory);
         if (request.ContainsKey("Context") && string.IsNullOrWhiteSpace(Text(request["Context"]))) throw new InvalidOperationException("EmptyExplicitContext");
-        if (request.ContainsKey("RecordDelimiter") && Text(request["RecordDelimiter"]).Length == 0) throw new InvalidOperationException("EmptyRecordDelimiter");
+        // A relative log starts from the caller's location, like the options above, not from the tool's working directory.
+        if (request.ContainsKey("LogFile")) request["LogFile"] = RecordLog.Resolve(Text(request["LogFile"]), currentDirectory);
+        // A redaction callback reads records: lines, unless the caller frames the output otherwise.
+        if (request.ContainsKey("Redact") && !request.ContainsKey("RecordDelimiter") && !request.ContainsKey("RecordByte")) request["RecordDelimiter"] = "LF";
+        if (request.ContainsKey("RecordDelimiter"))
+        {
+            if (request.ContainsKey("RecordByte")) throw new InvalidOperationException("RecordFramingConflict: use -RecordDelimiter or -RecordByte, not both.");
+            request["RecordDelimiter"] = RecordFraming.DelimiterName(Text(request["RecordDelimiter"]));
+        }
+        else if (request.ContainsKey("RecordByte"))
+        {
+            int recordByte = RecordFraming.ByteValue(QuietRuntime.Unwrap(request["RecordByte"]));
+            // A replay takes its stream modes from the capture, which the replay checks itself.
+            if (!request.ContainsKey("RecallId")) RecordFraming.RequireBytesMode(recordByte, Text(request["StdOutEncoding"]), Text(request["StdErrEncoding"]));
+            request["RecordByte"] = recordByte;
+        }
         return exportRequest ?? request;
     }
 

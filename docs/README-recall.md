@@ -62,7 +62,7 @@ Each record uses a directory named by its canonical GUID:
     writer.lock
 ```
 
-The JSON manifest contains identity, label, timestamps, inert decoding settings, native status, provenance and counters. Manifests are written in version 4: `Settings` names the encoding of each stream, and `ArgvString` holds the original command as display text when there is one. Versions 2 and 3 remain readable, and their `Text` mode reads as `Utf8`. An earlier release of Quietly cannot read version 4. The binary journal contains sequence, stream, stream offset, observed combined offset, payload length, payload and SHA-256 over both record metadata and payload. Native reads are framed in bounded blocks. Exports split large memory events into at most 1 MiB frames while preserving their original sequence. All offsets and byte counters are 64-bit.
+The JSON manifest contains identity, label, timestamps, inert decoding settings, native status, provenance and counters. Manifests are written in version 5: `Settings` names the encoding of each stream and how records were cut, `-RecordByte` included, and `ArgvString` holds the original command as display text when there is one. The manifest of a [redacted call](#redacted-captures) carries `Redacted` and `Redactions`. Versions 2 to 4 remain readable, and the `Text` mode of versions 2 and 3 reads as `Utf8`. An earlier release of Quietly cannot read version 5 and rejects it with `RecallManifestInvalid`. The binary journal contains sequence, stream, stream offset, observed combined offset, payload length, payload and SHA-256 over both record metadata and payload. Native reads are framed in bounded blocks. Exports split large memory events into at most 1 MiB frames while preserving their original sequence. All offsets and byte counters are 64-bit.
 
 Opening and replaying a completed journal uses bounded-memory cursors, not a whole-file load. Every replay validates record checksums, ordering and final counters as it reads. Corruption produces an explicit failed analysis with incomplete source evidence. Metadata listing never scans business output. Collection `Count`/indexed access retain their Int32 interface for compatibility; use `EventCount` and streaming enumeration for very large record counts. Indexed access on disk scans and is intended for small inspections.
 
@@ -84,6 +84,35 @@ $r = quiet -AsObject -SaveRecall -Recall -RecallMaxBytes 90KiB -OnOutput {} exec
 
 Capture is stdout/stderr only; PTY retains the merged terminal stream. Stdin is excluded. Sequence is the order observed by Quietly, not a reconstruction of exact writes across independent pipes. Children do not inherit recording or memory-retention options.
 
+A capture belongs to a call that reads the tool with callbacks of its own. On a call that a handler serves, such as `quiet -AsObject -SaveRecall git status`, the handler makes the native calls and none of them is captured: the call succeeds, and its `Recall` is empty with `SourceComplete` false. Pass `-OnOutput` or `-OnComplete` to capture a tool. See [Caller options on a handler-served call](README-streaming.md#caller-options-on-a-handler-served-call).
+
+## Redacted captures
+
+A call that runs under [`-Redact`](README-streaming.md#redact-output) captures what its analysis hands on, never a native block.
+
+```powershell
+$r = quiet -AsObject -SaveRecall -Redact {
+    param($event, $runtime)
+    if ($event.Stream -eq 'command') { $runtime.Redact($env:API_TOKEN, 'token') }
+} -OnOutput {} my-tool deploy --token $env:API_TOKEN
+
+$r.Recall.Redacted       # True
+$r.Recall.Redactions     # markers written in the captured output
+$r.Recall.ArgvString     # my-tool deploy --token [REDACTED:token]
+```
+
+- **A framed stream keeps its redacted records.** The records of one native block are one event of their stream, each followed by the line ending or the record byte the tool wrote, in the encoding of the stream. What no terminator closed comes as a last event of its stream. A value registered by the record that shows it is masked in the capture too.
+- **A stream without records keeps its masked blocks.** As for the callbacks, only values registered earlier are masked there.
+- **Offsets and counters describe the capture.** `ReceivedBytes`, the offsets of an event and a reference count redacted bytes, not the bytes the tool wrote: a marker rarely has the length of its value.
+- **The manifest says `Redacted` from its first checkpoint.** `Redactions` and `ArgvString` are written when the call ends, once every value is registered. An interrupted recording has neither, and no manifest holds the command line as the caller wrote it. An earlier release cannot read the capture and rejects it with `RecallManifestInvalid`.
+- **A failed analysis leaves the capture short.** After a callback or a decoder failed, nothing more is retained: the capture has `SourceComplete` false although the tool was read to its end. `Completeness.Source` of the result still describes the tool.
+- **Every call of the tree is covered.** A call nested in a redacted one captures redacted output as well, without a `-Redact` of its own.
+- **The flag travels with the capture.** `Save-QuietRecall`, `Export-QuietRecall`, a ZIP and `Import-QuietRecall` keep `Redacted` and `Redactions`; `Get-QuietSavedRecall` lists `Redacted`.
+- **A replay reads the redacted records** and frames them as the call did. A record that outgrew `-MaxRecordBytes` once its values became markers needs a larger limit on the replay. `-Redact` is refused on a replay.
+- **A capture taken without `-Redact` is raw output** and stays so: nothing redacts a capture afterwards. Capture again under `-Redact`.
+
+Redaction masks what the callback registered and nothing else. Its limits are those of [Redact output](README-streaming.md#redact-output).
+
 ## Crash recovery and checkpoints
 
 Each successful append is flushed out of the managed file buffer before the user callback. Synchronized filesystem checkpoints occur after another 4 MiB, on the next append after two seconds, and at normal completion. They flush file data and atomically replace the manifest. `DurableBytes` describes the last confirmed checkpoint; it is not a promise about hardware write caches or a filesystem surviving every power failure.
@@ -99,7 +128,7 @@ $a = Invoke-QuietRecall -RecallId $id -OnOutput $parserV2 -OnComplete $completeV
 $b = Invoke-QuietRecall -InputObject $r -OnOutput $parserV3 -OnComplete $completeV3
 ```
 
-Each analysis receives new runtime state. Supply fresh `Data` and `State` objects for independent runs. `OnOutput`, `OnStdOut`, `OnStdErr`, `OnComplete`, delivery `Projection`, `Encoding`, `StdOutEncoding`, `StdErrEncoding`, `RecordDelimiter` and `MaxRecordBytes` can change. A null delimiter override disables record framing. Projection remains a delivery projection, matching ordinary `quiet -AsObject` semantics.
+Each analysis receives new runtime state. Supply fresh `Data` and `State` objects for independent runs. `OnOutput`, `OnStdOut`, `OnStdErr`, `OnComplete`, delivery `Projection`, `Encoding`, `StdOutEncoding`, `StdErrEncoding`, `RecordDelimiter`, `RecordByte` and `MaxRecordBytes` can change. Without an override, the replay frames records as the capture did. `-RecordDelimiter LF` or `CRLF`, or `-RecordByte`, replaces that framing, and a null delimiter override disables it. A capture recorded by an earlier release with a delimiter that is no line ending replays only with one of these overrides; otherwise it fails with `RecallRecordDelimiterUnsupported`. Projection remains a delivery projection, matching ordinary `quiet -AsObject` semantics.
 
 `quiet -RecallId` is routed before executable resolution, probes or native lifecycle control. It rejects executable arguments and native input or interaction options. Replay calls `-OnOutput`, `-OnStdOut`, `-OnStdErr` and `-OnComplete` using the same dispatch rules as native analysis. `$runtime.Mode` is `Script`. `$runtime.ArgvString` contains the preserved display text or `$null` for a capture without it. Loading treats the command text as data. Replay still uses the existing offline delivery and process-control rules.
 
@@ -107,7 +136,7 @@ In `-OnComplete`, use `$runtime.Recall.SourceStatus.ExitCode` for the exit code 
 
 In a callback, the read-only `$runtime.IsRecall` is true during `Invoke-QuietRecall` or `quiet -RecallId`. A live command that records output with `-Recall` or `-SaveRecall` sees false. Use the flag when sharing callbacks that control a live process.
 
-Treat durable Recall directories and ZIP exports as sensitive when the native arguments contain secrets. Both store the original command line as clear text. The 64 KiB manifest limit applies before recording starts. Executable callbacks and environment values are excluded from the manifest.
+Treat durable Recall directories and ZIP exports as sensitive when the native arguments contain secrets. Both store the original command line as clear text. A [redacted capture](#redacted-captures) stores the command line and the output with the registered values masked, and still holds everything that was not registered. The 64 KiB manifest limit applies before recording starts. Executable callbacks and environment values are excluded from the manifest.
 
 Missing retained ranges require `-AllowPartial`. At each gap, decoders and framers reset; separate fragments cannot become a fabricated record. A suffix that starts inside a character can still fail strict decoding; use `-Encoding Bytes` to inspect it. `runtime.CurrentRecallEvent`, `CurrentRecallGap` and `Recall` expose the cursor context. A framed record spanning slices needs analyzer-maintained byte provenance. `runtime.MarkIgnored()` explicitly marks a current sequence; cursor delivery counts alone do not prove business use.
 

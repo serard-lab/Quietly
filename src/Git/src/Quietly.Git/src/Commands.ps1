@@ -17,7 +17,9 @@ Executes one Git operation with explicit business parsing, never generic raw cap
     .PARAMETER Role
     Business, Observation or Probe.
     .PARAMETER Delimiter
-    Optional bounded record delimiter.
+    Optional line ending that frames text records: LF or CRLF.
+    .PARAMETER RecordByte
+    Optional byte on which Core cuts both streams into exact records, each read whole, for Bytes streams.
     .PARAMETER SuccessExitCodes
     Documented successful exit conditions.
     .PARAMETER StdOutEncoding
@@ -29,12 +31,15 @@ Executes one Git operation with explicit business parsing, never generic raw cap
     .PARAMETER InputBytes
     Companion-owned stdin bytes for an invocation that has no caller-supplied input.
     #>
-    param($Runtime,[string[]]$Arguments,[scriptblock]$OnOutput,[scriptblock]$OnComplete,[AllowNull()]$Data,[string]$Role='Business',[string]$Delimiter,[int[]]$SuccessExitCodes=@(0),[string]$StdOutEncoding='Utf8',[string]$StdErrEncoding='Utf8',[switch]$Prepare,[byte[]]$InputBytes)
+    param($Runtime,[string[]]$Arguments,[scriptblock]$OnOutput,[scriptblock]$OnComplete,[AllowNull()]$Data,[string]$Role='Business',[string]$Delimiter,[byte]$RecordByte,[int[]]$SuccessExitCodes=@(0),[string]$StdOutEncoding='Utf8',[string]$StdErrEncoding='Utf8',[switch]$Prepare,[byte[]]$InputBytes)
     $options=@{WorkingDirectory=$Runtime.Request.WorkingDirectory;Environment=@{LC_ALL='C';LANG='C';GIT_PAGER='cat'};Role=$Role;Data=$Data;OnOutput=$OnOutput;OnComplete=$OnComplete;TimeoutSeconds=$Runtime.Request.TimeoutSeconds;SuccessExitCodes=$SuccessExitCodes;StdOutEncoding=$StdOutEncoding;StdErrEncoding=$StdErrEncoding}
     foreach($key in $Runtime.Request.Environment.Keys){$options.Environment[$key]=$Runtime.Request.Environment[$key]}
     if($Role -ne 'Business'){$options.Environment.GIT_OPTIONAL_LOCKS='0';$options.Environment.GIT_NO_LAZY_FETCH='1'}
     if($PSBoundParameters.ContainsKey('Delimiter')){$options.RecordDelimiter=$Delimiter}
-    if($Role -eq 'Business'){foreach($key in @('InputText','InputBytes','InputPath','Interaction','Transport','TerminalSize','CancellationFile','CancellationToken','ReadBlockBytes','DrainTimeoutSeconds')){if($Runtime.Request.ContainsKey($key)){$options[$key]=$Runtime.Request[$key]}}}
+    # Core frames the byte records and reads each one whole: the module sets no limit on what Git writes.
+    if($PSBoundParameters.ContainsKey('RecordByte')){$options.RecordByte=[int]$RecordByte}
+    # MaxRecordBytes is the caller's own guard on a record; it holds for the command the caller asked for, not for what the module observes.
+    if($Role -eq 'Business'){foreach($key in @('InputText','InputBytes','InputPath','Interaction','Transport','TerminalSize','CancellationFile','CancellationToken','ReadBlockBytes','DrainTimeoutSeconds','MaxRecordBytes')){if($Runtime.Request.ContainsKey($key)){$options[$key]=$Runtime.Request[$key]}}}
     if($PSBoundParameters.ContainsKey('InputBytes')){$options.InputBytes=$InputBytes}
     $command=@{Arguments=$Arguments;Options=$options}
     if($Prepare){return $command}
@@ -43,7 +48,7 @@ Executes one Git operation with explicit business parsing, never generic raw cap
 function Read-QuietGitScalar {
     <#
 .SYNOPSIS
-Reads one bounded scalar observation; it is not a capture of the command's output.
+Reads one scalar observation whole, for a command that answers with one value.
     .PARAMETER Runtime
     Parent handler runtime.
     .PARAMETER Arguments
@@ -52,7 +57,7 @@ Reads one bounded scalar observation; it is not a capture of the command's outpu
     Documented non-error exit conditions.
     #>
     param($Runtime,[string[]]$Arguments,[int[]]$Codes=@(0))
-    Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){if($r.Data.Length+$e.Text.Length -gt 4096){throw 'ScalarObservationTooLarge'};[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString().TrimEnd("`r","`n")}
+    Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString().TrimEnd("`r","`n")}
 }
 function Invoke-QuietGitCommand {
     <#
@@ -66,6 +71,8 @@ Dispatches documented streaming Git semantics and refuses missing semantic handl
     # Get-GitInvocation adds Error and Reason only on refusal: strict mode refuses a member read of an absent key.
     if($request['Error']){throw $request['Reason']}
     $name=$request.Name;$prefix=@($request.Global)+@('--no-pager','-c','color.ui=false')
+    # Under a redaction Git writes a non-ASCII path as its bytes, which Core masks. Quoted in octal it would be another form of the value.
+    if($Runtime.IsRedacted){$prefix+=@('-c','core.quotePath=false')}
     if($Prepare -and $name -cnotin @('status','diff')){return}
     $version=$Runtime.State.DetectedVersion
     $numeric=Get-GitNumericVersion $version
@@ -88,7 +95,7 @@ Dispatches documented streaming Git semantics and refuses missing semantic handl
     if($name -in @('version','rev-parse','symbolic-ref','hash-object','write-tree','commit-tree','mktree','mktag','merge-base','show-ref','for-each-ref','ls-files','ls-tree','count-objects','check-ref-format','check-ignore','check-attr','check-mailmap','log','rev-list','shortlog','describe','name-rev','branch','tag','remote','config','ls-remote')){
         $state=[Collections.Generic.List[string]]::new()
         $codes=if($name -in @('check-ref-format','check-ignore','symbolic-ref','merge-base','show-ref')){@(0,1)}else{@(0)}
-        $result=Invoke-QuietGitNative $Runtime ($prefix+@($name)+@($request.Arguments)) -Data $state -SuccessExitCodes $codes -Delimiter "`n" -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){$r.Data.Add($e.Text.TrimEnd("`r"))}} -OnComplete {param($r),$r.Data.ToArray()}
+        $result=Invoke-QuietGitNative $Runtime ($prefix+@($name)+@($request.Arguments)) -Data $state -SuccessExitCodes $codes -Delimiter LF -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){$r.Data.Add($e.Text)}} -OnComplete {param($r),$r.Data.ToArray()}
         return ConvertFrom-QuietGitQuery $name $result.Data $result.Execution.Native.ExitCode $version
     }
     if($name -in @('init','init-db','add','rm','mv','update-index','update-ref','read-tree','reset','checkout','restore','switch','clean','merge','cherry-pick','revert','gc','prune','repack','pack-refs','prune-packed','multi-pack-index','maintenance','rerere','sparse-checkout','replace','notes','stash','submodule','fetch','clone','pull')){
@@ -152,7 +159,7 @@ function Invoke-QuietGitPush {
         if($Runtime.Request.Transport -ne 'Pipe'){throw 'PushPorcelainRequiresPipe: use explicit -OnOutput for terminal control.'}
         Import-QuietGitParser
      $state=@{References=[Collections.Generic.List[object]]::new();Remote=$null}
-        $result=Invoke-QuietGitNative $Runtime ($prefix+@('push','--porcelain')+@($request.Arguments)) -Data $state -Delimiter "`n" -OnOutput {
+        $result=Invoke-QuietGitNative $Runtime ($prefix+@('push','--porcelain')+@($request.Arguments)) -Data $state -Delimiter LF -OnOutput {
             param($e,$r)
             if($e.Stream -ne 'stdout'){return}
          [Quietly.Git.GitPush]::Receive($e.Text,$r.Data)

@@ -78,11 +78,38 @@ try {
 
 `show` returns an owned file with the exact requested output for a blob, including any transformations Git was asked to apply. Keep and release the descriptor in the originating module session. Read or stream the file before release. [Command forms and result fields](../../../../docs/README-git-command-reference.md)
 
+## Options of the caller and redaction
+
+The options of `quiet` keep their meaning in front of `git`. Core applies `-Listeners`, `-CollectEvents`, `-Context`, `-LogFile`, `-Redact` and the delivery options, as on any call. The handlers pass `-TimeoutSeconds` and `-Environment` to every Git process they start. The command itself also receives `-DrainTimeoutSeconds`, `-ReadBlockBytes`, `-InputText`, `-InputBytes`, `-InputPath`, `-Interaction`, `-Transport`, `-TerminalSize`, `-CancellationFile`, `-CancellationToken` and `-MaxRecordBytes`. The handlers choose framing, stream modes and success exit codes themselves, and set no limit on what Git writes. `-Recall` and `-SaveRecall` capture nothing of a handler's calls. [Caller options on a handler-served call](../../../../docs/README-streaming.md#caller-options-on-a-handler-served-call)
+
+Under `-Redact`, Core masks the output of every Git process before a parser of this module reads it. The result then holds markers where Git printed a registered value.
+
+```powershell
+# Requires a Git working tree.
+$log = quiet -AsObject -Redact {
+    param($event, $runtime)
+    if ($event.Stream -eq 'command') { $runtime.Redact('Zoe Kanary', 'author') }
+} git log -3
+$log.Data.Commits | ForEach-Object { $_.Author.Name }    # '[REDACTED:author]' for her commits
+```
+
+- **The callback reads Git's records.** Core cuts the output as each handler asks, in lines or in NUL-separated fields, and hands every record to `-Redact` before the parser. The callback can register a value it meets there, such as an author name it did not know in advance.
+- **A path is matched as its bytes.** Git quotes a path that holds a double quote, a backslash, a control character or, by default, a non-ASCII byte: `"St\303\251phane.txt"`. The module registers the output handler `git.v1` with Core, which runs it on each line of every `git` call of a redacted call tree before masking the line. A quoted path is then read as its bytes, and the registered name matches it. This holds for a call that reads Git with callbacks of its own as well: `quiet -Redact { ... } -OnOutput { ... } git status --porcelain`. The handlers of the module also run Git with `core.quotePath=false` under redaction.
+- **`git.v1` reads the lines that name paths, and nothing else.** Every line of `status`; the headers of a patch (`diff --git`, `---`, `+++`, `rename`, `copy`, `Binary files`) and the tab-separated path lists of `diff`, `diff-tree`, `diff-index`, `diff-files`, `log`, `show`, `whatchanged`, `stash`, `ls-files` and `ls-tree`; the `filename` line of `blame` and `annotate`. The body of a hunk, a commit message, the content that `show <revision>:<path>` prints and the output of every other command stay as Git wrote them. NUL-terminated output (`-z`) is never quoted and is not read. Outside a redaction the handler reads nothing: results are unchanged.
+- **Some paths keep Git's quoted form.** A path that holds a control character such as a tab or a line break, one that starts with a double quote, and one whose bytes are no UTF-8 would break the line they stand in. Register the quoted form of such a path as well.
+- **An exact copy of a blob is refused.** `git show <revision>:<path>` fails with `BlobArtifactRefusedUnderRedact` and writes no artifact, because a masked file would no longer be the blob. Read the blob with `-OnOutput` to get its redacted text, or run the form without `-Redact`.
+- **A mask inside something Git defines fails the parse.** A value that also occurs in an object ID makes the result `Failed` with the parser's code, such as `MalformedLogObjectId`, and so does a mask in any other field a parser checks. Register values that are specific enough not to occur there.
+- **The module masks nothing itself.** What `-Redact` did not register is shown, as in [Redact output](../../../../docs/README-streaming.md#redact-output).
+
 ## Coverage and limits
 
 - The version check accepts stable Git `>= 2.40.0` and `< 2.57.0`, including Git for Windows builds.
 - `Get-QuietGitCoverage` reports the inventory, implemented handlers and qualification status separately. The [generated command reference](../../../../docs/README-git-command-reference.md) links native forms to their result fields and limitations. Commands or forms without a matching handler require explicit callbacks.
 - Handlers for mutations observe local state around one native operation. Their reports describe the changes they can observe.
+- What Git writes is read whole. No handler limits the length of a record, of a scalar answer or of an observation, on either stream: a commit message of several megabytes is one field, and memory follows the longest record. Only the version probe keeps its strict check of one short line (`VersionProbeTooLarge`).
+- `-MaxRecordBytes` is the caller's guard on one record of the command it asked for. A longer record then fails the analysis with `DecodeOrFramingFailed` (`GitRecordTooLarge`); it does not apply to what a handler observes on its own.
+- What a handler hands back has budgets. `status` keeps every change in `Data.Entries` and summarizes them in `Data.Digest`: the list when at most 20 files changed, otherwise the 10 hottest paths. A JSON or YAML delivery then applies the [output budgets](../../../../docs/README-streaming.md#output-budgets) of Core.
+- `-NoBudget` lifts both. `quiet -AsJson -NoBudget git status` lists every change in `Digest.Listed` and delivers every entry, whatever their number. Use it on purpose: a repository with 11,000 changed files delivers 11,000 entries.
 
 [Create a handler based on Git](../../../../docs/README-create-git-handler.md) shows how to register and assert one form.
 

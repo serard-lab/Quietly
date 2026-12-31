@@ -11,15 +11,15 @@ internal static class CallObjectCases
     private const int Seed = 20261229;
 
     // Written literally: the names, their order and their kind must not be read from the implementation.
-    private static readonly string[] Switches = ["AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress"];
+    private static readonly string[] Switches = ["AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress", "NoBudget"];
     private static readonly string[] Blocks = ["OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Listeners"];
     private static readonly string[] Values =
     [
         "Mode", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Listeners", "Context", "Data", "State", "WorkingDirectory", "TimeoutSeconds", "DrainTimeoutSeconds", "Environment", "Transport",
-        "Encoding", "StdOutEncoding", "StdErrEncoding", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "MaxRecordBytes", "MaxOutputBytes",
+        "Encoding", "StdOutEncoding", "StdErrEncoding", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "RecordByte", "MaxRecordBytes", "MaxOutputBytes",
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
-        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer",
+        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer", "LogFile", "Redact",
         "Watch", "OnWatch", "WatchSkip", "WatchSkipFromFile", "WatchOnly", "WatchOnlyFromFile", "WatchSettle",
     ];
 

@@ -107,10 +107,10 @@ internal static class ScriptDefinitionBuilder
     private static readonly Regex Unsupported = new("Recall|^(SaveRecall|Zip|Compress|AllowPartial|CancellationToken)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Options emitted as switches.</summary>
-    private static readonly string[] Switches = ["AsObject", "AsJson", "AsYaml", "UI", "CollectEvents", "MeasurePhases"];
+    private static readonly string[] Switches = ["AsObject", "AsJson", "AsYaml", "UI", "CollectEvents", "MeasurePhases", "NoBudget"];
 
     /// <summary>Options holding exactly one block whose source is copied verbatim.</summary>
-    private static readonly string[] Callbacks = ["DataFactory", "StateFactory", "Interaction"];
+    private static readonly string[] Callbacks = ["DataFactory", "StateFactory", "Interaction", "Redact"];
 
     /// <summary>Options derived from the generated parameters rather than stored.</summary>
     private static readonly string[] Derived = ["Script", "FilePath", "ArgumentList", "WorkingDirectory"];

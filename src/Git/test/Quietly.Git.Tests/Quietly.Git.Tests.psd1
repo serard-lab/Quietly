@@ -3,7 +3,7 @@
  RequiredModules=@(@{ModuleName='Quietly.Git';ModuleVersion='0.1.0'},@{ModuleName='Quietly.Tests';ModuleVersion='0.1.0'})
  FunctionsToExport=@('Invoke-QuietGitTests');AliasesToExport=@();CmdletsToExport=@();VariablesToExport=@()
  PrivateData=@{Quietly=@{SolutionGroup='Git';
- TestCatalogue=@{Runner='Invoke-QuietGitTests';Sources=@('IndexOperations.Tests.ps1','Revisions.Tests.ps1','PathQueries.Tests.ps1','Attribution.Tests.ps1','Queries.Tests.ps1','RepositoryCommands.Tests.ps1','Status.Tests.ps1','Semantic.Tests.ps1')}
+ TestCatalogue=@{Runner='Invoke-QuietGitTests';Sources=@('IndexOperations.Tests.ps1','Revisions.Tests.ps1','PathQueries.Tests.ps1','Attribution.Tests.ps1','Redaction.Tests.ps1','Budgets.Tests.ps1','Queries.Tests.ps1','RepositoryCommands.Tests.ps1','Status.Tests.ps1','Semantic.Tests.ps1')}
  TestExecution=@{SchemaVersion=1;DefaultMode='Ordered';DefaultReason='Cases mutate shared synthetic Git repositories, handlers and probe history; preserve their prerequisites.';MaxParallelCases=2;Cases=@{
   'compiled Git parsers preserve migration vectors and measure local costs'=@{Mode='Exclusive';Reason='Paired parser cost measurements require exclusive execution within this companion.'}
   'push targeted mutations are detected by independent assertions'=@{Mode='IsolatedProcess';Reason='Owned source/build tree; no shared Git fixture or compiler outputs.'}

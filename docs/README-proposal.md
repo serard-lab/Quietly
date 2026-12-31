@@ -108,8 +108,8 @@ $r.OnFailure({ throw 'IncompleteResult' }).Data
 ## The model: stream, state, result, delivery
 
 - **Events are not inherently lines.** `-OnOutput` receives `(event, runtime)` with `Stream` and either byte or decoded-text information.
-  Use `-StdOutEncoding Bytes`, `-StdErrEncoding Bytes`, or `-Encoding Bytes` for both, to receive bytes; set `-RecordDelimiter` to a newline (`` "`n" ``) explicitly for newline-framed text.
-  Without a delimiter, Text callbacks receive decoded chunks. Encoding/framing failures are reported rather than silently accepted.
+  Use `-StdOutEncoding Bytes`, `-StdErrEncoding Bytes`, or `-Encoding Bytes` for both, to receive bytes; set `-RecordDelimiter LF` (or `CRLF`) explicitly for line-framed text, or `-RecordByte` for another separator.
+  Without either, Text callbacks receive decoded chunks. Encoding/framing failures are reported rather than silently accepted.
 - **State stays local.** Put business values in `$runtime.Data`; `-State` supplies auxiliary state. Your callbacks decide what to retain.
   `-OnOutput` must emit no incidental pipeline values; discard method return values with `[void]` when appropriate.
 - **Completion is optional.** `-OnComplete { param($runtime) ... }` returns zero or one business value.
@@ -117,9 +117,10 @@ $r.OnFailure({ throw 'IncompleteResult' }).Data
 - **The envelope separates concerns.** `Outcome` reports the invocation outcome; `Data` is your business value; `Error` contains structured errors.
   `Execution` describes native execution and effects. `Completeness.Source` and `.Analysis` distinguish drainage from successful analysis.
   These fields do not certify the semantic correctness of your parser or make a native mutation transactional.
-- **Execution and delivery have different budgets.** Native queues/read blocks and unfinished records are bounded; `-MaxRecordBytes` bounds framing.
+- **What is read has no budget; what is delivered has one.** The output of a tool is the input of `quiet`: it is read whole, one record at a time, whatever the length of a record.
+  Native queues and read blocks are bounded, which slows a tool down and never cuts its output. `-MaxRecordBytes` is a guard on the memory of one record that a caller sets on purpose; there is none by default.
   `-MaxItems` and `-MaxOutputBytes` bound delivered views, not arbitrary objects retained by your callback or memory used by the native process.
-  Current defaults include 1 MiB unfinished records, 20 items per container and 4096 UTF-8 delivery bytes; YAML can override them.
+  Their defaults are 20 items per container and 4096 UTF-8 delivery bytes; YAML can override them and `-NoBudget` lifts them for one call.
 
 `-AsObject` returns the local envelope without serializing Data. `-AsJson` and `-AsYaml` produce bounded deliveries directly.
 `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` and `Out-QuietResult` deliver an existing result without rerunning the executable.
@@ -152,6 +153,30 @@ quiet -AsObject -Transport Pty -TerminalSize @(120, 40) -StdOutEncoding Bytes -O
 PTY uses ConPTY on Windows and a native bridge on Linux. Output arrives as merged `terminal` events, not independent stdout/stderr.
 It may contain ANSI control sequences and terminal-dependent formatting. Choose Pipe when separate streams or machine-readable output matter.
 PTY is a transport, not a promise that every interactive application is supported. See [hosting and transports](README-hosting.md).
+
+### Keep the whole output in a file
+
+```powershell
+$logged = quiet -AsObject -LogFile ./version.log pwsh -v
+```
+
+`-LogFile` appends the bytes the tool wrote to a file and needs no parser; with callbacks, they receive what they receive without it.
+The file is a copy of the output, secrets included unless `-Redact` masks them. See [Log output to a file](README-streaming.md#log-output-to-a-file).
+
+### Keep a value out of everything the call hands out
+
+```powershell
+$masked = quiet -AsObject -Redact {
+    param($event, $runtime)
+    if ($event.Stream -eq 'command') { $runtime.Redact('Ada', 'name') }
+} -Data ([Collections.Generic.List[string]]::new()) -OnOutput {
+    param($event, $runtime)
+    $runtime.Data.Add($event.Text)   # 'hello [REDACTED:name]'
+} -OnComplete { param($runtime) , $runtime.Data.ToArray() } pwsh -NoProfile -Command "'hello Ada'"
+```
+
+`-Redact` runs on the command line, then on each line. A value it registers is replaced by `[REDACTED:<label>]` before any other callback, the log, a diagnostic or a delivery reads the output.
+It masks what the callback registers and nothing else. See [Redact output](README-streaming.md#redact-output).
 
 ### Recall: capture explicitly, analyze without execution
 
@@ -231,7 +256,8 @@ Any future rewrite hook should remain a lightweight shim; this proposal does not
 ## Preview scope and a short Core roadmap
 
 This is a proposal for the current **0.2.0-preview** development API, including uncommitted work; earlier packages may differ.
-Core does not guarantee parser correctness, lower output size, a hard cap on callback/native-process memory, secret redaction, or support for every terminal application.
+Core does not guarantee parser correctness, lower output size, a hard cap on callback/native-process memory, or support for every terminal application.
+`-Redact` masks the values a callback registers; Core detects no secret by itself and masks no other form of a value.
 Integrated hosting shares PowerShell's failure boundary. Optional Process hosting separates the engine, not untrusted business callbacks from your session.
 No blanket cross-platform qualification or compatibility guarantee follows from a configured target or a passing development test.
 <!-- TODO Jean: Execute and record these Core-only examples against an identified revision and shipped package before publishing this README. -->

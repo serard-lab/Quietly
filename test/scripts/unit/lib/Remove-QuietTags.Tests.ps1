@@ -209,7 +209,7 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
                 $request.AsObject | Should -BeTrue
                 $request.C | Should -BeExactly 'tag-removal'
                 $request.WorkingDirectory | Should -BeExactly $world.Workspace
-                $request.RecordDelimiter | Should -BeExactly "`n"
+                $request.RecordDelimiter | Should -BeExactly 'LF'
             }
         }
 

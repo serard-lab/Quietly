@@ -34,6 +34,9 @@ internal static class RevisionCases
             bool terminal = false; try { scalar.Append([1]); } catch (InvalidOperationException) { terminal = true; }
             Require(terminal, "Completed scalar reused");
             Reject(() => GitScalarOutput.ParseBoolean("TRUE")); Reject(() => GitScalarOutput.ParseBoolean("false\nextra"));
+            // Without a guard a scalar is read whole, whatever its size.
+            var whole = new GitScalarOutput(); whole.Append(Bytes(new string('x', 1048576))); whole.Append(Bytes("y\n"));
+            Require(((string)whole.Finish()).Length == 1048577, "A scalar without a guard was limited");
         });
         test("revision generated describe counts and opaque abbreviations remain distinct (seed 76052)", () =>
         {

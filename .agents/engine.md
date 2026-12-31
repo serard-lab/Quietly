@@ -33,6 +33,9 @@ Background: [hosting](../docs/README-hosting.md), [streaming](../docs/README-str
 - Never capture or spool native output automatically.
 - Count bytes, dispatch bounded transient blocks and release them.
 - Business handlers retain only their explicit business data.
+- Input has no budget, output has: what a tool writes is read whole (`RequestLimits.NoRecordLimit`, a record guard only when the caller sets one), and only a delivery is bounded. A new output budget is lifted by `-NoBudget` (`DeliveryCmdlet.Deliver`) and told to handlers through `QuietRuntime.NoBudget`. Never add a default limit on what is read.
+- Redaction is Core's: `QuietRuntime` masks each native block before a callback, the log or a companion reads it. A new reader of native output takes the block after `MaskBlock`, as `ReadEvent` does. A capture of a redacted call retains records after the `-Redact` callbacks (`Keep`), never a native block.
+- Output handlers (`Register-QuietOutputHandler`) run in `Rewrite`, on each framed record, before the `-Redact` callbacks; what one returns is masked before anything else reads it. `RunDirect` selects them once per call that runs a tool, never for a probe made while selecting. Core knows no tool: a decoder of a tool's format lives in its companion.
 
 ## Objects and Recall
 

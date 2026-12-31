@@ -86,7 +86,7 @@ Import-Module ./src/Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
 Get-Alias quiet
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
-    -RecordDelimiter "`n" -Data @{ Version = $null; Records = 0 } `
+    -RecordDelimiter LF -Data @{ Version = $null; Records = 0 } `
     -OnOutput {
         param($event, $runtime)
         if ($event.Stream -eq 'stdout') {
@@ -125,7 +125,7 @@ This standalone example uses the installed `Quietly` module. The local checkout 
 Import-Module Quietly -ErrorAction Stop
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
-    -RecordDelimiter "`n" -Data @{ Version = $null; Records = 0 } `
+    -RecordDelimiter LF -Data @{ Version = $null; Records = 0 } `
     -OnOutput {
         param($event, $runtime)
         if ($event.Stream -eq 'stdout') {
@@ -158,19 +158,19 @@ The native version line becomes a typed object with one `SdkVersion` property. `
 
 ## Contract
 
-`Invoke-Quietly`, aliased as `quiet`, uses explicit callbacks or a documented compatible registered handler. `New-QuietCall` takes the same options [over several statements](../../../../docs/README-streaming.md#configure-a-call-over-several-statements). Unsupported commands without either are rejected before business execution; explicit `-SaveRecall` can also record without an analyzer.
+`Invoke-Quietly`, aliased as `quiet`, uses explicit callbacks or a documented compatible registered handler. `New-QuietCall` takes the same options [over several statements](../../../../docs/README-streaming.md#configure-a-call-over-several-statements). Unsupported commands without either are rejected before business execution; explicit `-SaveRecall` can also record without an analyzer, and `-LogFile` can log without one.
 
 `-OnOutput`, `-OnStdOut` and `-OnStdErr` receive an event and the runtime. Quietly invokes `-OnOutput` first, followed by the matching callback for stdout or stderr. Each callback option takes [one block or several](../../../../docs/README-streaming.md#attach-several-handlers). Keep required business data in `runtime.Data` and discard incidental method return values with `[void]`. `-OnComplete` receives the runtime and returns zero or one value. Use `,$array` for an array as one value. Callbacks can read `$runtime.Mode` and `$runtime.ArgvString`, such as `dotnet --version`.
 
-Native streams are consumed once through bounded buffers. Without explicit Recall capture/recording, there is no cumulative raw capture, spool or content history. Byte events expose transient `Bytes` and `ByteCount`; strict incremental decoding (`-Encoding Utf8`, the default, or `Utf16`) and delimiter framing reject invalid input, incomplete characters and oversized records.
+Native streams are consumed once through bounded buffers. Without explicit Recall capture/recording, there is no cumulative raw capture, spool or content history. Byte events expose transient `Bytes` and `ByteCount`; strict incremental decoding (`-Encoding Utf8`, the default, or `Utf16`) and record framing reject invalid input, incomplete characters and oversized records. `-RecordDelimiter LF` or `CRLF` cuts text into lines without their line ending, and `-RecordByte <0..255>` cuts text or bytes on one byte: see [Frame records](../../../../docs/README-streaming.md#frame-records). `-LogFile <path>` appends to a file the bytes the tool wrote, in the order they were read, and changes nothing else of the call: see [Log output to a file](../../../../docs/README-streaming.md#log-output-to-a-file). `-Redact <callback>` reads the command line and each record first; a value it registers with `$runtime.Redact(<value>, <label>)` is replaced by `[REDACTED:<label>]` before any other callback, the log, a diagnostic, a delivery or a nested call reads the output: see [Redact output](../../../../docs/README-streaming.md#redact-output).
 
-`-AsObject` returns the envelope without traversing, serializing or transferring business `Data` to the engine. `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` and `Out-QuietResult` apply item, structural and encoded-byte budgets. `Deliveries[0]` contains the most recent delivered text and identifier; successive delivery strings do not accumulate. See [streaming, callbacks and results](../../../../docs/README-streaming.md).
+`-AsObject` returns the envelope without traversing, serializing or transferring business `Data` to the engine. `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` and `Out-QuietResult` apply item, structural and encoded-byte budgets, and `-NoBudget` lifts them all when the answer is large on purpose: see [output budgets](../../../../docs/README-streaming.md#output-budgets). What a tool writes is never limited: only what is handed back is. `Deliveries[0]` contains the most recent delivered text and identifier; successive delivery strings do not accumulate. See [streaming, callbacks and results](../../../../docs/README-streaming.md).
 
 ## Hosting, runtime and transports
 
 `Auto` selects the integrated net11.0 build under `lib/engine` on CLR 11+; an older CLR fails with `ManagedEngineRequiresNet11OrLater`. When the current build manifest selects a ReadyToRun slot for the actual RID, the loader verifies and loads that RID child directory; otherwise it uses portable IL. YAML `engine.hosting` selects `Auto`, `InProcess` or isolated `Process`; close the owned session with `Stop-QuietEngine` before changing modes. `Get-QuietEngine` reports the actual mode, runtime, process identity and transport counters.
 
-Integrated hosting keeps native reads, lifecycle controls, callbacks and business data in the caller, without pipe IPC. It shares PowerShell's failure boundary: disposal cancels owned native processes but cannot forcibly unload or terminate code inside the host. `Process` provides engine-process isolation. `New-QuietByteRecordFramer` supplies bounded compiled byte framing locally in either mode; `TextStreamState` handles strict incremental text decoding and framing.
+Integrated hosting keeps native reads, lifecycle controls, callbacks and business data in the caller, without pipe IPC. It shares PowerShell's failure boundary: disposal cancels owned native processes but cannot forcibly unload or terminate code inside the host. `Process` provides engine-process isolation. `New-QuietByteRecordFramer` supplies bounded compiled byte framing locally in either mode; `TextStreamState` handles strict incremental text decoding and framing, by line ending or on one character (`TextFraming`).
 
 The six architecture-specific publications under `lib/engine/<RID>` serve isolated execution and CLR 11 integrated ReadyToRun hosting when selected. Their PE/ELF apphosts and assemblies match the selected architecture. Packages include SQLite and static Linux PTY bridges; the engine verifies and copies its Linux bridge into a private executable directory, leaving the installed module unchanged. These are framework-dependent builds; ReadyToRun retains IL and can still use JIT.
 
@@ -333,7 +333,7 @@ Explicit `-Recall -AsObject` retains bounded in-memory native evidence. `-Recall
 `-Script path.ps1` writes a readable call definition and returns its `FileInfo`.
 It never starts a native process, evaluates a callback/factory or writes execution
 measurements. The destination must be a new `.ps1` file in an existing directory.
-At least one explicit `-OnOutput` or `-OnComplete` callback is required.
+At least one explicit `-OnOutput` or `-OnComplete` callback is required; `-Redact` alone reads nothing.
 
 ```powershell
 Import-Module Quietly -ErrorAction Stop
@@ -444,7 +444,7 @@ For the concrete mechanics behind every rule in this section, and how a companio
 
 ## Companion modules and agent integration
 
-`Register-QuietHandler`, `Get-QuietHandler` and `Unregister-QuietHandler` manage reusable handlers. `New-QuietModule` scaffolds a companion module; executable semantics and independent assertions belong in that module and its test companion. The Git module is an example under development, with explicit coverage limits. See [companion modules](../../../../docs/README-modules.md).
+`Register-QuietHandler`, `Get-QuietHandler` and `Unregister-QuietHandler` manage reusable handlers. `Register-QuietOutputHandler`, `Get-QuietOutputHandler` and `Unregister-QuietOutputHandler` manage output handlers, which decode the records of a tool before a redaction, a log, a capture or a callback reads them: see [Decode output before it is read](../../../../docs/README-streaming.md#decode-output-before-it-is-read). `New-QuietModule` scaffolds a companion module; executable semantics and independent assertions belong in that module and its test companion. The Git module is an example under development, with explicit coverage limits. See [companion modules](../../../../docs/README-modules.md).
 
 To install agent instructions after Core is installed, use `Add-QuietAgentInstruction -Path ./project -Agents`. It copies the distributed rules/skill into the project's `.skills` directory and adds a managed reference to `AGENTS.md`, preserving existing text outside that block. `-WhatIf` previews changes; `Get-QuietAgentInstruction` reads the rules without writing files or starting the engine. These commands return text or file metadata, not native execution envelopes.
 

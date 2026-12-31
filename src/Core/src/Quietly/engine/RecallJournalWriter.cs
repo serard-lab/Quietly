@@ -39,8 +39,9 @@ public sealed class RecallJournalWriter : IAsyncDisposable
     /// <param name="name">Optional label.</param>
     /// <param name="settings">Inert decoding settings.</param>
     /// <param name="argvString">Optional original display command.</param>
-    public static Task<RecallJournalWriter> CreateAsync(string directory, string id, string? name, RecallAnalysisSettings settings, string? argvString = null) =>
-        CreateAsync(directory, id, name, settings, argvString, RecallStore.WriteManifestAsync);
+    /// <param name="redacted">Whether the writer receives only redacted output; the manifest says so from its first checkpoint.</param>
+    public static Task<RecallJournalWriter> CreateAsync(string directory, string id, string? name, RecallAnalysisSettings settings, string? argvString = null, bool redacted = false) =>
+        CreateAsync(directory, id, name, settings, argvString, RecallStore.WriteManifestAsync, redacted);
 
     /// <summary>Creates the journal and publishes its first manifest through one step, releasing both files if a step fails.</summary>
     /// <param name="directory">New capture directory; it must not exist.</param>
@@ -49,13 +50,14 @@ public sealed class RecallJournalWriter : IAsyncDisposable
     /// <param name="settings">Analysis settings stored with the capture.</param>
     /// <param name="argvString">Optional original command line.</param>
     /// <param name="publish">Writes the manifest of a directory.</param>
-    internal static async Task<RecallJournalWriter> CreateAsync(string directory, string id, string? name, RecallAnalysisSettings settings, string? argvString, Func<string, RecallJournalMetadata, Task> publish)
+    /// <param name="redacted">Whether the writer receives only redacted output; the manifest says so from its first checkpoint.</param>
+    internal static async Task<RecallJournalWriter> CreateAsync(string directory, string id, string? name, RecallAnalysisSettings settings, string? argvString, Func<string, RecallJournalMetadata, Task> publish, bool redacted = false)
     {
         directory = Path.GetFullPath(directory);
         if (System.IO.Directory.Exists(directory) || File.Exists(directory)) throw new IOException("RecallDestinationExists");
         var metadata = new RecallJournalMetadata
         {
-            ArgvString = argvString, RecallId = RecallStore.NormalizeId(id), RecallName = name, Settings = settings,
+            ArgvString = argvString, Redacted = redacted, RecallId = RecallStore.NormalizeId(id), RecallName = name, Settings = settings,
         };
         RecallStore.Validate(metadata);
         RecallStore.EnsureManifestCapacity(metadata);
@@ -153,12 +155,14 @@ public sealed class RecallJournalWriter : IAsyncDisposable
     /// <param name="receivedBytes">Optional original observed count for a partial memory capture.</param>
     /// <param name="parentId">Optional transformed-artifact provenance.</param>
     /// <param name="transformation">Optional transformation label.</param>
-    public async Task<RecallCapture> CompleteAsync(bool sourceComplete, RecallSourceStatus? status, long? receivedBytes = null, string? parentId = null, string? transformation = null)
+    /// <param name="redactions">Markers written in the output of a redacted call; null for raw output.</param>
+    /// <param name="argvString">Command line as it reads at the end of the call, when it differs from the one the writer was created with: a redacted call knows its masked command line only then.</param>
+    public async Task<RecallCapture> CompleteAsync(bool sourceComplete, RecallSourceStatus? status, long? receivedBytes = null, string? parentId = null, string? transformation = null, long? redactions = null, string? argvString = null)
     {
         if (finished) throw new InvalidOperationException("RecallWriterFinished");
         long received = receivedBytes ?? observedEnd;
         if (received < observedEnd) throw new InvalidDataException("RecallReceivedCountInvalid");
-        metadata = metadata with { State = failed ? "Failed" : "Completed", SourceComplete = sourceComplete && !failed, SourceStatus = status, ReceivedBytes = received, GapCount = metadata.GapCount + (received > observedEnd ? 1 : 0), ParentCaptureId = parentId, Transformation = transformation };
+        metadata = metadata with { State = failed ? "Failed" : "Completed", SourceComplete = sourceComplete && !failed, SourceStatus = status, ReceivedBytes = received, GapCount = metadata.GapCount + (received > observedEnd ? 1 : 0), ParentCaptureId = parentId, Transformation = transformation, Redactions = redactions, ArgvString = argvString ?? metadata.ArgvString };
         try { await CheckpointAsync(); }
         finally { finished = true; await journal.DisposeAsync(); await ownership.DisposeAsync(); }
         return await RecallStore.OpenDirectoryAsync(DirectoryPath);

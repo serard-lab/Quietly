@@ -13,6 +13,8 @@ namespace Quietly;
 /// </remarks>
 public static class BoundedYaml
 {
+    /// <summary>Most nodes of a document that has a budget.</summary>
+    public const int DefaultNodeLimit = 4096;
     /// <summary>Private library contexts, containing types only and no caller data.</summary>
     private static readonly Dictionary<string, Runtime> runtimes = new(StringComparer.Ordinal);
     /// <summary>Serializes private-context creation.</summary>
@@ -29,14 +31,16 @@ public static class BoundedYaml
     /// <param name="moduleRoot">Verified Core resource root.</param>
     /// <param name="indent">Optional leading indentation.</param>
     /// <param name="scalarJson">Caller-thread compatibility conversion for uncommon value types only.</param>
-    public static string Render(object? value, string moduleRoot, int indent, Func<object, string> scalarJson)
+    /// <param name="nodeLimit">Most nodes one document may hold; a delivery without a budget passes the largest value.</param>
+    /// <exception cref="InvalidDataException">YamlStructureLimit, when the value holds more nodes or is deeper than 48 levels.</exception>
+    public static string Render(object? value, string moduleRoot, int indent, Func<object, string> scalarJson, int nodeLimit = DefaultNodeLimit)
     {
         if (indent < 0 || indent > 64) throw new ArgumentOutOfRangeException(nameof(indent));
         string path = Path.Combine(moduleRoot, "resources", "yaml", "YamlDotNet.dll");
         Runtime runtime;
         lock (sync) { if (!runtimes.TryGetValue(path, out runtime!)) runtimes.Add(path, runtime = new Runtime(path)); }
         using var writer = new StringWriter(CultureInfo.InvariantCulture);
-        runtime.Write(writer, value, scalarJson);
+        runtime.Write(writer, value, scalarJson, nodeLimit);
         string result = writer.ToString().TrimEnd('\r', '\n');
         if (indent == 0) return result;
         string pad = new(' ', indent);
@@ -147,14 +151,15 @@ public static class BoundedYaml
         /// <param name="writer">Destination text.</param>
         /// <param name="value">Normalized value.</param>
         /// <param name="fallback">Compatibility conversion for uncommon scalar value types.</param>
-        internal void Write(TextWriter writer, object? value, Func<object, string> fallback)
+        /// <param name="limit">Most nodes the document may hold.</param>
+        internal void Write(TextWriter writer, object? value, Func<object, string> fallback, int limit)
         {
             object target = emitter.Invoke([writer, settings]);
             void Emit(object parsingEvent) => emit.Invoke(target, [parsingEvent]);
             int count = 0;
             Emit(streamStart);
             Emit(documentStart);
-            Node(Emit, value, fallback, 0, ref count);
+            Node(Emit, value, fallback, 0, ref count, limit);
             Emit(documentEnd);
             // Stryker disable once Statement : the stream end only flushes the writer, and a StringWriter buffers nothing
             Emit(streamEnd);
@@ -191,10 +196,11 @@ public static class BoundedYaml
         /// <param name="fallback">Compatibility conversion for uncommon scalar value types.</param>
         /// <param name="depth">Current structural depth.</param>
         /// <param name="count">Total emitted nodes.</param>
-        private void Node(Action<object> emit, object? value, Func<object, string> fallback, int depth, ref int count)
+        /// <param name="limit">Most nodes the document may hold.</param>
+        private void Node(Action<object> emit, object? value, Func<object, string> fallback, int depth, ref int count, int limit)
         {
             value = CallerMetadata.Unwrap(value);
-            if (++count > 4096 || depth > 48) throw new InvalidDataException("YamlStructureLimit");
+            if (++count > limit || depth > 48) throw new InvalidDataException("YamlStructureLimit");
             if (value == null) { Scalar(emit, "null", false); return; }
             if (value is string text) { Scalar(emit, text, true); return; }
             if (value is char character) { Scalar(emit, character.ToString(), true); return; }
@@ -206,7 +212,7 @@ public static class BoundedYaml
                 foreach (DictionaryEntry item in map)
                 {
                     Scalar(emit, (string)item.Key, true);
-                    Node(emit, item.Value, fallback, depth + 1, ref count);
+                    Node(emit, item.Value, fallback, depth + 1, ref count, limit);
                 }
                 emit(mappingEnd);
                 return;
@@ -215,7 +221,7 @@ public static class BoundedYaml
             {
                 // Stryker disable once Boolean : with an empty tag an explicit and an implicit start emit the same text
                 emit(sequenceStart.Invoke([anchor, tag, true, Flow(array, depth) ? flowSequence : blockSequence]));
-                foreach (var item in array) Node(emit, item, fallback, depth + 1, ref count);
+                foreach (var item in array) Node(emit, item, fallback, depth + 1, ref count, limit);
                 emit(sequenceEnd);
                 return;
             }

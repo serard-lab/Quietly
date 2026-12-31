@@ -180,7 +180,7 @@ internal static class InvocationResultCases
                         "The plan child did not inherit the caller's environment and directory: " + echo.RootElement);
                 foreach (string option in new[] { "WorkingDirectory", "Environment", "Role", "Data", "State", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "TimeoutSeconds", "DrainTimeoutSeconds",
                     "ReadBlockBytes", "MaxRecordBytes", "Transport", "TerminalSize", "InputText", "InputBytes", "InputPath", "Interaction", "CancellationFile", "CancellationToken",
-                    "SuccessExitCodes", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter" })
+                    "SuccessExitCodes", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter", "RecordByte", "Redact" })
                 {
                     // A refused value fails later, in the argument parser: only an unknown name is refused as a plan option.
                     string text = Dump(runspace, Plan("@{Arguments=$global:quietEchoArguments;Options=@{" + option + "=$null}}"));

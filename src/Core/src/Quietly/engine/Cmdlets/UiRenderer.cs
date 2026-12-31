@@ -166,10 +166,15 @@ public sealed class QuietUiRenderer : IDisposable
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly System.Threading.Timer tickTimer;
     private readonly string[]? watchHeader;
-    private (string[] Header, IReadOnlyList<LaneSnapshot> Lanes) watchFrame;
+    /// <summary>Completed Watch cycle: the lines under the Watch heading and the lanes, as they were masked when the cycle published them.</summary>
+    private (string[] Body, IReadOnlyList<LaneSnapshot> Lanes) watchFrame = ([], []);
     private string[] header = [];
     private volatile bool failed;
     private volatile bool disposed;
+    /// <summary>Masks one line of a redacted call; null outside a redaction.</summary>
+    private volatile Func<string, string>? mask;
+    /// <summary>True until a redacted call has read its command line: nothing is drawn before the values known in advance are registered.</summary>
+    private volatile bool held;
 
     /// <summary>Accumulated time spent inside <see cref="IUiSurface.Draw"/>, in milliseconds.</summary>
     public double RenderMs { get; private set; }
@@ -194,16 +199,33 @@ public sealed class QuietUiRenderer : IDisposable
     /// <param name="surface">Render target.</param>
     /// <param name="logFailure">Reports a non-fatal rendering failure.</param>
     /// <param name="watchHeader">Persistent Watch heading, or null for the ordinary live dashboard.</param>
-    internal QuietUiRenderer(int maxLines, IUiSurface surface, Action<string, string, string> logFailure, string[]? watchHeader)
+    /// <param name="redacted">True for the dashboard of a redacted call, which draws nothing until <see cref="Redact"/> gives it the masks.</param>
+    internal QuietUiRenderer(int maxLines, IUiSurface surface, Action<string, string, string> logFailure, string[]? watchHeader, bool redacted = false)
     {
         if (maxLines <= 0) throw new ArgumentOutOfRangeException(nameof(maxLines), "MaxLinesMustBePositive");
         this.maxLines = maxLines;
         this.surface = surface;
         this.logFailure = logFailure;
         this.watchHeader = watchHeader;
-        if (watchHeader is not null) watchFrame = (watchHeader, []);
+        held = redacted;
         tickTimer = new System.Threading.Timer(_ => Tick(), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(100));
     }
+
+    /// <summary>Gives the dashboard the masks of a redacted call and lets it draw. From then on each frame shows every line, the
+    /// lines committed earlier included, as the values registered so far leave it. A Watch gives the masks of each cycle in turn.</summary>
+    /// <param name="hide">Masks one line with the values of the call tree; called on the drawing thread.</param>
+    internal void Redact(Func<string, string> hide)
+    {
+        mask = hide;
+        held = false;
+    }
+
+    /// <summary>The lines as the redaction leaves them; the lines themselves outside a redaction.</summary>
+    private string[] Hide(IEnumerable<string> lines) => mask is { } hide ? [.. lines.Select(hide)] : [.. lines];
+
+    /// <summary>The lanes as the redaction leaves them, their keys included: a key can be a name the caller redacts.</summary>
+    private IReadOnlyList<LaneSnapshot> Hide(IReadOnlyList<LaneSnapshot> shown) =>
+        mask is { } hide ? [.. shown.Select(lane => new LaneSnapshot(hide(lane.Key), [.. lane.Lines.Select(hide)]))] : shown;
 
     /// <summary>Replaces the completed Watch frame and clears per-cycle staging, so removed lanes disappear.</summary>
     /// <param name="status">Time and outcome of the completed cycle.</param>
@@ -211,17 +233,18 @@ public sealed class QuietUiRenderer : IDisposable
     internal void PublishWatchFrame(string status, Func<string[]> preview)
     {
         IReadOnlyList<LaneSnapshot> snapshot;
-        string[] headings;
+        string[] body;
         lock (sync)
         {
-            snapshot = SnapshotLanes();
-            headings = [.. watchHeader!, status, .. header];
+            // A completed frame keeps the masks of its own cycle: the next cycle registers its values again, and until then knows none.
+            snapshot = Hide(SnapshotLanes());
+            body = Hide([status, .. header]);
             header = [];
             lanes.Clear();
             laneOrder.Clear();
         }
-        if (snapshot.Count == 0) headings = [.. headings, .. preview()];
-        lock (sync) watchFrame = (headings, snapshot);
+        if (snapshot.Count == 0) body = [.. body, .. Hide(preview())];
+        lock (sync) watchFrame = (body, snapshot);
     }
 
     /// <summary>Sets the static lines drawn above the lanes (e.g. Vagrantfile path, provider mode); replaces any previous header.</summary>
@@ -280,6 +303,8 @@ public sealed class QuietUiRenderer : IDisposable
     /// <summary>Draws one serialized snapshot, including the final frame after the timer has drained.</summary>
     private void DrawFrame()
     {
+        // A redacted call that never read its command line shows nothing, its last frame included.
+        if (held) return;
         var watch = new Stopwatch();
         // The snapshot is taken inside the guard too: this runs on the timer's thread, where an exception ends the process.
         try
@@ -290,7 +315,8 @@ public sealed class QuietUiRenderer : IDisposable
             lock (sync)
             {
                 glyph = AnimatedGlyph.Frames[FrameAt(clock.ElapsedMilliseconds)];
-                (snapshotHeader, snapshotLanes) = watchHeader is null ? (header, SnapshotLanes()) : watchFrame;
+                // The Watch heading holds the command line: it follows the masks of the running cycle, above the frame of the last one.
+                (snapshotHeader, snapshotLanes) = watchHeader is null ? (Hide(header), Hide(SnapshotLanes())) : ([.. Hide(watchHeader), .. watchFrame.Body], watchFrame.Lanes);
             }
             watch.Start();
             surface.Draw(glyph, snapshotHeader, snapshotLanes);

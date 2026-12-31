@@ -6,6 +6,18 @@ using Quietly.Cmdlets;
 /// <summary>The facade argument parser against literal expectations: every refusal, watch intervals, replay, script export, recall options and native forms.</summary>
 internal static class ArgumentParseCases
 {
+    /// <summary>Refusal of a record delimiter that is neither name; it never repeats the value.</summary>
+    private const string InvalidDelimiter = "InvalidRecordDelimiter: use LF or CRLF. Split on another byte with -RecordByte.";
+
+    /// <summary>Refusal of a record byte that is not a whole number from 0 to 255.</summary>
+    private const string InvalidByte = "InvalidRecordByte: use a whole number from 0 to 255.";
+
+    /// <summary>Refusal of a byte that no text stream can be split on.</summary>
+    private const string BytesModeRequired = "RecordByteRequiresBytesMode: a byte above 127 needs -StdOutEncoding Bytes and -StdErrEncoding Bytes.";
+
+    /// <summary>Refusal of a call that both sets and lifts an output budget.</summary>
+    private const string BudgetConflict = "NoBudgetConflict: -NoBudget lifts -MaxItems and -MaxOutputBytes. Set the budgets or lift them, not both.";
+
     /// <summary>Registers the cases; the session configuration must already be initialised.</summary>
     /// <param name="run">Existing companion assertion runner.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> run)
@@ -89,8 +101,39 @@ internal static class ArgumentParseCases
                 ("InputOptionsAreExclusive", ["-Interaction", block, "-InputText", "a", "exe"]),
                 ("InvalidSourceRole", ["-Role", "Bogus", "exe"]),
                 ("InvalidLimits", ["-MaxItems", -1, "exe"]),
+                (BudgetConflict, ["-NoBudget", "-MaxItems", 3, "exe"]),
+                (BudgetConflict, ["-MaxOutputBytes", 300, "-nobudget", "exe"]),
+                (BudgetConflict, ["-NoBudget:true", "-MaxItems", 3, "-MaxOutputBytes", 300, "exe"]),
+                (BudgetConflict, ["-RecallId", "r", "-OnOutput", block, "-NoBudget", "-MaxItems", 3]),
+                (BudgetConflict, ["-Script", "s.ps1", "-NoBudget", "-MaxOutputBytes", 300, "-OnOutput", block, "exe"]),
                 ("EmptyExplicitContext", ["-C", " ", "exe"]),
+                ("InvalidLogFile: name a file.", ["-LogFile", "", "exe"]),
+                ("InvalidLogFile: name a file.", ["-LogFile", null, "exe"]),
+                ("InvalidLogFile: name a file.", ["-LogFile", "logs/", "exe"]),
+                ("InvalidLogFile: name a file.", ["-Script", "s.ps1", "-LogFile", " ", "-OnOutput", block, "exe"]),
+                ("RecallReplayCannotExecute", ["-RecallId", "r", "-OnOutput", block, "-LogFile", "my.log"]),
+                ("CallbackMustBeScriptBlock: Redact", ["-Redact", "text", "exe"]),
+                ("CallbackMustBeScriptBlock: Redact", ["-Redact", null, "exe"]),
+                ("RecallReplayCannotExecute", ["-RecallId", "r", "-OnOutput", block, "-Redact", block]),
                 ("EmptyRecordDelimiter", ["-RecordDelimiter", "", "exe"]),
+                ("EmptyRecordDelimiter", ["-RecordDelimiter", null, "exe"]),
+                (InvalidDelimiter, ["-RecordDelimiter", "\n", "exe"]),
+                (InvalidDelimiter, ["-RecordDelimiter", "\r\n", "exe"]),
+                (InvalidDelimiter, ["-RecordDelimiter", ";", "exe"]),
+                (InvalidDelimiter, ["-RecordDelimiter", "LF ", "exe"]),
+                (InvalidDelimiter, ["-RecordDelimiter", "CRLFLF", "exe"]),
+                ("RecordFramingConflict: use -RecordDelimiter or -RecordByte, not both.", ["-RecordDelimiter", "LF", "-RecordByte", 0, "exe"]),
+                (InvalidByte, ["-RecordByte", 256, "exe"]),
+                (InvalidByte, ["-RecordByte", -1, "exe"]),
+                (InvalidByte, ["-RecordByte", 1.5, "exe"]),
+                (InvalidByte, ["-RecordByte", "0x0A", "exe"]),
+                (InvalidByte, ["-RecordByte", "", "exe"]),
+                (InvalidByte, ["-RecordByte", null, "exe"]),
+                (InvalidByte, ["-RecordByte", '\0', "exe"]),
+                (InvalidByte, ["-RecallId", "r", "-OnOutput", block, "-RecordByte", 256]),
+                (BytesModeRequired, ["-RecordByte", 128, "exe"]),
+                (BytesModeRequired, ["-RecordByte", 128, "-StdOutEncoding", "Bytes", "exe"]),
+                (BytesModeRequired, ["-RecordByte", 255, "-StdErrEncoding", "Bytes", "exe"]),
                 ("QuietOptionsMustPrecedeExecutable", ["exe", block]),
                 ("QuietOptionsMustPrecedeExecutable", ["exe", new Hashtable()]),
                 ("MaxLinesRequiresUI", ["-AsObject", "-MaxLines", 2, "exe"]),
@@ -115,6 +158,76 @@ internal static class ArgumentParseCases
                 try { ReadQuietArgumentsCommand.Parse(["-Watch", ".", "-WatchSettle", settle, "exe"], directory, directory); throw new Exception("Accepted quiet period: " + settle); }
                 catch (InvalidOperationException error) when (error.Message.StartsWith("InvalidWatchSettle: use 1 ms to 60 s", StringComparison.Ordinal)) { }
             }
+            return Task.CompletedTask;
+        });
+
+        await run("the facade parser reads the record delimiter by name and the record byte as a number", () =>
+        {
+            foreach (var (given, name) in new[] { ("LF", "LF"), ("lf", "LF"), ("Lf", "LF"), ("CRLF", "CRLF"), ("crlf", "CRLF") })
+            {
+                Hashtable lines = ReadQuietArgumentsCommand.Parse(["-AsObject", "-RecordDelimiter", given, "exe"], directory, directory);
+                Require(lines["RecordDelimiter"] is string canonical && canonical == name && !lines.ContainsKey("RecordByte"), "Record delimiter " + given);
+            }
+            foreach (var (given, value) in new (object, int)[] { (0, 0), ((byte)10, 10), ("127", 127), (127L, 127), (PSObject.AsPSObject(9), 9) })
+            {
+                Hashtable split = ReadQuietArgumentsCommand.Parse(["-AsObject", "-RecordByte", given, "exe"], directory, directory);
+                Require(split["RecordByte"] is int number && number == value && !split.ContainsKey("RecordDelimiter"), "Record byte " + given);
+            }
+            foreach (int high in new[] { 128, 255 })
+                Require(ReadQuietArgumentsCommand.Parse(["-RecordByte", high, "-StdOutEncoding", "Bytes", "-StdErrEncoding", "Bytes", "exe"], directory, directory)["RecordByte"] is int kept && kept == high, "A byte above 127 was refused on byte streams");
+            // A replay takes its stream modes from the capture, so the parser does not judge them.
+            Hashtable replay = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-OnOutput", block, "-RecordByte", 200], directory, directory);
+            Require(((Hashtable)replay["ReplayOptions"]!)["RecordByte"] is 200, "A replay lost its record byte");
+            // A saved script keeps the caller's spelling: it is read again when the script runs.
+            Hashtable script = ReadQuietArgumentsCommand.Parse(["-Script", "s.ps1", "-RecordDelimiter", "crlf", "-OnOutput", block, "exe"], directory, directory);
+            Require(Equals(script["RecordDelimiter"], "crlf"), "A script export changed the delimiter it was given");
+            return Task.CompletedTask;
+        });
+
+        await run("the facade parser reads the log file as a full path from the caller's directory, whatever the tool's working directory", () =>
+        {
+            string caller = directory, elsewhere = Path.Combine(directory, "elsewhere");
+            Hashtable relative = ReadQuietArgumentsCommand.Parse(["-LogFile", "logs/my.log", "-WorkingDirectory", elsewhere, "exe"], caller, elsewhere);
+            Require(Equals(relative["LogFile"], Path.Combine(caller, "logs", "my.log")), "A relative log file: " + relative["LogFile"]);
+            string absolute = Path.Combine(elsewhere, "my.log");
+            Require(Equals(ReadQuietArgumentsCommand.Parse(["-logfile", PSObject.AsPSObject(absolute), "exe"], caller, caller)["LogFile"], absolute), "An absolute log file moved");
+            Require(!ReadQuietArgumentsCommand.Parse(["-AsObject", "exe"], caller, caller).ContainsKey("LogFile"), "A call without a log file got one");
+            // A saved script keeps the caller's spelling: the path is read again, from the caller's directory, when the script runs.
+            Hashtable script = ReadQuietArgumentsCommand.Parse(["-Script", "s.ps1", "-LogFile", "logs/my.log", "-OnOutput", block, "exe"], caller, caller);
+            Require(Equals(script["LogFile"], "logs/my.log"), "A script export changed the log file it was given: " + script["LogFile"]);
+            return Task.CompletedTask;
+        });
+
+        await run("the facade parser frames a redacted call in lines unless the caller frames it, and keeps the callback", () =>
+        {
+            Hashtable lines = ReadQuietArgumentsCommand.Parse(["-AsObject", "-redact", block, "exe"], directory, directory);
+            Require(ReferenceEquals(lines["Redact"], block) && Equals(lines["RecordDelimiter"], "LF") && !lines.ContainsKey("RecordByte"), "A redacted call without framing: " + lines["RecordDelimiter"]);
+            Hashtable pairs = ReadQuietArgumentsCommand.Parse(["-Redact", PSObject.AsPSObject(block), "-RecordDelimiter", "crlf", "exe"], directory, directory);
+            Require(Equals(pairs["RecordDelimiter"], "CRLF"), "A redacted call lost its delimiter: " + pairs["RecordDelimiter"]);
+            Hashtable split = ReadQuietArgumentsCommand.Parse(["-Redact", block, "-RecordByte", 0, "exe"], directory, directory);
+            Require(split["RecordByte"] is 0 && !split.ContainsKey("RecordDelimiter"), "A redacted call framed on a byte got lines as well");
+            Require(!ReadQuietArgumentsCommand.Parse(["-AsObject", "-OnOutput", block, "exe"], directory, directory).ContainsKey("RecordDelimiter"), "A call without -Redact was framed");
+            // A saved script keeps what the caller wrote: the default is applied again when the script runs.
+            Hashtable script = ReadQuietArgumentsCommand.Parse(["-Script", "s.ps1", "-Redact", block, "-OnOutput", block, "exe"], directory, directory);
+            Require(ReferenceEquals(script["Redact"], block) && !script.ContainsKey("RecordDelimiter"), "A script export framed the redacted call it saves");
+            return Task.CompletedTask;
+        });
+
+        await run("the facade parser reads -NoBudget as a switch that keeps both budgets of the configuration and conflicts only with a written one", () =>
+        {
+            Hashtable lifted = ReadQuietArgumentsCommand.Parse(["-AsJson", "-nobudget", "exe"], directory, directory);
+            Require(lifted["NoBudget"] is true && DeliveryCmdlet.LiftsBudget(lifted) && lifted.Keys.Cast<string>().Contains("NoBudget", StringComparer.Ordinal), "The switch was not read under its name");
+            // The defaults still fill both budgets in: the delivery ignores them, and a reader of the request finds valid numbers.
+            Require(Equals(lifted["MaxItems"], 20) && Equals(lifted["MaxOutputBytes"], 4096), "A lifted call lost the configured budgets: " + lifted["MaxItems"] + " " + lifted["MaxOutputBytes"]);
+            Hashtable kept = ReadQuietArgumentsCommand.Parse(["-NoBudget:false", "-MaxItems", 3, "-MaxOutputBytes", 300, "exe"], directory, directory);
+            Require(kept["NoBudget"] is false && !DeliveryCmdlet.LiftsBudget(kept) && Equals(kept["MaxItems"], 3) && Equals(kept["MaxOutputBytes"], 300), "A switch set to false lifted or refused a budget");
+            Require(!DeliveryCmdlet.LiftsBudget(ReadQuietArgumentsCommand.Parse(["-AsJson", "exe"], directory, directory)), "A call without the switch lifted its budgets");
+            Require(!DeliveryCmdlet.LiftsBudget(new Hashtable { ["NoBudget"] = null }) && DeliveryCmdlet.LiftsBudget(new Hashtable { ["NoBudget"] = PSObject.AsPSObject(true) }), "The switch value was not read as PowerShell reads a condition");
+            // A replay delivers too, so it takes the switch and forwards nothing of it to the analysis.
+            Hashtable replay = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-OnOutput", block, "-NoBudget"], directory, directory);
+            Require(replay["NoBudget"] is true && ((Hashtable)replay["ReplayOptions"]!).Count == 1, "A replay refused or forwarded the switch");
+            Hashtable script = ReadQuietArgumentsCommand.Parse(["-Script", "s.ps1", "-NoBudget", "-OnOutput", block, "exe"], directory, directory);
+            Require(script["NoBudget"] is true && !script.ContainsKey("MaxItems"), "A script export lost the switch or kept a default");
             return Task.CompletedTask;
         });
 
@@ -202,7 +315,7 @@ internal static class ArgumentParseCases
             Require(Equals(ReadQuietArgumentsCommand.Parse(["-Context:a\nb", "ctx", "exe"], directory, directory)["Context"], "ctx"), "A colon form spanning lines was not read");
 
             Hashtable yaml = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-AsYaml", "-OnStdOut", block, "-OnStdErr", block, "-OnComplete", block, "-Data", 1, "-Encoding", "Utf16", "-StdOutEncoding", "Utf8",
-                "-StdErrEncoding", "Bytes", "-RecordDelimiter", ";", "-MaxRecordBytes", 64, "-Projection", "p", "-AllowPartial", "-MaxItems", 3, "-MaxOutputBytes", 100000, "-Tokenizer", "off"], directory, directory);
+                "-StdErrEncoding", "Bytes", "-RecordDelimiter", "LF", "-MaxRecordBytes", 64, "-Projection", "p", "-AllowPartial", "-MaxItems", 3, "-MaxOutputBytes", 100000, "-Tokenizer", "off"], directory, directory);
             var forwarded = new HashSet<string>(((Hashtable)yaml["ReplayOptions"]!).Keys.Cast<string>(), StringComparer.Ordinal);
             Require(forwarded.SetEquals(["OnStdOut", "OnStdErr", "OnComplete", "Data", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial"]),
                 "Forwarded replay options: " + string.Join(",", forwarded.Order(StringComparer.Ordinal)));

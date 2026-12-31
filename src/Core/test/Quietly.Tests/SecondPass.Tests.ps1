@@ -60,7 +60,7 @@ function Invoke-QuietSecondPassChecks {
             foreach($iteration in 1..3){
                 foreach($implementation in $(if($iteration%2){@('PowerShell','CSharp')}else{@('CSharp','PowerShell')})){
                     $records=0;$characters=0L;$pending='';$framer=$null
-                    if($implementation -eq 'CSharp'){Import-QuietManagedEngine;$framer=[Quietly.TextStreamState]::new("`n",1048576)}
+                    if($implementation -eq 'CSharp'){Import-QuietManagedEngine;$framer=[Quietly.TextStreamState]::new([Quietly.TextFraming]::Lf,1048576,[char]0)}
                     $watch=[Diagnostics.Stopwatch]::StartNew()
                     try{
                         foreach($chunk in 1..$chunks){

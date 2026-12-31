@@ -51,7 +51,7 @@ function Test-QuietTypedControls {
                 }
                 foreach ($code in @(0, 37, [int]::MinValue, [int]::MaxValue)) {
                     $data = @{ Code = $code; CallbackContinued = $false; Completions = 0; Large = 'x' * 500 }
-                    $r = quiet -AsObject -TimeoutSeconds 15 -RecordDelimiter "`n" -Data $data -OnOutput $onReady -OnComplete {
+                    $r = quiet -AsObject -TimeoutSeconds 15 -RecordDelimiter LF -Data $data -OnOutput $onReady -OnComplete {
                         param($runtime)
                         $runtime.Data.Completions++
                     } $dotnet $fixture ready-hang
@@ -68,7 +68,7 @@ function Test-QuietTypedControls {
                         throw "CallbackExitBoundedYamlChanged: $mode $code"
                     }
                 }
-                $natural = quiet -AsObject -RecordDelimiter "`n" -OnOutput { param($event,$runtime) $runtime.Exit(42) } $dotnet $fixture fail
+                $natural = quiet -AsObject -RecordDelimiter LF -OnOutput { param($event,$runtime) $runtime.Exit(42) } $dotnet $fixture fail
                 if ($natural.ExitCode -ne 7 -or $null -ne $natural.RequestedExitCode -or
                     $natural.Outcome -cne 'Failed' -or !$natural.Completeness.Source -or $natural.Error.Count) {
                     throw "NaturalExitCodeChanged: $mode"

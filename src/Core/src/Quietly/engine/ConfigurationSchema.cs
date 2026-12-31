@@ -38,7 +38,7 @@ public static class ConfigurationSchema
             new("streams.transport", "enum", "Pipe", Values: ["Pipe", "Pty"]),
             new("streams.stdoutEncoding", "enum", StreamEncodings.Utf8, Values: StreamEncodings.Names),
             new("streams.stderrEncoding", "enum", StreamEncodings.Utf8, Values: StreamEncodings.Names),
-            new("streams.maxRecordBytes", "integer", 1048576, 1, int.MaxValue),
+            new("streams.maxRecordBytes", "integer", RequestLimits.NoRecordLimit, 1, int.MaxValue),
             new("streams.readBlockBytes", "integer", 16384, RequestLimits.MinReadBlockBytes, ProtocolSpecification.BlockSize),
             new("recall.maxBytes", "recallSize", "16MiB"),
             new("recall.policy", "enum", "Head", Values: ["Head", "Tail", "HeadAndTail"]),

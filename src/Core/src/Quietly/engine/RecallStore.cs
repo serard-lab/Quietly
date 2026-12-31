@@ -41,10 +41,11 @@ public static class RecallStore
     /// <param name="name">Optional label.</param>
     /// <param name="settings">Inert analysis settings.</param>
     /// <param name="argvString">Optional original display command.</param>
-    public static Task<RecallJournalWriter> CreateAsync(string root, string? name, RecallAnalysisSettings settings, string? argvString = null)
+    /// <param name="redacted">Whether the writer receives only redacted output.</param>
+    public static Task<RecallJournalWriter> CreateAsync(string root, string? name, RecallAnalysisSettings settings, string? argvString = null, bool redacted = false)
     {
         string id = Guid.NewGuid().ToString("N");
-        return RecallJournalWriter.CreateAsync(Path.Combine(Path.GetFullPath(root), id), id, name, settings, argvString);
+        return RecallJournalWriter.CreateAsync(Path.Combine(Path.GetFullPath(root), id), id, name, settings, argvString, redacted);
     }
 
     /// <summary>Opens a stored identity without executing a native process.</summary>
@@ -93,20 +94,20 @@ public static class RecallStore
             if (!File.Exists(Path.Combine(directory, "manifest.json"))) continue;
             var m = await ReadManifestAsync(directory);
             if (m.RecallId != Path.GetFileName(directory)) throw new InvalidDataException("RecallStoreIdentityMismatch");
-            result.Add(new(m.RecallId, m.RecallName, m.State == "Recording" && !IsRecording(directory) ? "Interrupted" : m.State, m.CreatedUtc, m.UpdatedUtc, m.StoredBytes, m.DurableBytes, m.SourceComplete, directory));
+            result.Add(new(m.RecallId, m.RecallName, m.State == "Recording" && !IsRecording(directory) ? "Interrupted" : m.State, m.CreatedUtc, m.UpdatedUtc, m.StoredBytes, m.DurableBytes, m.SourceComplete, directory, m.Redacted));
         }
         return result.OrderByDescending(r => r.CreatedUtc).ToArray();
     }
 
-    /// <summary>Saves a local or disk-backed capture as a new directory, retaining original identity and bytes.</summary>
+    /// <summary>Saves a local or disk-backed capture as a new directory, retaining original identity and bytes, and whether they are redacted.</summary>
     /// <param name="capture">Source evidence.</param>
     /// <param name="directory">New destination directory.</param>
     /// <param name="name">Optional label override.</param>
     public static async Task<RecallCapture> SaveDirectoryAsync(RecallCapture capture, string directory, string? name = null)
     {
-        await using var writer = await RecallJournalWriter.CreateAsync(directory, capture.RecallId, name ?? capture.RecallName, capture.Settings, capture.ArgvString);
+        await using var writer = await RecallJournalWriter.CreateAsync(directory, capture.RecallId, name ?? capture.RecallName, capture.Settings, capture.ArgvString, capture.Redacted);
         foreach (var item in capture.Events) await writer.AppendEventAsync(item);
-        return await writer.CompleteAsync(capture.SourceComplete, capture.SourceStatus, capture.ReceivedBytes, capture.ParentCaptureId, capture.Transformation);
+        return await writer.CompleteAsync(capture.SourceComplete, capture.SourceStatus, capture.ReceivedBytes, capture.ParentCaptureId, capture.Transformation, capture.Redactions);
     }
 
     /// <summary>Reads only bounded, closed inert metadata from a plain file.</summary>
@@ -127,10 +128,10 @@ public static class RecallStore
     internal static RecallJournalMetadata ParseManifest(byte[] bytes)
     {
         int? version = JsonSerializer.Deserialize<ManifestHeader>(bytes)?.Version;
-        if (version is not (2 or 3 or RecallJournalMetadata.CurrentVersion)) throw new InvalidDataException("RecallManifestInvalid");
-        var metadata = JsonSerializer.Deserialize<RecallJournalMetadata>(bytes, version == RecallJournalMetadata.CurrentVersion ? JsonOptions : ModeJsonOptions)!;
-        // Version 2 never holds the command and version 3 always does; the current version allows both.
-        if (version == 2 && metadata.ArgvString is not null || version == 3 && metadata.ArgvString is null) throw new InvalidDataException("RecallManifestInvalid");
+        if (version is not (>= 2 and <= RecallJournalMetadata.CurrentVersion)) throw new InvalidDataException("RecallManifestInvalid");
+        var metadata = JsonSerializer.Deserialize<RecallJournalMetadata>(bytes, version < 4 ? ModeJsonOptions : JsonOptions)!;
+        // Version 2 never holds the command and version 3 always does; later versions allow both. A record byte and a redaction came with version 5.
+        if (version == 2 && metadata.ArgvString is not null || version == 3 && metadata.ArgvString is null || version < 5 && (metadata.Settings.RecordByte is not null || metadata.Redacted)) throw new InvalidDataException("RecallManifestInvalid");
         metadata = metadata with { Version = RecallJournalMetadata.CurrentVersion };
         Validate(metadata); return metadata;
     }
@@ -176,6 +177,7 @@ public static class RecallStore
             EventCount = long.MaxValue, GapCount = long.MaxValue, JournalLength = long.MaxValue,
             SourceStatus = new(new string(escaped, 32), int.MinValue, new string(escaped, 32)),
             ParentCaptureId = Guid.Empty.ToString("N"), Transformation = new string(escaped, 256),
+            Redactions = metadata.Redacted ? long.MaxValue : null,
         });
     }
 
@@ -191,7 +193,7 @@ public static class RecallStore
     internal static void Validate(RecallJournalMetadata m)
     {
         if (m.Version != RecallJournalMetadata.CurrentVersion || m.ArgvString is not null && string.IsNullOrWhiteSpace(m.ArgvString) || NormalizeId(m.RecallId) != m.RecallId || m.RecallName != null && (string.IsNullOrWhiteSpace(m.RecallName) || m.RecallName.Length > 256) || m.State is not ("Recording" or "Completed" or "Failed" or "Interrupted") || m.ReceivedBytes < m.StoredBytes || m.StoredBytes < 0 || m.DurableBytes < 0 || m.DurableBytes > m.StoredBytes || m.EventCount < 0 || m.EventCount > m.StoredBytes || m.GapCount < 0 || m.GapCount > m.EventCount + 1 || m.JournalLength != checked(RecallJournalReader.PreambleLength + m.StoredBytes + m.EventCount * (RecallJournalReader.HeaderLength + RecallJournalReader.HashLength))) throw new InvalidDataException("RecallManifestInvalid");
-        _ = new RecallCapture(m.RecallId, [], m.ReceivedBytes, m.SourceComplete, m.Settings, m.ParentCaptureId, m.Transformation, m.SourceStatus, m.RecallName);
+        _ = new RecallCapture(m.RecallId, [], m.ReceivedBytes, m.SourceComplete, m.Settings, m.ParentCaptureId, m.Transformation, m.SourceStatus, m.RecallName, redacted: m.Redacted, redactions: m.Redactions);
     }
 
     /// <summary>Rejects redirected capture files or child directories before opening them.</summary>

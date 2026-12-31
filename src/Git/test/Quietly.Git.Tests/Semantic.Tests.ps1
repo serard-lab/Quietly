@@ -17,7 +17,7 @@ Reports only structured execution errors when a semantic handler fails.
 function Read-QuietPatchFixture {
     <#
 .SYNOPSIS
-Feeds independently supplied fixture bytes through the actual streaming parser in fragmented blocks.
+Feeds independently supplied fixture bytes in fragmented blocks through Core's record framer and the actual streaming parser.
     .PARAMETER Module
     Loaded Git business module.
     .PARAMETER Path
@@ -29,12 +29,19 @@ Feeds independently supplied fixture bytes through the actual streaming parser i
         $parse=Get-Command Receive-QuietGitPatchRecord;$finish=Get-Command Complete-QuietGitPatch
         $state=New-QuietGitRecordState (New-QuietGitPatch diff fixture) 10 {param($record,$data)& $parse $record $data}.GetNewClosure() {param($data)& $finish $data}.GetNewClosure()
         $runtime=[pscustomobject]@{Data=$state}
+        # The handler receives what Core frames: the framer here is the class Core cuts a byte stream with.
+        $framer=New-QuietByteRecordFramer -Delimiter 10
         $stream=[IO.FileStream]::new($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read,4096,$true)
         try{
             $buffer=[byte[]]::new(7)
-            while(($count=$stream.ReadAsync($buffer,0,$buffer.Length).GetAwaiter().GetResult()) -gt 0){$block=[byte[]]::new($count);[Array]::Copy($buffer,$block,$count);Receive-QuietGitRecord ([pscustomobject]@{Stream='stdout';Bytes=$block}) $runtime}
+            while(($count=$stream.ReadAsync($buffer,0,$buffer.Length).GetAwaiter().GetResult()) -gt 0){
+                $block=[byte[]]::new($count);[Array]::Copy($buffer,$block,$count)
+                foreach($record in $framer.Push($block)){Receive-QuietGitRecord ([pscustomobject]@{Stream='stdout';Bytes=$record}) $runtime}
+            }
+            $last=$framer.Finish()
+            if($null -ne $last){Receive-QuietGitRecord ([pscustomobject]@{Stream='stdout';Bytes=$last}) $runtime}
             Complete-QuietGitRecord $runtime
-        }finally{$stream.Dispose()}
+        }finally{$stream.Dispose();$framer.Dispose()}
     } $Path
 }
 function Get-QuietGitSemanticCases {
@@ -228,6 +235,24 @@ Builds independent awkward-path, patch, history, blob and repository scenarios.
         & $assert $r.Data.Counts.Renamed 1
         & $assert $r.Data.Entries[0].Path 'renamed é.txt'
         & $assert $r.Data.Entries[0].OriginalPath file.txt
+        # Core cuts stderr on the same record byte as stdout. The diagnostics are what Git wrote: the records joined by
+        # that byte, an empty record included, and no record of stdout among them.
+        $kept=& $gitModule {
+            $collector=New-QuietGitDiagnosticCollector
+            try{
+                $state=New-QuietGitRecordState @{Seen=0} 0 {param($record,$data)$data.Seen+=$record.Length}
+                $state.Diagnostics=$collector
+                $runtime=[pscustomobject]@{Data=$state}
+                $utf8=[Text.UTF8Encoding]::new($false)
+                foreach($event in @('stderr',"warning: one`n"),@('stdout','path'),@('stderr',''),@('stderr','hint: two')){
+                    Receive-QuietGitRecord ([pscustomobject]@{Stream=$event[0];Bytes=$utf8.GetBytes($event[1])}) $runtime
+                }
+                [pscustomobject]@{Text=Read-QuietGitDiagnosticText $collector;Records=[int]$state.Records;Seen=(Complete-QuietGitRecord $runtime).Seen}
+            }finally{$collector.Stream.Dispose()}
+        }
+        & $assert $kept.Text "warning: one`n`0`0hint: two" 'The diagnostics rebuilt from the records of stderr'
+        & $assert $kept.Records 1 'The records of stdout the parser read'
+        & $assert $kept.Seen 4 'The bytes the parser read'
     }.GetNewClosure()
     $cases['status parser preserves an invalid UTF8 native path as bytes']={
         $data=& $gitModule {

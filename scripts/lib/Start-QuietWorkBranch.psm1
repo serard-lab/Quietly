@@ -71,7 +71,7 @@ function Invoke-QuietScriptStartQuietWorkBranch {
         Native arguments, never interpreted by a shell.
         #>
         param([string[]]$Arguments)
-        $result=quiet -AsObject -C work-branch -WorkingDirectory $WorkspaceRoot -RecordDelimiter "`n" -Data ([Text.StringBuilder]::new()) -OnOutput {
+        $result=quiet -AsObject -C work-branch -WorkingDirectory $WorkspaceRoot -RecordDelimiter LF -Data ([Text.StringBuilder]::new()) -OnOutput {
             param($record,$runtime)
             if($record.Stream -ne 'stdout'){return}
             if($runtime.Data.Length+$record.Text.Length -gt 65536){throw 'WorkBranchMetadataTooLarge'}

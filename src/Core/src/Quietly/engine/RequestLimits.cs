@@ -15,6 +15,10 @@ public static class RequestLimits
     /// <summary>Largest accepted terminal width or height.</summary>
     public const int MaxTerminalDimension = 1000;
 
+    /// <summary>Default record limit, which is none: a record is as long as the tool writes it, up to what one buffer holds.</summary>
+    /// <remarks>Output that quiet reads is input, never cut by default; the delivery budgets bound what quiet hands back.</remarks>
+    public const int NoRecordLimit = int.MaxValue;
+
     /// <summary>Smallest accepted delivered-output budget, in bytes.</summary>
     public const double MinOutputBytes = 256;
 

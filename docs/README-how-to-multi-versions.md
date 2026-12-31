@@ -58,10 +58,10 @@ $readVersion = {
     $result = quiet -Mode Script -AsObject -Role $role -FilePath $parent.Request.FilePath `
         -ArgumentList @($form) -WorkingDirectory $parent.Request.WorkingDirectory `
         -Environment $parent.Request.Environment -TimeoutSeconds $parent.Request.TimeoutSeconds `
-        -RecordDelimiter "`n" -MaxRecordBytes 1024 -Data @{ Version = $null } -OnStdOut {
+        -RecordDelimiter LF -MaxRecordBytes 1024 -Data @{ Version = $null } -OnStdOut {
             param($event, $runtime)
             if ($null -ne $runtime.Data.Version -or
-                $event.Text.TrimEnd("`r") -cnotmatch '\Agit version (\S+)\z') {
+                $event.Text -cnotmatch '\Agit version (\S+)\z') {
                 throw 'Unexpected Git version record'
             }
             $runtime.Data.Version = $Matches[1]
@@ -127,6 +127,8 @@ try {
     foreach ($id in $registeredIds) { Unregister-QuietHandler -Id $id }
 }
 ```
+
+An output handler is selected the same way. `Register-QuietOutputHandler` takes a `-TestVersion` and a `-ProbeFactory` or a `-Probe`, so a tool whose output format changed has one output handler per format, each reading the versions it knows: see [Decode output before it is read](README-streaming.md#decode-output-before-it-is-read).
 
 ```mermaid
 flowchart LR

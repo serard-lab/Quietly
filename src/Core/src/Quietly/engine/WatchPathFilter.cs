@@ -250,13 +250,15 @@ internal sealed class WatchPathFilter(IReadOnlyList<WatchPatternSet> skip, IRead
             if (relatives[index] is { } inside) deepest = Math.Max(deepest, inside.Ends.Length);
         }
         // "above" counts the folders between the candidate and the path: zero is the path itself.
-        for (int above = deepest - 1; above >= 0; above--)
+        for (int above = deepest; above-- > 0;)
         {
             bool? verdict = null;
             for (int index = sets.Count - 1; index >= 0 && verdict is null; index--)
             {
-                if (relatives[index] is not { } relative || relative.Ends.Length <= above) continue;
-                verdict = sets[index].Last(relative.Text, relative.Ends, relative.Ends.Length - above, above > 0 || isDirectory);
+                // No pattern variable here: a mutant that leaves it unassigned makes Stryker drop every mutant of the method.
+                (string Text, int[] Ends)? relative = relatives[index];
+                if (relative is null || relative.Value.Ends.Length <= above) continue;
+                verdict = sets[index].Last(relative.Value.Text, relative.Value.Ends, relative.Value.Ends.Length - above, above > 0 || isDirectory);
             }
             if (verdict == true) return true;
         }

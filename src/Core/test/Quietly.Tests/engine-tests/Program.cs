@@ -120,8 +120,8 @@ internal static class Program
             var lines = Bounded(defaults.Push("a\nbc\n"u8.ToArray()));
             Require(lines.Length == 2 && lines[0].SequenceEqual("a"u8.ToArray()) && lines[1].SequenceEqual("bc"u8.ToArray()), "The default framer does not split on LF");
             _ = Bounded(defaults.Push(new byte[1048576]));
-            try { _ = Bounded(defaults.Push([0])); throw new Exception("The default framer exceeded 1 MiB"); }
-            catch (InvalidDataException error) when (error.Message == "GitRecordTooLarge") { }
+            _ = Bounded(defaults.Push([0]));
+            Require(defaults.Finish() is { Length: 1048577 }, "The default framer limits a record");
             using var custom = Create(("Delimiter", (byte)0), ("MaxRecordBytes", 2));
             var records = Bounded(custom.Push([1, 2, 0, 10, 0]));
             Require(records.Length == 2 && records[0].SequenceEqual(new byte[] { 1, 2 }) && records[1].SequenceEqual(new byte[] { 10 }), "The parameters were not applied");
@@ -233,6 +233,10 @@ internal static class Program
         await RecallValidationCases.RunManifestAsync(Case);
         await InvocationUnitCases.RunAsync(Case);
         await RuntimeUnitCases.RunAsync(Case);
+        await RecordLogCases.RunAsync(Case);
+        await RedactionRegistryCases.RunAsync(Case);
+        await RuntimeRedactionCases.RunAsync(Case);
+        await RuntimeOutputHandlerCases.RunAsync(Case);
         await InvocationFakeCases.RunAsync(Case);
         await EngineServerCases.RunAsync(Case, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
         await ProtocolClientCases.RunAsync(Case);

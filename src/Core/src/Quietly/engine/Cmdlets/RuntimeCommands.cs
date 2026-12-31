@@ -39,8 +39,14 @@ public sealed partial class QuietRuntime
     public Hashtable Request { get; internal set; } = new();
     /// <summary>Resolved invocation mode shared by every callback.</summary>
     public string Mode { get; internal init; } = "Script";
-    /// <summary>Display form of the original native command, when known.</summary>
-    public string? ArgvString { get; internal init; }
+    /// <summary>Display form of the original native command, when known, with every value redacted so far replaced by its marker.</summary>
+    public string? ArgvString
+    {
+        get => Redaction is { } scope && argv is { } line ? scope.Registry.Mask(line, false) : argv;
+        internal init => argv = value;
+    }
+    /// <summary>Command line as the caller wrote it; read only through <see cref="ArgvString"/>, which masks it.</summary>
+    private readonly string? argv;
     /// <summary>Caller-supplied value shared by this invocation's handler, callbacks and listeners.</summary>
     public object? HandlerArguments { get; internal set; }
     /// <summary>Caller-owned business value.</summary>
@@ -77,12 +83,20 @@ public sealed partial class QuietRuntime
     public object? Handler { get; set; }
     /// <summary>Per-stream decoders and framers.</summary>
     public Dictionary<string, TextStreamState> TextStreams { get; } = new(StringComparer.Ordinal);
+    /// <summary>Per-stream framers of byte records.</summary>
+    public Dictionary<string, ByteRecordFramer> ByteStreams { get; } = new(StringComparer.Ordinal);
     /// <summary>In-memory recall collector.</summary>
     public RecallCollector? RecallCollector { get; set; }
     /// <summary>Durable recall writer.</summary>
     public RecallJournalWriter? RecallWriter { get; set; }
     /// <summary>True once a durable recall write failed.</summary>
     public bool RecallSaveFailed { get; set; }
+    /// <summary>Destination of -LogFile: opened by this call, or the caller's while a handler serves it through this call.</summary>
+    internal RecordLog? Log { get; set; }
+    /// <summary>The log this call opened, which it alone closes; null when it writes to its caller's log or to none.</summary>
+    internal RecordLog? OwnedLog { get; set; }
+    /// <summary>True once this call reported that its log could not be written.</summary>
+    public bool LogFailed { get; private set; }
     /// <summary>True when the runtime replays retained bytes instead of running a process.</summary>
     public bool IsRecall { get; internal init; }
     /// <summary>Retained event being replayed.</summary>
@@ -95,6 +109,9 @@ public sealed partial class QuietRuntime
     public HashSet<long> IgnoredSequences { get; } = [];
     /// <summary>Observers invoked synchronously by <see cref="Emit"/>, in order; empty unless the caller passed -Listeners.</summary>
     public ScriptBlock[] Listeners { get; internal set; } = [];
+    /// <summary>True when the caller lifted the output budgets with -NoBudget: a handler then projects nothing away, and lists what it would summarize.</summary>
+    /// <remarks>True in the call that carries the option and in the calls a handler makes to serve it.</remarks>
+    public bool NoBudget { get; internal set; }
     /// <summary>True only when this invocation explicitly requests in-memory business-event collection.</summary>
     public bool CollectEvents { get; internal set; }
     /// <summary>Type/Data events explicitly collected by -CollectEvents; otherwise remains empty.</summary>
@@ -313,14 +330,24 @@ public abstract class RuntimeCmdlet : EngineCmdlet
         };
         if (request.ContainsKey("Data")) runtime.Data = request["Data"];
         runtime.CollectEvents = request.ContainsKey("CollectEvents") && LanguagePrimitives.IsTrue(request["CollectEvents"]);
+        // A handler serves its caller: the calls it makes answer under the budget choice of that caller.
+        runtime.NoBudget = DeliveryCmdlet.LiftsBudget(request) || parent is { Handler: not null, NoBudget: true };
         runtime.Listeners = request.ContainsKey("Listeners") ? QuietRuntime.NormalizeListeners(request["Listeners"]) : [];
         runtime.Exchange = BuildExchange();
+        runtime.JoinRedaction(parent);
+        // The log of a call a handler serves receives the handler's business calls, not its probes and observations.
+        // A call nested in a callback is another call: it logs only where it names a file itself.
+        if (request.ContainsKey("LogFile")) runtime.Log = runtime.OwnedLog = RecordLog.Open(InvariantText.Of(QuietRuntime.Unwrap(request["LogFile"])));
+        else if (parent?.Handler is not null && InvariantText.Of(QuietRuntime.Unwrap(request["Role"])) == "Business") runtime.Log = parent.Log;
         string? name = request.ContainsKey("RecallName") ? Convert.ToString(QuietRuntime.Unwrap(request["RecallName"]), CultureInfo.InvariantCulture) : null;
         if (request.ContainsKey("SaveRecall") && LanguagePrimitives.IsTrue(request["SaveRecall"]))
         {
             // A missing root reads as null, which converts to the empty text that selects the configured root.
             string root = RecallCommandSupport.ResolveRoot(Convert.ToString(QuietRuntime.Unwrap(request["RecallRoot"]), CultureInfo.InvariantCulture)!, CurrentDirectory);
-            runtime.RecallWriter = RecallStore.CreateAsync(root, name, RecallSettings(request), runtime.ArgvString).GetAwaiter().GetResult();
+            // A redacted call writes its command line at its end, once every value is registered: no manifest ever holds it as the caller wrote it.
+            try { runtime.RecallWriter = RecallStore.CreateAsync(root, name, RecallSettings(request), runtime.Redaction is null ? runtime.ArgvString : null, runtime.Redaction is not null).GetAwaiter().GetResult(); }
+            // No call will run to close the log this one opened.
+            catch (Exception) { runtime.OwnedLog?.Dispose(); throw; }
         }
         if (request.ContainsKey("RecallOptions"))
             runtime.RecallCollector = new RecallCollector((RecallOptions)LanguagePrimitives.ConvertTo(request["RecallOptions"], typeof(RecallOptions)), runtime.RecallWriter?.RecallId, name);
@@ -335,7 +362,8 @@ public abstract class RuntimeCmdlet : EngineCmdlet
                 runtime.AddError("UiRenderUnavailable", "Ui", error.Message);
                 surface = new AppendOnlySurface();
             }
-            runtime.Ui = new QuietUiRenderer(maxLines, surface, runtime.AddError);
+            // The heading below names the directory, which a redacted call may hide: its dashboard waits for the masks.
+            runtime.Ui = new QuietUiRenderer(maxLines, surface, runtime.AddError, null, runtime.Redaction is not null);
             string directory = InvariantText.Of(QuietRuntime.Unwrap(request["WorkingDirectory"]));
             string tool = Path.GetFileName(InvariantText.Of(QuietRuntime.Unwrap(request["FilePath"])));
             runtime.Ui.SetHeader([$"Project: {Path.GetFileName(directory)} | Task: {tool}", directory]);
@@ -348,8 +376,9 @@ public abstract class RuntimeCmdlet : EngineCmdlet
     internal static RecallAnalysisSettings RecallSettings(Hashtable request) => new(
         StreamEncodings.Canonical(InvariantText.Of(QuietRuntime.Unwrap(request["StdOutEncoding"]))) ?? StreamEncodings.Utf8,
         StreamEncodings.Canonical(InvariantText.Of(QuietRuntime.Unwrap(request["StdErrEncoding"]))) ?? StreamEncodings.Utf8,
-        request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null,
-        Convert.ToInt32(QuietRuntime.Unwrap(request["MaxRecordBytes"]), CultureInfo.InvariantCulture));
+        RecordFraming.NameOf(request) is { } delimiter ? RecordFraming.Characters(delimiter) : null,
+        Convert.ToInt32(QuietRuntime.Unwrap(request["MaxRecordBytes"]), CultureInfo.InvariantCulture),
+        RecordFraming.ByteOf(request));
 
     /// <summary>Binds the exchange to the engine, honoring a session-level Send-QuietRequest function (test seam).</summary>
     private Func<Hashtable, byte[], EngineReply> BuildExchange()

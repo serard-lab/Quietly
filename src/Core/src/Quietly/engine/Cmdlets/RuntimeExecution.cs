@@ -21,67 +21,166 @@ public sealed partial class QuietRuntime
         if (LanguagePrimitives.IsTrue(PropertyReader.Get(data, "Completed"))) { Completed = true; Transition("Draining"); return null; }
         if (packet.Payload.Length == 0) return null;
         string stream = InvariantText.Of(Unwrap(PropertyReader.Get(data, "Stream")));
-        if (RecallWriter is not null && !RecallSaveFailed)
+        byte[] block = packet.Payload;
+        if (Redaction is { } scope)
         {
-            try { RecallWriter.AppendAsync(stream, packet.Payload).GetAwaiter().GetResult(); }
-            catch (Exception error) { RecallSaveFailed = true; AddError("RecallWriteFailed", "SaveRecall", error.Message); }
+            block = MaskBlock(scope, stream, block);
+            // The whole block can be the start of a value: it comes back with the bytes that settle it.
+            if (block.Length == 0) return null;
         }
-        RecallCollector?.Append(stream, packet.Payload);
-        return StreamBlock(stream, packet.Payload);
+        // A redacted call retains what its analysis hands on instead: a value can be registered by the record that shows it.
+        else Retain(stream, block);
+        object? evt = Analyze(stream, block);
+        FlushLog();
+        return evt;
     }
 
-    /// <summary>Shares strict decoding, framing and callback dispatch between live and offline analysis.</summary>
+    /// <summary>Appends bytes of one stream to the captures of this call, and reports once that the durable one could not be written.</summary>
+    /// <param name="stream">Native stream name.</param>
+    /// <param name="bytes">Bytes to retain: a native block, or the redacted output of one.</param>
+    private void Retain(string stream, byte[] bytes)
+    {
+        if (RecallWriter is not null && !RecallSaveFailed)
+        {
+            try { RecallWriter.AppendAsync(stream, bytes).GetAwaiter().GetResult(); }
+            catch (Exception error) { RecallSaveFailed = true; AddError("RecallWriteFailed", "SaveRecall", error.Message); }
+        }
+        RecallCollector?.Append(stream, bytes);
+    }
+
+    /// <summary>Hands the log to the operating system after a native block, and reports once that it could not be written.</summary>
+    private void FlushLog()
+    {
+        if (Log is null || LogFailed) return;
+        Log.Flush();
+        if (Log.Failure is not { } failure) return;
+        LogFailed = true;
+        AddError("LogFileWriteFailed", "LogFile", failure);
+    }
+
+    /// <summary>Runs the output handlers of the call on one framed text record, appends it to the log, then hands it to the callbacks; nothing once the analysis has failed.</summary>
+    /// <param name="stream">Native stream name.</param>
+    /// <param name="record">Record and the terminator the tool wrote.</param>
+    private void DeliverText(string stream, TextRecord record)
+    {
+        if (!AnalysisComplete) return;
+        string text = record.Text;
+        if (!Rewrite(stream, ref text)) return;
+        if (Redaction is { } scope)
+        {
+            if (!RedactText(scope, stream, ref text)) return;
+            Keep(stream, text);
+            Keep(stream, record.Terminator);
+        }
+        Log?.Text(text, record.Terminator);
+        DispatchOutput(stream, NewEvent(stream, "Text", null, text, null));
+    }
+
+    /// <summary>Runs the output handlers of the call on one byte record, appends it to the log, then hands it to the callbacks; nothing once the analysis has failed.</summary>
+    /// <param name="stream">Native stream name.</param>
+    /// <param name="record">Record without its terminator.</param>
+    /// <param name="terminator">Record byte that ended it; null for the last record of a stream that no terminator ended.</param>
+    private void DeliverBytes(string stream, byte[] record, byte? terminator)
+    {
+        if (!AnalysisComplete) return;
+        if (!Rewrite(stream, ref record)) return;
+        if (Redaction is { } scope)
+        {
+            if (!RedactBytes(scope, stream, ref record)) return;
+            Keep(stream, record);
+            if (terminator is { } last) Keep(stream, [last]);
+        }
+        if (terminator is { } ended) Log?.Record(record, ended);
+        else Log?.Bytes(record);
+        DispatchOutput(stream, NewEvent(stream, "Bytes", record, null, record.Length));
+    }
+
+    /// <summary>Shares redaction, strict decoding, framing and callback dispatch between live and offline analysis.</summary>
     /// <param name="stream">Native stream name.</param>
     /// <param name="bytes">One transient native block.</param>
+    /// <returns>The event of the block, or null when the analysis failed or the redaction holds the whole block back.</returns>
     public object? StreamBlock(string stream, byte[] bytes)
     {
-        // The merged terminal stream of a PTY follows the encoding of stdout.
-        Encoding? encoding = StreamEncodings.Text(InvariantText.Of(Unwrap(Request[stream == "stderr" ? "StdErrEncoding" : "StdOutEncoding"])));
+        if (Redaction is not { } scope) return Analyze(stream, bytes);
+        byte[] block = MaskBlock(scope, stream, bytes);
+        return block.Length == 0 ? null : Analyze(stream, block);
+    }
+
+    /// <summary>Exact name of the encoding of one native stream. The merged terminal stream of a PTY follows stdout.</summary>
+    /// <param name="stream">Native stream name.</param>
+    private string EncodingName(string stream) => InvariantText.Of(Unwrap(Request[stream == "stderr" ? "StdErrEncoding" : "StdOutEncoding"]));
+
+    /// <summary>Decodes, frames and dispatches one block in which the registered values are already masked.</summary>
+    /// <param name="stream">Native stream name.</param>
+    /// <param name="bytes">Masked block.</param>
+    private object? Analyze(string stream, byte[] bytes)
+    {
+        Encoding? encoding = StreamEncodings.Text(EncodingName(stream));
         PSObject evt = NewEvent(stream, encoding is null ? "Bytes" : "Text", bytes, null, bytes.Length);
-        if (encoding is not null && AnalysisComplete)
+        if (!AnalysisComplete) return evt;
+        try
         {
-            try
+            if (encoding is not null)
             {
                 if (!TextStreams.TryGetValue(stream, out TextStreamState? processor))
-                {
-                    string? delimiter = LinesByDefault ? "\n" : Request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(Request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null;
-                    processor = TextStreams[stream] = new TextStreamState(delimiter, Convert.ToInt32(QuietRuntime.Unwrap(Request["MaxRecordBytes"]), CultureInfo.InvariantCulture), encoding);
-                }
+                    processor = TextStreams[stream] = RecordFraming.TextState(Request, MaxRecordBytes, encoding);
                 string text = processor.Decode(bytes);
                 evt.Properties["Text"].Value = text;
-                if (LinesByDefault || Request.ContainsKey("RecordDelimiter"))
+                if (RecordFraming.Requested(Request))
                 {
-                    foreach (string record in processor.Frame(text)) DispatchOutput(stream, NewEvent(stream, "Text", null, RecordText(record), null));
+                    foreach (TextRecord record in processor.Records(text)) DeliverText(stream, record);
                     return evt;
                 }
+                // The decoded chunk, as the callbacks receive it: a character cut by the block boundary arrives whole with the next one.
+                Log?.Text(text, "");
+                if (Redaction is not null) Keep(stream, bytes);
             }
-            catch (Exception error) { AnalysisComplete = false; AddError("DecodeOrFramingFailed", "Output", error.Message); return null; }
+            else if (RecordFraming.ByteOf(Request) is { } delimiter)
+            {
+                // Line endings frame text only: a byte stream is cut on its record byte, or not at all.
+                if (!ByteStreams.TryGetValue(stream, out ByteRecordFramer? framer))
+                    framer = ByteStreams[stream] = new ByteRecordFramer((byte)delimiter, MaxRecordBytes);
+                foreach (byte[] record in framer.Push(bytes)) DeliverBytes(stream, record, (byte)delimiter);
+                return evt;
+            }
+            else
+            {
+                Log?.Bytes(bytes);
+                if (Redaction is not null) Keep(stream, bytes);
+            }
         }
+        catch (Exception error) { AnalysisComplete = false; AddError("DecodeOrFramingFailed", "Output", error.Message); return null; }
+        // The redacted records of one block are one event of its stream in the capture.
+        finally { FlushKept(); }
         DispatchOutput(stream, evt);
         return evt;
     }
 
-    /// <summary>True when a stream callback is set without a delimiter: text is then framed by line, live and in a replay.</summary>
-    private bool LinesByDefault => !Request.ContainsKey("RecordDelimiter") && (Request.ContainsKey("OnStdOut") || Request.ContainsKey("OnStdErr"));
-
-    /// <summary>Removes the carriage return that ends a default line; a record cut at an explicit delimiter is left exact.</summary>
-    private string RecordText(string record) => LinesByDefault && record.EndsWith('\r') ? record[..^1] : record;
+    /// <summary>Record size limit of this call.</summary>
+    private int MaxRecordBytes => Convert.ToInt32(Unwrap(Request["MaxRecordBytes"]), CultureInfo.InvariantCulture);
 
     /// <summary>Flushes and disposes the shared text decoders after live or offline input.</summary>
     public void CompleteStreams()
     {
+        FinishMasking();
         foreach (string stream in new[] { "stdout", "stderr", "terminal" })
         {
             if (!AnalysisComplete) break;
+            if (ByteStreams.TryGetValue(stream, out ByteRecordFramer? framer) && framer.Finish() is { } rest) DeliverBytes(stream, rest, null);
             if (!TextStreams.TryGetValue(stream, out TextStreamState? processor)) continue;
             try
             {
-                string tail = RecordText(processor.Finish());
-                if (tail.Length > 0) DispatchOutput(stream, NewEvent(stream, "Text", null, tail, null));
+                string tail = processor.Finish();
+                if (tail.Length > 0) DeliverText(stream, new TextRecord(tail, ""));
             }
             catch (Exception error) { AnalysisComplete = false; AddError("DecodeIncomplete", "Drain", error.Message); }
         }
         foreach (TextStreamState processor in TextStreams.Values) processor.Dispose();
+        foreach (ByteRecordFramer framer in ByteStreams.Values) framer.Dispose();
+        FlushKept();
+        // A redacted capture holds what the analysis handed on: it holds everything only when the analysis reached the end of the streams.
+        StreamsAnalyzed = AnalysisComplete;
+        FlushLog();
     }
 
     /// <summary>Runs the completion callbacks once, in order, with allocation accounting; a returned value replaces <see cref="Data"/> for the next one.</summary>

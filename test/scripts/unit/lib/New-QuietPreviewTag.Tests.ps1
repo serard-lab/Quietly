@@ -196,7 +196,7 @@ Describe 'Invoke-QuietScriptNewQuietPreviewTag' {
             foreach ($call in $gitCalls) {
                 $call.C | Should -BeExactly 'preview-tag'
                 $call.WorkingDirectory | Should -BeExactly $workspace
-                $call.RecordDelimiter | Should -BeExactly "`n"
+                $call.RecordDelimiter | Should -BeExactly 'LF'
                 $call.AsObject | Should -BeTrue
                 $call.FilePath | Should -BeExactly 'git'
             }

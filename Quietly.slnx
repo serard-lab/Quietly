@@ -28,8 +28,10 @@
     <File Path="src/Core/test/Quietly.Tests/CoreMigration.Baseline.ps1" />
     <File Path="src/Core/test/Quietly.Tests/CoreMigration.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Emit.Tests.ps1" />
+    <File Path="src/Core/test/Quietly.Tests/Framing.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Gain.Baseline.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Gain.Output.Tests.ps1" />
+    <File Path="src/Core/test/Quietly.Tests/HandlerOptions.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Import.DiagnosticProbe.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Import.Probe.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Import.Tests.ps1" />
@@ -39,6 +41,8 @@
     <File Path="src/Core/test/Quietly.Tests/Invoke-GitHubCiSmoke.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Invoke-PersistentShellBenchmark.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Invoke-UiConsoleSmoke.ps1" />
+    <File Path="src/Core/test/Quietly.Tests/LogFile.Tests.ps1" />
+    <File Path="src/Core/test/Quietly.Tests/OutputHandlers.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Performance.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/PersistentShell.Support.ps1" />
     <File Path="src/Core/test/Quietly.Tests/PersistentShell.Tests.ps1" />
@@ -55,6 +59,8 @@
     <File Path="src/Core/test/Quietly.Tests/Recall.Rtk.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Recall.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Recall.Tools.ps1" />
+    <File Path="src/Core/test/Quietly.Tests/Redaction.Tests.ps1" />
+    <File Path="src/Core/test/Quietly.Tests/RedactionHosts.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Script.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/SecondPass.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Startup.Probe.ps1" />
@@ -121,6 +127,7 @@
   <Folder Name="/Git/test/" />
   <Folder Name="/Git/test/Quietly.Git.Tests/">
     <File Path="src/Git/test/Quietly.Git.Tests/Attribution.Tests.ps1" />
+    <File Path="src/Git/test/Quietly.Git.Tests/Budgets.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/GitCommandReference.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/GitMutationScheduling.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/IndexOperations.Tests.ps1" />
@@ -132,6 +139,7 @@
     <File Path="src/Git/test/Quietly.Git.Tests/Quietly.Git.Tests.psd1" />
     <File Path="src/Git/test/Quietly.Git.Tests/Quietly.Git.Tests.psm1" />
     <File Path="src/Git/test/Quietly.Git.Tests/README.md" />
+    <File Path="src/Git/test/Quietly.Git.Tests/Redaction.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/RepositoryCommands.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/Revisions.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/Semantic.Tests.ps1" />

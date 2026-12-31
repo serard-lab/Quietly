@@ -26,7 +26,7 @@ function Invoke-QuietReleaseGitOperation {
         [Parameter(Mandatory)][string]$FailureCode,
         [Parameter(Mandatory)][string[]]$Arguments
     )
-    $result = quiet -AsObject -C $Label -WorkingDirectory $WorkspaceRoot -RecordDelimiter "`n" `
+    $result = quiet -AsObject -C $Label -WorkingDirectory $WorkspaceRoot -RecordDelimiter LF `
         -Data @{ Value = ''; HasOutput = $false; Lines = [Collections.Generic.List[string]]::new(); Bytes = 0L } -OnOutput {
             param($processEvent, $runtime)
             if ($processEvent.Stream -ne 'stdout') { return }

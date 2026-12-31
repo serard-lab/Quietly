@@ -1,6 +1,7 @@
 namespace Quietly;
 
-/// <summary>Splits transient blocks in compiled code, retaining only one bounded unfinished record.</summary>
+/// <summary>Splits transient blocks in compiled code, retaining only the one unfinished record.</summary>
+/// <remarks>The maximum is a guard the caller chooses; <see cref="RequestLimits.NoRecordLimit"/> reads every record whole.</remarks>
 public sealed class ByteRecordFramer : IDisposable
 {
     /// <summary>Unfinished record, never a cumulative capture.</summary>

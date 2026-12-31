@@ -38,6 +38,25 @@ Register-QuietHandler -Id 'Quietly.Vagrant.Up' -Definition @{
 - `Qualification` is honest: `Partial` until the complete campaign of [qualification](qualification.md) passes.
 - A form without a matching handler is not guessed: it requires explicit callbacks.
 
+## Caller options and redaction
+
+- The caller keeps its options on a handler-served call. The table is in [streaming](../docs/README-streaming.md#caller-options-on-a-handler-served-call), and `src/Core/test/Quietly.Tests/HandlerOptions.Tests.ps1` checks it.
+- A handler passes on from `$Runtime.Request` the options that suit its tool, and its README names them.
+- A plan declares its framing: `RecordDelimiter` for lines, or `RecordByte` with `Bytes` streams. Core cuts the records and hands one per event. Never cut native blocks in a handler: `-Redact` would not read those records.
+- A companion never redacts. Core masks every native block before a parser reads it, on each call made through `InvokeCompanionCommand`. A handler never starts the tool another way.
+- A parser never decodes a quoted or escaped form of a value: decoded after the mask, it would show what the caller redacted. The module registers an output handler (`Register-QuietOutputHandler`, `git.v1` in Git) that decodes the record before Core masks it.
+- An output handler decodes only where the format is certain. It matches redacted calls only, unless every caller wants the decoded form. `OnRemove` unregisters it.
+- A form that copies native bytes where Core does not read them (an artifact file) is refused when `$Runtime.IsRedacted`, with a coded message such as `BlobArtifactRefusedUnderRedact`.
+- A parser that meets a marker where it expects an identifier or a number fails with its own code. Never accept a marker as a valid value.
+- A probe complete callback returns what the tool said. Core masks a kept version for a redacted call and does not keep a version that a redaction masked.
+
+## Input and output budgets
+
+- What the tool writes is input. A companion reads it whole and sets no size limit on a record or on an observation. The version probe is the one exception.
+- `-MaxRecordBytes` is the caller's guard. A handler passes it to the command the caller asked for, never to its own observations.
+- What a handler hands back is output. A summary it builds (a digest, a capped list) lists everything when `$Runtime.NoBudget` is true: see [output budgets](../docs/README-streaming.md#output-budgets).
+- A handler never bounds `Data` to fit a delivery. Core bounds the delivery, and `-NoBudget` lifts that.
+
 ## Git specifics
 
 - `metadata/Git.HandlerCatalogue.json` maps each command to its executor. `Git.Contracts.json` names the contract, the output schema (`git.ls-files.v1`) and the qualification of each query. They are read as inert data.

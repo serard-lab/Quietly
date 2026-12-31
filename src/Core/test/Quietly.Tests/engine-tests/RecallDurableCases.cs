@@ -176,6 +176,41 @@ internal static class RecallDurableCases
             string traversal = Path.Combine(root, "traversal.zip"); using (var zip = ZipFile.Open(traversal, ZipArchiveMode.Create)) { zip.CreateEntry("../manifest.json"); zip.CreateEntry("events.bin"); }
             await RejectAsync(() => RecallArchive.ImportAsync(traversal, null, root));
         });
+        await test("Recall manifest version 5 alone carries a record byte, and a capture without one mentions none", async () =>
+        {
+            var framed = settings with { RecordDelimiter = null, RecordByte = 0 };
+            foreach (string? argv in new[] { null, "tool --flag" })
+            {
+                string root = Root(); await using var writer = await RecallStore.CreateAsync(root, null, framed, argv); await writer.AppendAsync("stdout", [1, 0]);
+                var capture = await writer.CompleteAsync(true, new("Success", 0, "Executed")); string manifest = Path.Combine(capture.StoragePath!, "manifest.json");
+                using (var document = JsonDocument.Parse(await File.ReadAllBytesAsync(manifest)))
+                    Require(document.RootElement.GetProperty("Version").GetInt32() == 5 && document.RootElement.GetProperty("Settings").GetProperty("RecordByte").GetInt32() == 0, "A record byte was saved outside version 5");
+                var reopened = await RecallStore.OpenDirectoryAsync(capture.StoragePath!);
+                Require(reopened.Settings == framed && reopened.ArgvString == argv, "A version-5 capture changed when reopened");
+                var valid = JsonSerializer.Deserialize<RecallJournalMetadata>(await File.ReadAllTextAsync(manifest))!;
+                foreach (var invalid in new[] { valid with { Version = 2, ArgvString = null }, valid with { Version = 3, ArgvString = "tool" }, valid with { Version = 4 }, valid with { ArgvString = " " }, valid with { Settings = framed with { RecordByte = 256 } }, valid with { Settings = framed with { RecordByte = -1 } }, valid with { Settings = framed with { RecordDelimiter = "\n" } } })
+                {
+                    await File.WriteAllBytesAsync(manifest, JsonSerializer.SerializeToUtf8Bytes(invalid));
+                    await RejectAsync(() => RecallStore.OpenDirectoryAsync(capture.StoragePath!));
+                }
+                foreach (int edge in new[] { 0, 255 })
+                {
+                    await File.WriteAllBytesAsync(manifest, JsonSerializer.SerializeToUtf8Bytes(valid with { Settings = framed with { RecordByte = edge } }));
+                    Require((await RecallStore.OpenDirectoryAsync(capture.StoragePath!)).Settings.RecordByte == edge, "A record byte at the edge of its range was refused");
+                }
+            }
+            // Without a record byte the key is absent, not null, so the same manifest under version 4 is still valid.
+            foreach (string? argv in new[] { null, "tool --flag" })
+            {
+                string root = Root(); await using var writer = await RecallStore.CreateAsync(root, null, settings with { RecordDelimiter = "\n" }, argv); await writer.AppendAsync("stdout", [1]);
+                var capture = await writer.CompleteAsync(true, new("Success", 0, "Executed"));
+                string manifest = Path.Combine(capture.StoragePath!, "manifest.json"), text = await File.ReadAllTextAsync(manifest);
+                using var document = JsonDocument.Parse(text);
+                Require(document.RootElement.GetProperty("Version").GetInt32() == 5 && !document.RootElement.GetProperty("Settings").TryGetProperty("RecordByte", out _), "An ordinary manifest changed its version or gained a key");
+                await File.WriteAllTextAsync(manifest, text.Replace("\"Version\":5,", "\"Version\":4,"));
+                Require((await RecallStore.OpenDirectoryAsync(capture.StoragePath!)).ArgvString == argv, "A version-4 manifest was refused");
+            }
+        });
 
         await test("Recall keeps argv in memory, on disk and through ZIP, and a capture without a command has none", async () =>
         {
@@ -187,7 +222,7 @@ internal static class RecallDurableCases
             Require(memory.ArgvString == argv, "Memory command changed");
             string directory = Path.Combine(root, "saved");
             var saved = await RecallStore.SaveDirectoryAsync(memory, directory);
-            Require(saved.JournalMetadata!.Version == 4 && saved.ArgvString == argv, "Disk command changed");
+            Require(saved.JournalMetadata!.Version == 5 && saved.ArgvString == argv, "Disk command changed");
             Require((await RecallStore.OpenDirectoryAsync(directory)).ArgvString == argv, "Reopened command missing");
             string zip = Path.Combine(root, "saved.zip");
             await RecallArchive.ExportAsync(saved, zip, zip: true);
@@ -200,7 +235,7 @@ internal static class RecallDurableCases
             Require((await RecallStore.OpenDirectoryAsync(silent)).ArgvString is null, "A command was fabricated");
         });
 
-        await test("Recall manifests of versions 2 and 3 stay readable, version 4 keeps each encoding, and no version reads the names of another", async () =>
+        await test("Recall manifests of versions 2, 3 and 4 stay readable, later versions keep each encoding, and no version reads the names of another", async () =>
         {
             string root = Root();
             const string id = "0123456789abcdef0123456789abcdef";
@@ -221,7 +256,7 @@ internal static class RecallDurableCases
                 return directory;
             }
             const string argv = "\"ArgvString\":\"tool --flag\",", mixedModes = "\"StdoutMode\":\"Text\",\"StderrMode\":\"Bytes\"", encodings = "\"StdOutEncoding\":\"Utf16\",\"StdErrEncoding\":\"Utf8\"";
-            foreach (var (version, command, names, stdout, stderr) in new[] { ("2", "", mixedModes, "Utf8", "Bytes"), ("3", argv, mixedModes, "Utf8", "Bytes"), ("4", "", encodings, "Utf16", "Utf8"), ("4", argv, encodings, "Utf16", "Utf8") })
+            foreach (var (version, command, names, stdout, stderr) in new[] { ("2", "", mixedModes, "Utf8", "Bytes"), ("3", argv, mixedModes, "Utf8", "Bytes"), ("4", "", encodings, "Utf16", "Utf8"), ("4", argv, encodings, "Utf16", "Utf8"), ("5", argv, encodings, "Utf16", "Utf8") })
             {
                 string stored = await Directory(Stored(version, command, names)), where = "Version " + version + ": ";
                 RecallCapture opened = await RecallStore.OpenDirectoryAsync(stored);
@@ -233,11 +268,11 @@ internal static class RecallDurableCases
                     Require(capture.ArgvString == (command == "" ? null : "tool --flag") && capture.SourceComplete && capture.Events.Single().Bytes.SequenceEqual(new byte[] { 42 }), where + "the command, the status or the payload changed");
                 }
                 string rewritten = await File.ReadAllTextAsync(Path.Combine(import, id, "manifest.json"));
-                Require(rewritten.StartsWith("{\"Version\":4,", StringComparison.Ordinal) && rewritten.Contains("\"StdOutEncoding\":\"" + stdout + "\"", StringComparison.Ordinal) && !rewritten.Contains("Mode", StringComparison.Ordinal), where + "an import kept the former names: " + rewritten);
+                Require(rewritten.StartsWith("{\"Version\":5,", StringComparison.Ordinal) && rewritten.Contains("\"StdOutEncoding\":\"" + stdout + "\"", StringComparison.Ordinal) && !rewritten.Contains("Mode", StringComparison.Ordinal), where + "an import kept the former names: " + rewritten);
             }
             foreach (string manifest in new[]
             {
-                Stored("1", "", mixedModes), Stored("5", "", encodings), Stored("2", argv, mixedModes), Stored("3", "", mixedModes), Stored("4", "", mixedModes), Stored("2", "", encodings), Stored("3", argv, encodings),
+                Stored("1", "", mixedModes), Stored("6", "", encodings), Stored("2", argv, mixedModes), Stored("3", "", mixedModes), Stored("4", "", mixedModes), Stored("2", "", encodings), Stored("3", argv, encodings),
                 Stored("2", "", mixedModes.Replace("Text", "Utf8")), Stored("2", "", "\"StdoutMode\":\"Text\""), Stored("4", "", "\"StdOutEncoding\":\"Utf8\""), Stored("4", "", encodings.Replace("Utf16", "utf16")),
                 Stored("2", "", mixedModes + ",\"StdOutEncoding\":\"Utf8\""), Stored("4", "", encodings).Replace("\"Version\":4,", ""),
             })

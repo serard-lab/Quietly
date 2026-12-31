@@ -123,7 +123,7 @@ try {
 [Console]::Out.Write('LauncherNativeSuccess')
 '@
         [void][IO.File]::WriteAllTextAsync($bootstrap, $source.Replace("`r`n", "`n"), [Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-        $result = quiet -AsObject -WorkingDirectory $root -RecordDelimiter "`n" -Data @{ Text = ''; Diagnostic = '' } -OnOutput {
+        $result = quiet -AsObject -WorkingDirectory $root -RecordDelimiter LF -Data @{ Text = ''; Diagnostic = '' } -OnOutput {
             param($event, $runtime)
             if ($event.Stream -eq 'stdout') { $runtime.Data.Text += $event.Text }
             elseif ($runtime.Data.Diagnostic.Length -lt 4096) { $runtime.Data.Diagnostic += $event.Text }
