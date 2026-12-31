@@ -143,11 +143,15 @@
     "scripts/lib/ScriptsTestEngine.psm1",
     "scripts/lib/ScriptsTestFailures.psm1",
     "scripts/lib/ScriptsTestLocation.psm1",
-    "scripts/lib/ScriptsTestWorkers.psm1"
+    "scripts/lib/ScriptsTestWorkers.psm1",
+    "scripts/lib/AgentTokens.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
       "test/scripts/unit/lib/AgentInstructions.Tests.ps1"
+    ],
+    "scripts/lib/AgentTokens.psm1": [
+      "test/scripts/unit/lib/AgentTokens.Tests.ps1"
     ],
     "scripts/lib/BinaryHeaders.psm1": [
       "test/scripts/unit/lib/BinaryHeaders.Tests.ps1"
