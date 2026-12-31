@@ -38,7 +38,9 @@ public static class CallMethods
             if (call.Properties[option]?.Value is { } flag) arguments.Add("-" + option + ":" + LanguagePrimitives.IsTrue(flag));
         foreach (string option in ReadQuietArgumentsCommand.Values)
         {
-            if (call.Properties[option]?.Value is not { } value || HoldsBlocks(option) && QuietRuntime.Unwrap(value) is ICollection { Count: 0 }) continue;
+            // No pattern variable here: a mutant that leaves it unassigned makes Stryker drop every mutant of the method.
+            object? value = call.Properties[option]?.Value;
+            if (value is null || HoldsBlocks(option) && QuietRuntime.Unwrap(value) is ICollection { Count: 0 }) continue;
             arguments.Add("-" + option);
             arguments.Add(value);
         }

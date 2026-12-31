@@ -245,7 +245,7 @@ namespace Quietly.Storage {
             string directory = Path.GetDirectoryName(Path.GetFullPath(path));
             if (OperatingSystem.IsWindows()) { Directory.CreateDirectory(directory); return; }
             const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            // Stryker ignores a comment that leads a constant, so this one leads the first statement.
+            // The directive below leads a statement: one that leads a constant is ignored.
             // Stryker disable all : Unix only; the Windows mutation run cannot reach it, and the Linux tests cover it.
             Directory.CreateDirectory(directory, ownerOnly | UnixFileMode.UserExecute);
             if (File.Exists(path)) {
