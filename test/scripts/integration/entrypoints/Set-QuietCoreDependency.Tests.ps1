@@ -29,7 +29,8 @@ Describe 'Set-QuietCoreDependency.ps1' {
         $run = Invoke-QuietTestScript -ScriptPath $entryPoint -ArgumentList @('-WorkspaceRoot',$root,'-Module','Git','-CoreVersion','0.2.0','-WhatIf')
         $run.ExitCode | Should -Be 0 -Because $run.Error
         $run.Output | Should -Not -Match 'What if'
-        $run.Output | Should -Match 'Updated\s+: False'
+        # A Linux host colours the property names even in a redirected output.
+        ($run.Output -replace '\x1b\[[0-9;]*m','') | Should -Match 'Updated\s+: False'
     }
 
     It 'previews without writing' {
