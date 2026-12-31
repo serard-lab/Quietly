@@ -312,6 +312,8 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
 
         It 'stops when the minimums cannot be read' {
             { Use-QuietTestNonTerminatingError -Module $releaseModule -Command Get-QuietReleaseLoweredText -Action { New-Release @{} } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+            # The inner command would fail in the same way, but only after its first Git call.
+            $gitCalls.Count | Should -Be 0
             $flow | Should -BeNullOrEmpty
         }
 
