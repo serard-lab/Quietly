@@ -17,7 +17,7 @@ nothing. The second writes an approved plan through the same staged file replace
 ## Dependencies and effects
 
 [WorkspaceProjects](WorkspaceProjects.md) discovers manifest paths and module aliases.
-[ReleaseTags](ReleaseTags.md) supplies the literal manifest editor. The library import
+[ReleaseTags](ReleaseTags.md) supplies the literal editors of a version and of a declared minimum. The library import
 only declares functions and loads its dependencies. The exported command plans the
 whole batch before requesting approval for writes. Unchanged manifests are skipped.
 

@@ -246,6 +246,24 @@ Describe 'Invoke-QuietReleaseFlow against a real repository' {
         & $script:newWorld
     }
 
+    It 'releases Core below a declared minimum and lowers that minimum in the same commit' {
+        $path=[IO.Path]::Combine($script:world.Fixture,'Quietly.Git','Quietly.Git.psd1')
+        $text=[IO.File]::ReadAllText($path).Replace("GUID=","RequiredModules=@(@{ModuleName='Quietly';ModuleVersion='2.3.4'});GUID=")
+        [IO.File]::WriteAllText($path,$text,[Text.UTF8Encoding]::new($false))
+        $null=& $script:fixtureGit @('commit','--quiet','--no-verify','-am','Declare a minimum')
+        $script:original=(& $script:fixtureGit @('rev-parse','HEAD')).Value
+        $null=& $script:fixtureGit @('push','--quiet','origin',($script:original+':refs/heads/develop'))
+        $options=& $script:with @{Module=@('Core');Version='0.0.1-preview';NextPreview=$false;Merge=$true}
+        {& $script:flow $options}|Should -Throw -ExpectedMessage 'ReleaseVersionBelowDeclaredMinimum: Quietly 0.0.1-preview; Quietly.Git requires 2.3.4'
+        $options.LowerMinimum=$true
+        $result=& $script:flow $options
+        & $script:assertTagged $result @('Quietly/v0.0.1-preview')
+        $script:world.Commits|Should -Be 1
+        @((& $script:fixtureGit @('diff','--name-only',($result.MergeCommit+'^1'),$result.MergeCommit)).Lines)|Should -BeExactly @('Quietly.Git/Quietly.Git.psd1','Quietly/Quietly.psd1')
+        (& $script:fixtureGit @('show',($result.MergeCommit+':Quietly.Git/Quietly.Git.psd1'))).Value|Should -BeExactly $text.TrimEnd().Replace("ModuleVersion='2.3.4'})","ModuleVersion='0.0.1'})")
+        $script:world.PullRequests['1'].Body|Should -Match ([regex]::Escape('- Quietly.Git requires Quietly 0.0.1 (was 2.3.4)'))
+    }
+
     It 'previews a provisional plan under WhatIf without any effect' {
         $world=$script:world;$bound=@{};foreach($name in $script:callbacks.Keys){$bound[$name]=$script:callbacks[$name]}
         $preview=Invoke-QuietReleaseFlow -WorkspaceRoot $world.Fixture @script:start -Merge @bound -WhatIf 6>$null

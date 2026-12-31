@@ -408,21 +408,6 @@ Describe 'Get-QuietCoreDependencyPlan and Update-QuietCoreDependency' {
     { Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion 1.2.0 } | Should -Throw -ExpectedMessage 'CoreDependencyNotDeclared: Quietly'
     [IO.File]::ReadAllText($git) | Should -BeExactly $text
   }
-
-  It 'refuses the text <Text>, which is no manifest' -ForEach @(@{ Text = '' }, @{ Text = "'text'" }, @{ Text = "@{ModuleVersion='1.0.0'" }) {
-    { & $versionLibrary { param($text) Get-QuietDependencyManifestText -Text $text -Name Quietly -Version 1.0.0 } $Text } | Should -Throw -ExpectedMessage 'CoreDependencyManifestInvalid'
-  }
-
-  It 'keeps every other character for generated manifests' {
-    $null = Invoke-QuietProperty -Name 'core-dependency-edit' -Seed $seed -Count 60 -Generator { param($random)
-      @{ Old = "$($random.Next(0,50)).$($random.Next(0,50)).$($random.Next(0,50))"; New = "$($random.Next(0,50)).$($random.Next(0,50)).$($random.Next(0,50))"; Pad = ' ' * $random.Next(0,5); Quote = @("'",'"')[$random.Next(0,2)] }
-    } -Property { param($case)
-      $before = "@{$($case.Pad)ModuleVersion='$($case.Old)';RequiredModules=@($($case.Pad)@{ModuleName='Quietly';ModuleVersion="
-      $after = "$($case.Pad)});Description='$($case.Old)'}"
-      $result = & $versionLibrary { param($text,$version) Get-QuietDependencyManifestText -Text $text -Name Quietly -Version $version } ($before + $case.Quote + $case.Old + $case.Quote + $after) $case.New
-      $result -ceq ($before + "'" + $case.New + "'" + $after)
-    }
-  }
 }
 
 Describe 'Update-QuietModuleVersionFiles' {

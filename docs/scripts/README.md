@@ -101,6 +101,7 @@ file by hand, run:
 - [`New-QuietGalleryPackage.ps1`](../../scripts/New-QuietGalleryPackage.ps1) -> [documentation](New-QuietGalleryPackage.md)
 - [`New-QuietPreviewPackage.ps1`](../../scripts/New-QuietPreviewPackage.ps1) -> [documentation](New-QuietPreviewPackage.md)
 - [`New-QuietPreviewTag.ps1`](../../scripts/New-QuietPreviewTag.ps1) -> [documentation](New-QuietPreviewTag.md)
+- [`New-QuietRelease.ps1`](../../scripts/New-QuietRelease.ps1) -> [documentation](New-QuietRelease.md)
 - [`New-RunProfile.ps1`](../../scripts/New-RunProfile.ps1) -> [documentation](New-RunProfile.md)
 - [`New-Version.ps1`](../../scripts/New-Version.ps1) -> [documentation](New-Version.md)
 - [`New-WorkspacePackage.ps1`](../../scripts/New-WorkspacePackage.ps1) -> [documentation](New-WorkspacePackage.md)

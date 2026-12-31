@@ -203,34 +203,6 @@ function Invoke-QuietScriptNewVersion {
     }
 }
 
-function Get-QuietDependencyManifestText {
-    <#
-    .SYNOPSIS
-    Replaces the minimum version of one RequiredModules entry and keeps every other character of the manifest.
-    .PARAMETER Text
-    Original manifest text.
-    .PARAMETER Name
-    Required module whose minimum is replaced.
-    .PARAMETER Version
-    New three-part minimum version.
-    #>
-    param([string]$Text,[string]$Name,[string]$Version)
-    $tokens = $null
-    $errors = $null
-    $ast = [Management.Automation.Language.Parser]::ParseInput($Text,[ref]$tokens,[ref]$errors)
-    $root = $ast.Find({ param($node) $node -is [Management.Automation.Language.HashtableAst] },$false)
-    if ($errors.Count -or !$root) { throw 'CoreDependencyManifestInvalid' }
-    $required = $root.KeyValuePairs | Where-Object { $_.Item1.Value -ieq 'RequiredModules' }
-    if (!$required) { throw "CoreDependencyNotDeclared: $Name" }
-    $values = @(foreach ($entry in $required.Item2.FindAll({ param($node) $node -is [Management.Automation.Language.HashtableAst] },$true)) {
-        if ($entry.SafeGetValue()['ModuleName'] -ine $Name) { continue }
-        $entry.KeyValuePairs | Where-Object { $_.Item1.Value -ieq 'ModuleVersion' } | ForEach-Object { $_.Item2.Extent }
-    })
-    # A module required by name alone, with an exact version or twice has no single minimum to move.
-    if ($values.Count -ne 1) { throw "CoreDependencyNotDeclared: $Name" }
-    $Text.Substring(0,$values[0].StartOffset) + "'$Version'" + $Text.Substring($values[0].EndOffset)
-}
-
 function Get-QuietCoreDependencyPlan {
     <#
     .SYNOPSIS

@@ -23,7 +23,7 @@ Declares the minimum Core version that one module requires. Each module declares
 The minimum can never be above the Core manifest of the checkout.
 
 - To raise it, change the Core version first, then the minimum.
-- To release a lower Core version, lower every minimum first. The release scripts refuse a version below a declared minimum with `ReleaseVersionBelowDeclaredMinimum` and name each module concerned.
+- To release a lower Core version, use [New-QuietRelease.ps1](New-QuietRelease.md): it lowers every minimum in the release commit. Without `-LowerMinimum`, `Invoke-QuietRelease.ps1` refuses the version with `ReleaseVersionBelowDeclaredMinimum` and names each declarer.
 
 ## Dependencies and effects
 
@@ -32,7 +32,7 @@ The [ModuleVersion library](lib/ModuleVersion.md) edits the `ModuleVersion` valu
 ## Findings
 
 - A module required by name alone, with `RequiredVersion` or twice fails with `CoreDependencyNotDeclared`: the script does not choose a form for it.
-- `QuietSession.MinimumVersion` in the engine is a separate minimum, for generated scripts and scaffolded modules. This script does not edit it, and the release check does not read it. An engine test case fails when it is above the Core manifest.
+- `QuietSession.MinimumVersion` in the engine is a separate minimum, for generated scripts and scaffolded modules. This script does not edit it. The release check reads it, and `-LowerMinimum` lowers it. An engine test case fails when it is above the Core manifest.
 
 ## Verdict
 

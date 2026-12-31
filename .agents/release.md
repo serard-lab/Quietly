@@ -7,9 +7,10 @@ facets: release, git
 
 Guide: [preview releases](../docs/README-preview-releases.md). What happens after the tag: [publication](publication.md).
 
-## Recommended path: Invoke-QuietRelease.ps1
+## Recommended path: New-QuietRelease.ps1, over Invoke-QuietRelease.ps1
 
 ```powershell
+pwsh -NoProfile -File scripts/New-QuietRelease.ps1 -Version <version> -Preview next -WhatIf # version, minimums, flow
 pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -WhatIf # local-only preview
 pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -Merge # one confirmation, then the whole flow
 pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -Resume # after an interruption
@@ -39,7 +40,7 @@ pwsh -NoProfile -File scripts/New-QuietPreviewTag.ps1 -Version <version> -WhatIf
 | a publication tag matches the source numeric version and prerelease suffix exactly | `Quietly/v0.2.0-preview` |
 | module versions are independent | Core and Git release separately |
 | no minor bump for a new build | keep the numeric version, increment the preview counter |
-| no version below a declared minimum: lower each one first with `scripts/Set-QuietCoreDependency.ps1` | `-Module Git -CoreVersion 0.2.0` |
+| no version below a declared minimum: `scripts/New-QuietRelease.ps1` lowers each one in the release commit | `-Version 0.0.1 -Preview ''` |
 | no dot-separated prerelease label | `preview2`, not `preview.2` |
 
 - `release-tags.yml` validates independent module versions and annotated batches, and refuses a tag whose commit `develop` of origin does not contain.

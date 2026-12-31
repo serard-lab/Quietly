@@ -203,6 +203,39 @@ Describe 'Get-QuietReleaseManifestText' {
     }
 }
 
+Describe 'Get-QuietDependencyManifestText' {
+    It 'refuses a manifest with <Case>' -ForEach @(
+        @{ Case = 'no requirement'; Required = '' }
+        @{ Case = 'a bare name'; Required = "RequiredModules=@('Quietly')" }
+        @{ Case = 'an exact version'; Required = "RequiredModules=@(@{ModuleName='Quietly';RequiredVersion='1.0.0'})" }
+        @{ Case = 'another module'; Required = "RequiredModules=@(@{ModuleName='Other';ModuleVersion='1.0.0'})" }
+        @{ Case = 'two minimums'; Required = "RequiredModules=@(@{ModuleName='Quietly';ModuleVersion='1.0.0'},@{ModuleName='Quietly';ModuleVersion='1.1.0'})" }
+    ) {
+        { Get-QuietDependencyManifestText -Text "@{ModuleVersion='4.5.6';$Required}" -Name Quietly -Version 1.2.0 } | Should -Throw -ExpectedMessage 'CoreDependencyNotDeclared: Quietly'
+    }
+
+    It 'refuses the text <Text>, which is no manifest' -ForEach @(@{ Text = '' }, @{ Text = "'text'" }, @{ Text = "@{ModuleVersion='1.0.0'" }) {
+        { Get-QuietDependencyManifestText -Text $Text -Name Quietly -Version 1.0.0 } | Should -Throw -ExpectedMessage 'CoreDependencyManifestInvalid'
+    }
+
+    It 'reads names and keys whatever their case' {
+        Get-QuietDependencyManifestText -Text "@{requiredmodules=@(@{modulename='QUIETLY';moduleversion='1.0.0'})}" -Name Quietly -Version 0.0.1 |
+            Should -BeExactly "@{requiredmodules=@(@{modulename='QUIETLY';moduleversion='0.0.1'})}"
+    }
+
+    It 'keeps every other character for generated manifests' {
+        $seed = 20261231
+        $null = Invoke-QuietProperty -Name 'dependency-edit' -Seed $seed -Count 60 -Generator { param($random)
+            @{ Old = "$($random.Next(0,50)).$($random.Next(0,50)).$($random.Next(0,50))"; New = "$($random.Next(0,50)).$($random.Next(0,50)).$($random.Next(0,50))"; Pad = ' ' * $random.Next(0,5); Quote = @("'",'"')[$random.Next(0,2)] }
+        } -Property { param($case)
+            $before = "@{$($case.Pad)ModuleVersion='$($case.Old)';RequiredModules=@($($case.Pad)@{ModuleName='Quietly';ModuleVersion="
+            $after = "$($case.Pad)});Description='$($case.Old)'}"
+            $result = Get-QuietDependencyManifestText -Text ($before + $case.Quote + $case.Old + $case.Quote + $after) -Name Quietly -Version $case.New
+            $result -ceq ($before + "'" + $case.New + "'" + $after)
+        }
+    }
+}
+
 Describe 'Get-QuietNextPreviewNumber' {
     BeforeAll { $module = 'Quietly.Git' }
 
@@ -470,14 +503,73 @@ Describe 'Release selection and orchestration' {
         $script:projects = @()
         Mock Get-QuietWorkspaceProjects -ModuleName ReleaseTags { $script:projects }
     }
+    BeforeAll {
+        function New-ReleaseTagsProject([string]$Name, [object[]]$Required) {
+            [pscustomobject]@{ Name = $Name; Directory = "$TestDrive/$Name"; ManifestPath = "$TestDrive/$Name/$Name.psd1"; Manifest = @{ RequiredModules = $Required } }
+        }
+        function New-ReleaseTagsRelease([string]$Module, [string]$Version) { [pscustomobject]@{ Module = $Module; Version = $Version } }
+        # A workspace whose Git manifest and engine both declare a minimum of Core 1.2.3.
+        function New-ReleaseTagsDependentWorkspace([string]$CoreVersion = '1.2.3', [string]$GitVersion = '1.2.3') {
+            $root = New-ReleaseTagsWorkspace -CoreVersion $CoreVersion -GitVersion $GitVersion
+            $gitPath = $script:targets[1].ManifestPath
+            $null = New-QuietTestFile -Path $gitPath -Text "@{`n    ModuleVersion = '$GitVersion' # own`n    RequiredModules = @(@{ ModuleName = '$core'; ModuleVersion = '1.2.3' })`n}`n"
+            $directory = [IO.Path]::Combine($root, 'src', 'Core')
+            $script:enginePath = [IO.Path]::Combine($directory, 'engine', 'QuietSession.cs')
+            $null = New-QuietTestFile -Path $script:enginePath -Text "    public const string MinimumVersion = `"1.2.3`"; // 1.2.3`n"
+            $script:projects = @(
+                [pscustomobject]@{ Name = $core; Directory = $directory; ManifestPath = $script:targets[0].ManifestPath; Manifest = @{} }
+                [pscustomobject]@{ Name = $gitModule; Directory = [IO.Path]::Combine($root, 'src', 'Git'); ManifestPath = $gitPath; Manifest = @{ RequiredModules = @(@{ ModuleName = $core; ModuleVersion = '1.2.3' }) } }
+            )
+            $root
+        }
+    }
+
+    Context 'Get-QuietReleaseMinimumConflict and Get-QuietReleaseLoweredMinimum' {
+        It 'describes each declared minimum above the release, the engine included' {
+            $root = New-ReleaseTagsDependentWorkspace
+            $conflicts = @(Get-QuietReleaseMinimumConflict -WorkspaceRoot $root -Release (New-ReleaseTagsRelease $core '1.0.0-preview'))
+            $conflicts.Count | Should -Be 2
+            $conflicts.Declarer | Should -BeExactly @('QuietSession.MinimumVersion', $gitModule)
+            $conflicts.Package | Should -BeExactly @($core, $core)
+            $conflicts.Minimum | Should -BeExactly @('1.2.3', '1.2.3')
+            $conflicts.Version | Should -BeExactly @('1.0.0', '1.0.0')
+            $conflicts.Path | Should -BeExactly @($enginePath, $targets[1].ManifestPath)
+            $conflicts[1].Change | Should -BeExactly 'Quietly.Git requires Quietly 1.0.0 (was 1.2.3)'
+        }
+
+        It 'reports nothing for a release that satisfies every minimum' {
+            $root = New-ReleaseTagsDependentWorkspace
+            @(Get-QuietReleaseMinimumConflict -WorkspaceRoot $root -Release (New-ReleaseTagsRelease $core '1.2.3-preview1')).Count | Should -Be 0
+        }
+
+        It 'reads the engine minimum of the released package only' {
+            $root = New-ReleaseTagsDependentWorkspace
+            @(Get-QuietReleaseMinimumConflict -WorkspaceRoot $root -Release (New-ReleaseTagsRelease $gitModule '0.0.1')).Count | Should -Be 0
+        }
+
+        It 'refuses an engine source without one readable minimum (<Text>)' -ForEach @(
+            @{ Text = 'class QuietSession {}' }
+            @{ Text = 'const string MinimumVersion = "1.2.3"; const string MinimumVersion = "1.2.3";' }
+        ) {
+            $root = New-ReleaseTagsDependentWorkspace
+            $null = New-QuietTestFile -Path $enginePath -Text $Text
+            { Get-QuietReleaseMinimumConflict -WorkspaceRoot $root -Release (New-ReleaseTagsRelease $core '1.0.0') } | Should -Throw -ExpectedMessage 'ReleaseEngineMinimumInvalid'
+        }
+
+        It 'refuses the version <Version>' -ForEach @(@{ Version = 'latest' }, @{ Version = '1' }) {
+            { Get-QuietReleaseMinimumConflict -WorkspaceRoot root -Release (New-ReleaseTagsRelease $core $Version) } | Should -Throw -ExpectedMessage 'ReleaseVersionInvalid'
+        }
+
+        It 'describes the change of the requested components, also under WhatIf' {
+            $root = New-ReleaseTagsDependentWorkspace
+            $expected = @('QuietSession.MinimumVersion requires Quietly 1.0.0 (was 1.2.3)', 'Quietly.Git requires Quietly 1.0.0 (was 1.2.3)')
+            Get-QuietReleaseLoweredMinimum -WorkspaceRoot $root -Module Core -Version 1.0.0 | Should -BeExactly $expected
+            Get-QuietReleaseLoweredMinimum -WorkspaceRoot $root -Module Git -Version 1.0.0 | Should -BeNullOrEmpty
+            & $releaseTagsModule { param($path) $WhatIfPreference = $true; $null = $WhatIfPreference; Get-QuietReleaseLoweredMinimum -WorkspaceRoot $path -Module Core -Version 1.0.0 } $root | Should -BeExactly $expected
+        }
+    }
 
     Context 'Assert-QuietReleaseDeclaredMinimum' {
-        BeforeAll {
-            function New-ReleaseTagsProject([string]$Name, [object[]]$Required) {
-                [pscustomobject]@{ Name = $Name; Manifest = @{ RequiredModules = $Required } }
-            }
-            function New-ReleaseTagsRelease([string]$Module, [string]$Version) { [pscustomobject]@{ Module = $Module; Version = $Version } }
-        }
 
         It 'names every module whose minimum is above the release, test companions included' {
             $script:projects = @(
@@ -501,7 +593,7 @@ Describe 'Release selection and orchestration' {
 
         It 'skips a manifest without requirement, a bare name, another module and an entry without minimum, then reads the next entry' {
             $script:projects = @(
-                [pscustomobject]@{ Name = 'None'; Manifest = @{} }
+                [pscustomobject]@{ Name = 'None'; Directory = "$TestDrive/None"; ManifestPath = 'none.psd1'; Manifest = @{} }
                 (New-ReleaseTagsProject 'Mixed' @($core, @{ ModuleName = 'Other'; ModuleVersion = '9.0.0' }, @{ ModuleName = $core; RequiredVersion = '9.0.0' }))
             )
             { Assert-QuietReleaseDeclaredMinimum -WorkspaceRoot root -Release (New-ReleaseTagsRelease $core '0.0.1') } | Should -Not -Throw
@@ -518,9 +610,16 @@ Describe 'Release selection and orchestration' {
     }
 
     Context 'Get-QuietModuleReleaseSelection' {
+        It 'accepts a version below a declared minimum with LowerMinimum only until it is committed' {
+            $root = New-ReleaseTagsDependentWorkspace -CoreVersion 1.0.0
+            (Get-QuietModuleReleaseSelection -WorkspaceRoot $root -Version 1.0.0 -LowerMinimum).Version | Should -BeExactly '1.0.0'
+            { Get-QuietModuleReleaseSelection -WorkspaceRoot $root -Version 1.0.0 -LowerMinimum -NoCommit } |
+                Should -Throw -ExpectedMessage 'ReleaseVersionBelowDeclaredMinimum: Quietly 1.0.0; QuietSession.MinimumVersion requires 1.2.3, Quietly.Git requires 1.2.3'
+        }
+
         It 'refuses a version below a declared minimum' {
             $root = New-ReleaseTagsWorkspace
-            $script:projects = @([pscustomobject]@{ Name = $gitModule; Manifest = @{ RequiredModules = @(@{ ModuleName = $core; ModuleVersion = '1.2.3' }) } })
+            $script:projects = @(New-ReleaseTagsProject $gitModule @(@{ ModuleName = $core; ModuleVersion = '1.2.3' }))
             { Get-QuietModuleReleaseSelection -WorkspaceRoot $root -Version 1.2.2 } | Should -Throw -ExpectedMessage 'ReleaseVersionBelowDeclaredMinimum: Quietly 1.2.2; Quietly.Git requires 1.2.3'
             Should -Invoke Get-QuietWorkspaceProjects -ModuleName ReleaseTags -Times 1 -Exactly -ParameterFilter { $WorkspaceRoot -ceq $root }
         }
@@ -651,6 +750,50 @@ Describe 'Release selection and orchestration' {
             @($world.Calls | Where-Object { $_ -match '\A(fetch|push)' }).Count | Should -Be 0
             (Get-ReleaseTagsReceipt $root).Committed | Should -BeTrue
             Should -Invoke Write-Warning -ModuleName ReleaseTags -Times 1 -Exactly -ParameterFilter { $Message -ceq 'Release versions committed on feature/release. Merge its pull request into develop, then rerun with -NoCommit on the updated develop to create and push the tags.' }
+        }
+
+        It 'lowers every minimum in the commit of the version' {
+            $root = New-ReleaseTagsDependentWorkspace
+            $result = Invoke-QuietModuleRelease -WorkspaceRoot $root -Version 1.0.0-preview -LowerMinimum -GitCommand $git -CommitCommand $commit -Confirm:$false
+            $result.LoweredMinimums | Should -BeExactly @('QuietSession.MinimumVersion requires Quietly 1.0.0 (was 1.2.3)', 'Quietly.Git requires Quietly 1.0.0 (was 1.2.3)')
+            $commits.Count | Should -Be 1
+            $commits[0].Message | Should -BeExactly "Release $core 1.0.0-preview"
+            $commits[0].Paths | Should -BeExactly @("src/Core/$core.psd1", 'src/Core/engine/QuietSession.cs', "src/Git/$gitModule.psd1")
+            [IO.File]::ReadAllText($enginePath) | Should -BeExactly "    public const string MinimumVersion = `"1.0.0`"; // 1.2.3`n"
+            [IO.File]::ReadAllText($targets[1].ManifestPath) | Should -BeExactly "@{`n    ModuleVersion = '1.2.3' # own`n    RequiredModules = @(@{ ModuleName = '$core'; ModuleVersion = '1.0.0' })`n}`n"
+            (Import-PowerShellDataFile -LiteralPath $targets[0].ManifestPath).PrivateData.PSData.Prerelease | Should -BeExactly 'preview'
+            (Get-ReleaseTagsReceipt $root).LoweredMinimums | Should -BeExactly $result.LoweredMinimums
+        }
+
+        It 'writes a manifest once when its version and its minimum both change' {
+            $root = New-ReleaseTagsDependentWorkspace
+            $null = Invoke-QuietModuleRelease -WorkspaceRoot $root -Module Core, Git -Version 1.0.0 -LowerMinimum -GitCommand $git -CommitCommand $commit -Confirm:$false
+            $commits[0].Paths | Should -BeExactly @("src/Core/$core.psd1", "src/Git/$gitModule.psd1", 'src/Core/engine/QuietSession.cs')
+            [IO.File]::ReadAllText($targets[1].ManifestPath) | Should -BeExactly "@{`n    ModuleVersion = '1.0.0' # own`n    RequiredModules = @(@{ ModuleName = '$core'; ModuleVersion = '1.0.0' })`n}`n"
+        }
+
+        It 'commits the minimums alone when the version is already committed' {
+            $root = New-ReleaseTagsDependentWorkspace -CoreVersion 1.0.0
+            $result = Invoke-QuietModuleRelease -WorkspaceRoot $root -Version 1.0.0 -LowerMinimum -GitCommand $git -CommitCommand $commit -Confirm:$false
+            $result.Mode | Should -BeExactly 'Commit'
+            $commits[0].Paths | Should -BeExactly @('src/Core/engine/QuietSession.cs', "src/Git/$gitModule.psd1")
+        }
+
+        It 'tags as usual with LowerMinimum when no minimum is above the version' {
+            $root = New-ReleaseTagsDependentWorkspace
+            $result = Invoke-QuietModuleRelease -WorkspaceRoot $root -Version 1.2.3 -LowerMinimum -NoPush -GitCommand $git -CommitCommand $commit -Confirm:$false
+            $result.Mode | Should -BeExactly 'Tag'
+            $result.LoweredMinimums.Count | Should -Be 0
+            $commits.Count | Should -Be 0
+        }
+
+        It 'names the lowered minimums in the preview and writes nothing' {
+            $root = New-ReleaseTagsDependentWorkspace
+            $before = [IO.File]::ReadAllText($enginePath)
+            $text = Get-ReleaseTagsHostText { Invoke-QuietModuleRelease -WorkspaceRoot $root -Version 1.0.0 -LowerMinimum -GitCommand $git -CommitCommand $commit -WhatIf }
+            $text | Should -Match ([regex]::Escape('on feature/release; QuietSession.MinimumVersion requires Quietly 1.0.0 (was 1.2.3), Quietly.Git requires Quietly 1.0.0 (was 1.2.3); tags follow the merge into develop'))
+            [IO.File]::ReadAllText($enginePath) | Should -BeExactly $before
+            $commits.Count | Should -Be 0
         }
 
         It 'uses an explicit commit message' {
