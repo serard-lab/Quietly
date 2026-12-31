@@ -342,6 +342,8 @@ Describe 'Get-QuietCoreDependencyPlan and Update-QuietCoreDependency' {
     [IO.File]::ReadAllText($git) | Should -BeExactly $declared
     Update-QuietCoreDependency -Plan $plan
     [IO.File]::ReadAllText($git) | Should -BeExactly $declared.Replace('"1.0.0"',"'1.2.3'")
+    # ReadAllText drops a byte order mark, so only the first byte shows that none was written.
+    [IO.File]::ReadAllBytes($git)[0] | Should -Be ([byte][char]'@')
     (Get-FileHash -LiteralPath $core,$tests).Hash | Should -BeExactly $others
     @(Get-ChildItem -LiteralPath $root -Recurse -File).Count | Should -Be 3
   }
@@ -349,6 +351,17 @@ Describe 'Get-QuietCoreDependencyPlan and Update-QuietCoreDependency' {
   It 'accepts a test companion by its full name and a version of zeros' {
     Update-QuietCoreDependency -Plan (Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Quietly.Tests -CoreVersion 0.0.0)
     [IO.File]::ReadAllText($tests) | Should -BeExactly "@{ModuleVersion='0.1.0';RequiredModules=@{ModuleName='Quietly';ModuleVersion='0.0.0'}}"
+  }
+
+  It 'takes only the module Quietly as Core, not a companion whose group differs from Core by case' {
+    $other = New-QuietTestFile -Path ([IO.Path]::Combine($root,'Quietly.CORE','Quietly.CORE.psd1')) -Text "@{ModuleVersion='9.0.0'}"
+    try { (Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion 1.2.3).Requirement | Should -BeExactly 'Quietly 1.2.3' }
+    finally { Remove-Item -LiteralPath ([IO.Path]::GetDirectoryName($other)) -Recurse }
+  }
+
+  It 'stops when the workspace cannot be read' {
+    { Use-QuietTestNonTerminatingError -Module $versionLibrary -Command Get-QuietWorkspaceProjects -Action { Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion 1.2.3 } } |
+      Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
   }
 
   It 'plans no change for the minimum already declared' {

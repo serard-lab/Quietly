@@ -17,7 +17,7 @@ Wires [ReleaseFlow](ReleaseFlow.md) to the checkout's real tools and asks for on
 
 The repository is resolved from the remote URL (`github.com` HTTPS or SSH forms only). The local Core/Git modules must be the checkout's own; another loaded copy fails with `ReleaseFlowUnexpectedModulePath`. Core is imported into the global scope before Git, also under `-WhatIf`, because Git's handler registration resolves Core commands there.
 
-`Invoke-QuietScriptNewQuietRelease` translates one version and one preview choice into that request, always with `LowerMinimum`, and asks for the single confirmation itself. Under `-WhatIf` it goes straight to the flow, which previews its own plan.
+`Invoke-QuietScriptNewQuietRelease` translates one version and one preview choice into that request, always with `LowerMinimum`, and asks for the single confirmation itself. Under `-WhatIf` it shows the text of that confirmation, then the flow previews its own plan.
 
 Fixed defect: `pwsh -File scripts/Invoke-QuietRelease.ps1 -WhatIf` failed with `ManagedEngineAlreadyLoaded`. `-File` gives the preference to the global scope, where the loading modules read it, and only the function scope was reset. The import block now resets and restores both.
 

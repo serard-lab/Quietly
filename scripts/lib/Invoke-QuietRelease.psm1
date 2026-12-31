@@ -173,7 +173,7 @@ function Invoke-QuietScriptNewQuietRelease {
     $label=$Version
     if($PSBoundParameters.ContainsKey('Preview')){
         if($Version.Contains('-')){throw 'ReleasePreviewVersionConflict'}
-        $number=0
+        $number=$null
         if(!$Preview){
             $label=$Version+'-preview'
             $request.Version=$label
@@ -187,8 +187,8 @@ function Invoke-QuietScriptNewQuietRelease {
     }
     $action='Release '+($Module -join ',')+' '+$label+' through a pull request into develop; merge='+[bool]$Merge+'; the tags publish it after the merge'+
         (Get-QuietReleaseLoweredText -WorkspaceRoot $WorkspaceRoot -Module $Module -Version $Version)
-    # The flow previews its own plan, so WhatIf goes straight to it; otherwise this one confirmation covers everything.
-    if($WhatIfPreference -or $PSCmdlet.ShouldProcess($WorkspaceRoot,$action)){
+    # One confirmation covers the whole flow; WhatIf shows this text, then the plan of the flow.
+    if($PSCmdlet.ShouldProcess($WorkspaceRoot,$action) -or $WhatIfPreference){
         Invoke-QuietScriptInvokeQuietRelease @request -WhatIf:$WhatIfPreference -Confirm:$false
     }
 }

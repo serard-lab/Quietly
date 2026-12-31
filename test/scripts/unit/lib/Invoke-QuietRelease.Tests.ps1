@@ -249,6 +249,7 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             @{ Preview = ''; Expected = '0.0.1-preview'; Number = $null; Next = $false }
             @{ Preview = '12'; Expected = '0.0.1'; Number = 12; Next = $false }
             @{ Preview = 'Next'; Expected = '0.0.1'; Number = $null; Next = $true }
+            @{ Preview = '1'; Expected = '0.0.1'; Number = 1; Next = $false }
         ) {
             $parameters = @{}
             if ($null -ne $Preview) { $parameters.Preview = $Preview }
@@ -281,10 +282,44 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             $flow | Should -BeNullOrEmpty
         }
 
+        It 'asks to confirm <Label> for -Preview <Preview>' -ForEach @(
+            @{ Preview = $null; Label = '0.0.1' }
+            @{ Preview = ''; Label = '0.0.1-preview' }
+            @{ Preview = '7'; Label = '0.0.1-preview7' }
+            @{ Preview = 'next'; Label = '0.0.1-preview<next>' }
+        ) {
+            $parameters = @{ WorkspaceRoot = $workspace; Module = @('Core', 'Git'); Version = '0.0.1'; WhatIf = $true }
+            if ($null -ne $Preview) { $parameters.Preview = $Preview }
+            $text = Get-ReleaseHostText { Invoke-QuietScriptNewQuietRelease @parameters }
+            # The closing quote ends the text of the confirmation: nothing follows when no minimum is lowered.
+            $text | Should -Match ([regex]::Escape("`"Release Core,Git $Label through a pull request into develop; merge=False; the tags publish it after the merge`""))
+        }
+
+        It 'starts nothing when the operator declines the confirmation' {
+            # As above for the flow: WhatIf refuses the confirmation, then the running function loses its preview preference.
+            Mock Get-QuietReleaseLoweredMinimum -ModuleName 'Invoke-QuietRelease' {
+                & $releaseModule {
+                    foreach ($scope in 1..20) {
+                        if (Get-Variable -Name label -Scope $scope -ErrorAction Ignore) { Set-Variable -Name WhatIfPreference -Value $false -Scope $scope -WhatIf:$false; $script:declinedRelease = $true; return }
+                    }
+                }
+            }
+            $result = Invoke-QuietScriptNewQuietRelease -WorkspaceRoot $workspace -Version '0.0.1' -WhatIf
+            & $releaseModule { $script:declinedRelease } | Should -BeExactly $true
+            $result | Should -BeNullOrEmpty
+            $flow | Should -BeNullOrEmpty
+        }
+
+        It 'stops when the minimums cannot be read' {
+            { Use-QuietTestNonTerminatingError -Module $releaseModule -Command Get-QuietReleaseLoweredText -Action { New-Release @{} } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+            $flow | Should -BeNullOrEmpty
+        }
+
         It 'previews through the flow and names the lowered minimums' {
             $script:lowered = @('Quietly.Git requires Quietly 0.0.1 (was 0.2.0)', 'Other requires Quietly 0.0.1 (was 0.2.0)')
             $text = Get-ReleaseHostText { Invoke-QuietScriptNewQuietRelease -WorkspaceRoot $workspace -Version '0.0.1' -Preview '' -WhatIf }
             $text | Should -Match ([regex]::Escape('Release Core 0.0.1-preview through a release/* pull request into develop; merge=False; tags follow the merge; Quietly.Git requires Quietly 0.0.1 (was 0.2.0), Other requires Quietly 0.0.1 (was 0.2.0)'))
+            $text | Should -Match ([regex]::Escape('the tags publish it after the merge; Quietly.Git requires Quietly 0.0.1 (was 0.2.0), Other requires Quietly 0.0.1 (was 0.2.0)"'))
             $loweredRequest | Should -BeExactly "$workspace|Core|0.0.1-preview"
             $flow.WhatIf | Should -BeTrue
         }
@@ -356,6 +391,7 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             @{ Parameter = 'Preview'; Value = 4 }
             @{ Parameter = 'NextPreview'; Value = $true }
             @{ Parameter = 'Message'; Value = 'Release' }
+            @{ Parameter = 'LowerMinimum'; Value = $true }
             @{ Parameter = 'Remote'; Value = 'upstream' }
             @{ Parameter = 'DeliveryBranch'; Value = 'main' }
         ) {

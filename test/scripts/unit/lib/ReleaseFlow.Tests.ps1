@@ -869,6 +869,7 @@ Describe 'Invoke-QuietReleaseFlow' {
         @{Parameter='PreviewSpecified';Value=$true}
         @{Parameter='NextPreview';Value=$true}
         @{Parameter='Message';Value='Release'}
+        @{Parameter='LowerMinimum';Value=$true}
         @{Parameter='Remote';Value='upstream'}
         @{Parameter='DeliveryBranch';Value='main'}
         @{Parameter='Repository';Value='owner/name'}

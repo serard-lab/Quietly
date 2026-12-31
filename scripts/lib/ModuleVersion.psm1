@@ -158,7 +158,7 @@ function Invoke-QuietScriptNewVersion {
     $selected = @($projects | Where-Object { 'All' -iin $Module -or $_.Suite -iin $Module -or $_.Name -iin $Module })
     if (!$selected.Count) { throw 'ModuleVersionNoBusinessModules' }
 
-    $encoding = [Text.UTF8Encoding]::new($false,$true)
+    $encoding = Get-QuietModuleManifestEncoding
     $plan = foreach ($project in $selected) {
         $path = $project.ManifestPath
         $original = [IO.File]::ReadAllTextAsync($path,$encoding).GetAwaiter().GetResult()
@@ -203,6 +203,14 @@ function Invoke-QuietScriptNewVersion {
     }
 }
 
+function Get-QuietModuleManifestEncoding {
+    <#
+    .SYNOPSIS
+    Returns the encoding of a manifest: strict UTF-8 without a byte order mark.
+    #>
+    [Text.UTF8Encoding]::new($false,$true)
+}
+
 function Get-QuietCoreDependencyPlan {
     <#
     .SYNOPSIS
@@ -218,22 +226,21 @@ function Get-QuietCoreDependencyPlan {
     param([Parameter(Mandatory)][string]$Module,[Parameter(Mandatory)][string]$CoreVersion,[Parameter(Mandatory)][string]$WorkspaceRoot)
     $ErrorActionPreference = 'Stop'
     $minimum = $null
-    if ($CoreVersion -cnotmatch '\A(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\z' -or ![version]::TryParse($CoreVersion,[ref]$minimum)) {
+    if (![regex]::IsMatch($CoreVersion,'\A(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\z') -or ![version]::TryParse($CoreVersion,[ref]$minimum)) {
         throw "CoreDependencyVersionInvalid: $CoreVersion"
     }
     $projects = @(Get-QuietWorkspaceProjects -WorkspaceRoot $WorkspaceRoot)
     $core = $projects | Where-Object { $_.Suite -ceq 'Core' }
     if (!$core) { throw 'CoreDependencyCoreMissing' }
-    $project = $projects | Where-Object { $_.Name -cne $core.Name -and ($_.Suite -ieq $Module -or $_.Name -ieq $Module) }
+    $project = $projects | Where-Object { ![object]::ReferenceEquals($_,$core) -and ($_.Suite -ieq $Module -or $_.Name -ieq $Module) }
     if (!$project) { throw "CoreDependencyUnknownModule: $Module" }
     $available = [string]$core.Manifest['ModuleVersion']
     if ($minimum -gt [version]$available) { throw "CoreDependencyAboveCore: $CoreVersion, $($core.Name) is $available" }
 
-    $encoding = [Text.UTF8Encoding]::new($false,$true)
     $path = $project.ManifestPath
-    $original = [IO.File]::ReadAllText($path,$encoding)
+    $original = [IO.File]::ReadAllText($path,(Get-QuietModuleManifestEncoding))
     $updated = Get-QuietDependencyManifestText -Text $original -Name $core.Name -Version $CoreVersion
-    [pscustomobject]@{ Module = $project.Name; ManifestPath = $path; Requirement = "$($core.Name) $CoreVersion"; Changed = $original -cne $updated; OriginalText = $original; UpdatedText = $updated }
+    [pscustomobject]@{ Module = $project.Name; ManifestPath = $path; Requirement = "$($core.Name) $CoreVersion"; Changed = ![string]::Equals($original,$updated); OriginalText = $original; UpdatedText = $updated }
 }
 
 function Update-QuietCoreDependency {
@@ -245,7 +252,7 @@ function Update-QuietCoreDependency {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Plan)
-    Update-QuietModuleVersionFiles -Changes @($Plan) -Encoding ([Text.UTF8Encoding]::new($false,$true))
+    Update-QuietModuleVersionFiles -Changes @($Plan) -Encoding (Get-QuietModuleManifestEncoding)
 }
 
 Export-ModuleMember -Function 'Invoke-QuietScriptNewVersion','Get-QuietCoreDependencyPlan','Update-QuietCoreDependency'

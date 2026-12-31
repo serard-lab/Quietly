@@ -214,7 +214,7 @@ Describe 'Get-QuietDependencyManifestText' {
         { Get-QuietDependencyManifestText -Text "@{ModuleVersion='4.5.6';$Required}" -Name Quietly -Version 1.2.0 } | Should -Throw -ExpectedMessage 'CoreDependencyNotDeclared: Quietly'
     }
 
-    It 'refuses the text <Text>, which is no manifest' -ForEach @(@{ Text = '' }, @{ Text = "'text'" }, @{ Text = "@{ModuleVersion='1.0.0'" }) {
+    It 'refuses the text <Text>, which is no manifest' -ForEach @(@{ Text = '' }, @{ Text = "'text'" }, @{ Text = "@{ModuleVersion='1.0.0'" }, @{ Text = "& { @{RequiredModules=@(@{ModuleName='Quietly';ModuleVersion='1.0.0'})} }" }) {
         { Get-QuietDependencyManifestText -Text $Text -Name Quietly -Version 1.0.0 } | Should -Throw -ExpectedMessage 'CoreDependencyManifestInvalid'
     }
 
@@ -540,6 +540,13 @@ Describe 'Release selection and orchestration' {
         It 'reports nothing for a release that satisfies every minimum' {
             $root = New-ReleaseTagsDependentWorkspace
             @(Get-QuietReleaseMinimumConflict -WorkspaceRoot $root -Release (New-ReleaseTagsRelease $core '1.2.3-preview1')).Count | Should -Be 0
+        }
+
+        It 'finds the minimums of a package named in another case' {
+            $root = New-ReleaseTagsDependentWorkspace
+            $conflicts = @(Get-QuietReleaseMinimumConflict -WorkspaceRoot $root -Release (New-ReleaseTagsRelease $core.ToUpperInvariant() '1.0.0'))
+            $conflicts.Declarer | Should -BeExactly @('QuietSession.MinimumVersion', $gitModule)
+            $conflicts.Engine | Should -BeExactly @($true, $false)
         }
 
         It 'reads the engine minimum of the released package only' {

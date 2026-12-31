@@ -228,7 +228,7 @@ function Get-QuietDependencyManifestText {
     })
     # A module required by name alone, with an exact version or twice has no single minimum to move.
     if ($values.Count -ne 1) { throw "CoreDependencyNotDeclared: $Name" }
-    $Text.Substring(0,$values[0].StartOffset) + "'$Version'" + $Text.Substring($values[0].EndOffset)
+    $Text.Substring(0,$values.StartOffset) + "'$Version'" + $Text.Substring($values.EndOffset)
 }
 
 function Set-QuietEngineMinimumText {
@@ -243,10 +243,10 @@ function Set-QuietEngineMinimumText {
     The updated text, or the current minimum when Version is omitted.
     #>
     param([Parameter(Mandatory)][string]$Text,[string]$Version)
-    $found=[regex]::Matches($Text,'(?<=\bconst string MinimumVersion = ")[0-9]+\.[0-9]+\.[0-9]+(?=";)')
-    if($found.Count -ne 1){throw 'ReleaseEngineMinimumInvalid'}
-    if(!$Version){return $found[0].Value}
-    $Text.Substring(0,$found[0].Index)+$Version+$Text.Substring($found[0].Index+$found[0].Length)
+    $found=[regex]::Match($Text,'(?<=\bconst string MinimumVersion = ")[0-9]+\.[0-9]+\.[0-9]+(?=";)')
+    if(!$found.Success -or $found.NextMatch().Success){throw 'ReleaseEngineMinimumInvalid'}
+    if(!$Version){return $found.Value}
+    $Text.Substring(0,$found.Index)+$Version+$Text.Substring($found.Index+$found.Length)
 }
 
 function Get-QuietReleaseMinimumConflict {
@@ -262,7 +262,7 @@ function Get-QuietReleaseMinimumConflict {
     .PARAMETER Release
     Selected releases, each with its Module and Version.
     .OUTPUTS
-    One record per conflict: Declarer, Package, Minimum, Version, Path and the Change text.
+    One record per conflict: Declarer, Package, Minimum, Version, Path, whether the Engine declares it, and the Change text.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][object[]]$Release)
@@ -274,15 +274,15 @@ function Get-QuietReleaseMinimumConflict {
         $declared=foreach($project in $projects){
             foreach($entry in $project.Manifest['RequiredModules']){
                 if($entry -isnot [Collections.IDictionary] -or $entry['ModuleName'] -ine $selected.Module -or !$entry['ModuleVersion']){continue}
-                @{Declarer=$project.Name;Minimum=[string]$entry['ModuleVersion'];Path=$project.ManifestPath}
+                @{Declarer=$project.Name;Minimum=[string]$entry['ModuleVersion'];Path=$project.ManifestPath;Engine=$false}
             }
             if($project.Name -ine $selected.Module){continue}
             $engine=[IO.Path]::Combine($project.Directory,'engine','QuietSession.cs')
-            if([IO.File]::Exists($engine)){@{Declarer='QuietSession.MinimumVersion';Minimum=(Set-QuietEngineMinimumText -Text (Read-QuietReleaseManifest $engine));Path=$engine}}
+            if([IO.File]::Exists($engine)){@{Declarer='QuietSession.MinimumVersion';Minimum=(Set-QuietEngineMinimumText -Text (Read-QuietReleaseManifest $engine));Path=$engine;Engine=$true}}
         }
         foreach($item in $declared){
             if([version]$item.Minimum -le $version){continue}
-            [pscustomobject]@{Declarer=$item.Declarer;Package=$selected.Module;Minimum=$item.Minimum;Version=$base;Path=$item.Path
+            [pscustomobject]@{Declarer=$item.Declarer;Package=$selected.Module;Minimum=$item.Minimum;Version=$base;Path=$item.Path;Engine=$item.Engine
                 Change=($item.Declarer+' requires '+$selected.Module+' '+$base+' (was '+$item.Minimum+')')}
         }
     }
@@ -325,7 +325,7 @@ function Get-QuietReleaseEdit {
             $edits[$item.Path]=[pscustomobject]@{Path=$item.Path;OriginalText=$text;UpdatedText=$text}
         }
         $edit=$edits[$item.Path]
-        $edit.UpdatedText=if([IO.Path]::GetExtension($item.Path) -ieq '.cs'){Set-QuietEngineMinimumText -Text $edit.UpdatedText -Version $item.Version}
+        $edit.UpdatedText=if($item.Engine){Set-QuietEngineMinimumText -Text $edit.UpdatedText -Version $item.Version}
         else{Get-QuietDependencyManifestText -Text $edit.UpdatedText -Name $item.Package -Version $item.Version}
     }
     $edits.Values
@@ -459,7 +459,8 @@ function Invoke-QuietModuleRelease {
     $selection=@{WorkspaceRoot=$WorkspaceRoot;Module=$Module;Version=$Version;Preview=$Preview;PreviewSpecified=$PreviewSpecified;NextPreview=$NextPreview;NoCommit=$NoCommit;KnownTags=(@($local)+@($remoteTags));LowerMinimum=$LowerMinimum}
     $releases=@(Get-QuietModuleReleaseSelection @selection)
     $changed=@($releases|Where-Object VersionChanged)
-    $lowered=@(if($LowerMinimum -and !$NoCommit){Get-QuietReleaseMinimumConflict -WorkspaceRoot $WorkspaceRoot -Release $releases})
+    # Without LowerMinimum, or with NoCommit, the selection above already refused every conflict.
+    $lowered=@(Get-QuietReleaseMinimumConflict -WorkspaceRoot $WorkspaceRoot -Release $releases)
     $commitEdits=!$NoCommit -and ($changed.Count -or $lowered.Count)
     $mode=if($commitEdits){'Commit'}else{'Tag'}
     if($commitEdits -and ($branch -ceq 'HEAD' -or $branch -ceq $DeliveryBranch)){throw ('ReleaseCommitRequiresWorkBranch: create a fix/*, feature/* or release/* branch (Invoke-QuietRelease.ps1 creates one); '+$DeliveryBranch+' only receives pull requests.')}
