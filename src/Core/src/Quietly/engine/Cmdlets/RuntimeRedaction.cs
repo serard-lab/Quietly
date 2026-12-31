@@ -35,8 +35,8 @@ public sealed partial class QuietRuntime
     /// <summary>Redacted output of the block being analysed, kept for the captures of this call until the block ends or another stream speaks.</summary>
     private readonly ArrayBufferWriter<byte> kept = new();
 
-    /// <summary>Stream of the kept output.</summary>
-    private string keptStream = "";
+    /// <summary>Stream of the kept output; null until something is kept.</summary>
+    private string? keptStream;
 
     /// <summary>Markers written in the output of this call, the command line and the diagnostics left out.</summary>
     private long markers;
@@ -151,7 +151,7 @@ public sealed partial class QuietRuntime
         if (kept.WrittenCount == 0) return;
         byte[] bytes = kept.WrittenSpan.ToArray();
         kept.ResetWrittenCount();
-        Retain(keptStream, bytes);
+        Retain(keptStream!, bytes);
     }
 
     /// <summary>Runs the callbacks of the call tree on one text record, then masks it.</summary>

@@ -61,7 +61,8 @@ internal sealed class RedactionRegistry
         catch (EncoderFallbackException) { throw new RedactionException("InvalidRedactionValue: the value is not valid text."); }
         // A marker is never matched again: no value may occur inside one, and no marker may hold a value.
         string marker = Marker(label);
-        if (added.Any(form => labels.Select(Marker).Append(marker).Any(used => used.Contains(form, StringComparison.Ordinal))))
+        string[] shown = [marker, .. labels.Select(Marker)];
+        if (added.Any(form => shown.Any(used => used.Contains(form, StringComparison.Ordinal))))
             throw new RedactionException("InvalidRedactionValue: the value occurs inside a redaction marker.");
         if (forms.Keys.Any(form => marker.Contains(form, StringComparison.Ordinal)))
             throw new RedactionException("InvalidRedactionLabel: the marker of this label would contain a redacted value.");
@@ -86,9 +87,10 @@ internal sealed class RedactionRegistry
     {
         if (IsEmpty || text.Length == 0) return text;
         var output = new ArrayBufferWriter<char>(text.Length);
-        int replaced = 0, covered = 0;
-        characters.Scan(text, true, output, label => { replaced++; if (counted) Count(label); }, ref covered);
-        return replaced == 0 ? text : new string(output.WrittenSpan);
+        bool replaced = false;
+        int covered = 0;
+        characters.Scan(text, true, output, label => { replaced = true; if (counted) Count(label); }, ref covered);
+        return replaced ? new string(output.WrittenSpan) : text;
     }
 
     /// <summary>Masks one line that a dashboard is about to draw. Safe from any thread while values are registered, and counts nothing: a drawn line is no output of the tool.</summary>
@@ -97,9 +99,10 @@ internal sealed class RedactionRegistry
     {
         if (line.Length == 0) return line;
         var output = new ArrayBufferWriter<char>(line.Length);
-        int replaced = 0, covered = 0;
-        characters.Scan(line, true, output, _ => replaced++, ref covered);
-        return replaced == 0 ? line : new string(output.WrittenSpan);
+        bool replaced = false;
+        int covered = 0;
+        characters.Scan(line, true, output, _ => replaced = true, ref covered);
+        return replaced ? new string(output.WrittenSpan) : line;
     }
 
     /// <summary>Masks one whole byte record.</summary>
@@ -108,9 +111,10 @@ internal sealed class RedactionRegistry
     {
         if (IsEmpty || record.Length == 0) return record;
         var output = new ArrayBufferWriter<byte>(record.Length);
-        int replaced = 0, covered = 0;
-        bytes.Scan(record, true, output, label => { replaced++; Count(label); }, ref covered);
-        return replaced == 0 ? record : output.WrittenSpan.ToArray();
+        bool replaced = false;
+        int covered = 0;
+        bytes.Scan(record, true, output, label => { replaced = true; Count(label); }, ref covered);
+        return replaced ? output.WrittenSpan.ToArray() : record;
     }
 
     /// <summary>Masks the start of a byte stream that goes on.</summary>
@@ -171,7 +175,8 @@ internal sealed class RedactionRegistry
             // Elements before this position are replaced by a marker that is already written.
             int end = covered, position = 0;
             covered = 0;
-            while (position < input.Length)
+            // Ends at the search below: a marker never covers more than the input, so its end is outside every one.
+            while (true)
             {
                 bool inside = position < end;
                 if (!inside)
@@ -190,7 +195,6 @@ internal sealed class RedactionRegistry
                 else { output.Write(markers[label]); replaced(label); end = reach; }
                 position++;
             }
-            return position;
         }
 
         /// <summary>Finds the longest value that starts at one position.</summary>
@@ -247,9 +251,10 @@ internal sealed class RedactionStream(RedactionRegistry registry, bool utf16 = f
             held = input[registry.Mask(input, final, bytes, ref covered)..];
             return bytes.WrittenSpan.ToArray();
         }
-        var units = new ArrayBufferWriter<char>(input.Length / 2 + 16);
         // The cast leaves out the odd last byte, which waits for its code unit. Every supported platform is little-endian.
-        int settled = 2 * registry.Mask(MemoryMarshal.Cast<byte, char>(input), final, units, ref covered);
+        ReadOnlySpan<char> read = MemoryMarshal.Cast<byte, char>(input);
+        var units = new ArrayBufferWriter<char>(read.Length + 16);
+        int settled = 2 * registry.Mask(read, final, units, ref covered);
         held = input[settled..];
         byte[] masked = MemoryMarshal.AsBytes(units.WrittenSpan).ToArray();
         // Half a code unit at the end of the stream is for the strict decoder to refuse, not for the masking to hide.

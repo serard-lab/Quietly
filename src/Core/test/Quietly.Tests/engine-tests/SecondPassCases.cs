@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Text;
 using System.Text.Json;
 using Quietly;
@@ -96,9 +97,15 @@ internal static class SecondPassCases
             Check(single.Frame("x|").Single() == "x", "A one-byte record was refused");
             using var chunks = new TextStreamState(TextFraming.Chunks, 1);
             Check(chunks.Decode(Encoding.UTF8.GetBytes("é漢🙂")) == "é漢🙂", "Chunk mode changed text or applied a record limit");
-            bool missing = false;
-            try { _ = chunks.Records("x").ToArray(); } catch (InvalidOperationException error) when (error.Message == "RecordDelimiterMissing") { missing = true; }
-            Check(missing && chunks.Finish() == "", "Chunk text was framed without a delimiter");
+            static bool Unframed(TextStreamState state)
+            {
+                try { _ = state.Records("x").ToArray(); return false; } catch (InvalidOperationException error) when (error.Message == "RecordDelimiterMissing") { return true; }
+            }
+            Check(Unframed(chunks) && chunks.Finish() == "", "Chunk text was framed without a delimiter");
+            // A request is unframed unless it names a delimiter or reads one stream, which is then cut into lines.
+            using TextStreamState plain = RecordFraming.TextState(new Hashtable(), 32, StrictUtf8.Instance);
+            using TextStreamState lines = RecordFraming.TextState(new Hashtable { ["OnStdOut"] = "callback" }, 32, StrictUtf8.Instance);
+            Check(Unframed(plain) && lines.Frame("a\nb").Single() == "a", "The framing of a request without a delimiter");
             return Task.CompletedTask;
         });
         await run("text record limits count each UTF-16 character class at its exact UTF-8 size", () =>

@@ -543,6 +543,15 @@ internal static class NativeCmdletCases
                     RecallCapture raw = Capture(DeliveryCmdletCases.Member(Redacted(runspace, "'-Recall','-OnStdOut',{}"), "Recall"));
                     Require(!raw.Redacted && raw.Redactions is null && raw.SourceComplete && Content(raw).Contains("tok-s3cret", StringComparison.Ordinal) && raw.ArgvString!.EndsWith("tok-s3cret", StringComparison.Ordinal), "A raw capture: " + Content(raw));
 
+                    // Its manifest names the command line from the start: a call that never ends still tells what it ran.
+                    string open = Path.Combine(directory, "raw-recall");
+                    DeliveryCmdletCases.Script(runspace, "param($root) $global:quietChild = $root", open);
+                    Reset(runspace);
+                    Redacted(runspace, "'-SaveRecall','-RecallRoot',$args[1],'-OnStdOut',{},'-OnComplete',{ [void]$global:quietNative.Add([IO.File]::ReadAllText([IO.Directory]::GetFiles($global:quietChild, 'manifest.json', 'AllDirectories')[0])) }", open);
+                    using (var started = JsonDocument.Parse(Collected(runspace).Single()))
+                        Require(started.RootElement.GetProperty("State").GetString() == "Recording" && started.RootElement.TryGetProperty("ArgvString", out JsonElement command) && command.GetString()!.EndsWith("tok-s3cret", StringComparison.Ordinal),
+                            "The manifest of a raw call that still runs: " + started.RootElement);
+
                     // A call nested in a redacted one captures redacted output too, though it passes no -Redact of its own.
                     DeliveryCmdletCases.Script(runspace, "param($command) $global:quietChild = $command + 'tok-s3cret'", [StubCommand("echo")]);
                     PSObject nesting = Redacted(runspace, register + ",'-OnStdOut',{},'-OnComplete',{ $c = Read-QuietArguments -Arguments (@('-AsObject','-Recall','-SuccessExitCodes',@(7),'-OnStdOut',{},'--') + $global:quietChild); (Invoke-QuietCall $c).Recall }");
@@ -691,6 +700,8 @@ internal static class NativeCmdletCases
                     DeliveryCmdletCases.Expect(runspace, "MissingOutputHandlerField: StdOut or StdErr", "Register-QuietOutputHandler 'oh-none' -Binary tool");
                     DeliveryCmdletCases.Expect(runspace, "MissingOutputHandlerField: StdOut or StdErr", "Register-QuietOutputHandler 'oh-none' -Binary tool -StdOut $null -StdErr $null");
                     DeliveryCmdletCases.Expect(runspace, "MissingOutputHandlerField: Probe or ProbeFactory", "Register-QuietOutputHandler 'oh-none' -Binary tool -TestVersion {param($v) $true} -StdOut {}");
+                    string refusal = DeliveryCmdletCases.Script(runspace, "try { Register-QuietOutputHandler 'oh-a' -Binary tool -StdErr {} } catch { $_.FullyQualifiedErrorId }").Single().ToString();
+                    Require(refusal.StartsWith("OutputHandlerAlreadyRegistered,", StringComparison.Ordinal), "The error identity of a refused registration: " + refusal);
                     Require(!OutputHandlerRegistry.Handlers.Contains("oh-none") && Equals(((Hashtable)OutputHandlerRegistry.Handlers["oh-a"]!).ContainsKey("StdErr"), false), "A refused registration left something");
 
                     DeliveryCmdletCases.Script(runspace, "Unregister-QuietOutputHandler oh-b; Unregister-QuietOutputHandler -Id oh-missing");
@@ -747,6 +758,13 @@ internal static class NativeCmdletCases
                     Require(Text(unframed, "Outcome") == "Success" && whole.Contains("tok-s3cret") && !whole.Contains("|oh-") && seen.Contains("match:True:False")
                         && string.Concat(seen.Where(item => item.StartsWith("err:", StringComparison.Ordinal)).Select(item => item[4..])) == "err", "An unframed call: " + string.Join("#", seen));
 
+                    // The second call of one script runs its output handlers like the first.
+                    Reset(runspace);
+                    DeliveryCmdletCases.Script(runspace, "foreach ($i in 1, 2) { $o = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-RecordDelimiter','LF','-OnStdOut',{param($e,$r) [void]$global:quietNative.Add($e.Text)},'--') + $args[0] + 'tok-s3cret'); $null = Invoke-QuietCall $o }",
+                        [StubCommand("echo")]);
+                    seen = Collected(runspace).Where(item => item.EndsWith("|oh-up,oh-tail", StringComparison.Ordinal)).ToList();
+                    Require(seen.Count == 2 && seen.All(item => item.Contains("TOK-s3cret")), "Two calls of one script: " + string.Join("#", Collected(runspace)));
+
                     // A handler-served call runs no tool itself: the call its handler makes is the one the output handlers read.
                     Reset(runspace);
                     PSObject served = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='oh-served'}", EngineCaseHost.FileName).Single();
@@ -778,7 +796,7 @@ internal static class NativeCmdletCases
                 DeliveryCmdletCases.Script(runspace, "$global:quietProbes = 0; $global:quietWanted = '2'; "
                     // Registered first: it would rewrite the probe of the next one if a probe went through the output handlers.
                     + "Register-QuietOutputHandler 'oh-all' -Binary '" + binary + "' -StdOut {param($e,$r) $e.Text.Replace('ver-','VER-')}; "
-                    + "Register-QuietOutputHandler 'oh-v2' -Binary '" + binary + "' -VersionRange '2.x' -ProbeFactory {param($rt) $global:quietProbes++; "
+                    + "Register-QuietOutputHandler 'oh-v2' -Binary '" + binary + "' -VersionRange '2.x' -ProbeFactory {param($rt) $global:quietProbes++; if ($global:quietProbes -gt 2) { throw 'a probe probed again' }; "
                     + "@{Arguments=@($global:quietStub) + 'ver-2';Options=@{Role='Probe';SuccessExitCodes=@(7);RecordDelimiter='LF';Data=@{};OnStdOut={param($e,$r) $r.Data.Text = $e.Text};"
                     + "OnComplete={param($r) [void]$global:quietNative.Add('probe:' + $r.Data.Text.Contains('ver-2') + ':' + ($r.OutputHandlers -join ',')); if ($r.Data.Text -match 'ver-(\\d)') { $Matches[1] } else { 'none' }}}}} "
                     + "-TestVersion {param($v) [void]$global:quietNative.Add('test:' + $v); $v -eq $global:quietWanted} -StdOut {param($e,$r) $e.Text.Replace('tok-','V2-')}");
