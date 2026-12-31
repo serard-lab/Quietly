@@ -2,7 +2,7 @@
 
 Rules for developing this repository. To use the product elsewhere, read [docs/agents/AGENTS.md](docs/agents/AGENTS.md).
 Start with [README.md](README.md), then the README of the module you touch.
-What needs permission: [conduct](.agents/conduct.md). Daily loop: [workstation](.agents/workstation.md).
+What needs permission: [conduct](.agents/conduct.md). Daily loop: [how-to-develop](.agents/how-to-develop.md).
 
 ## Always
 
@@ -46,7 +46,7 @@ What needs permission: [conduct](.agents/conduct.md). Daily loop: [workstation](
 - [`docs/audits/**`](.agents/audits.md)
 - [`docs/agents/**`](.agents/agent-docs.md)
 - [`AGENTS.md`, `.agents/**`](.agents/agent-instructions.md)
-- [`.vscode/**`, `.wsl/**`: editor settings, setup, daily loop](.agents/workstation.md)
+- [`.vscode/**`, `.wsl/**`: editor settings, setup](.agents/workstation.md)
 
 ## Facets: read the file of every activity involved
 
@@ -77,6 +77,7 @@ What needs permission: [conduct](.agents/conduct.md). Daily loop: [workstation](
 
 ## Procedures: follow the steps of the task
 
+- [develop a change locally, in a checkout or a worktree](.agents/how-to-develop.md)
 - [add an automation script](.agents/add-script.md)
 - [add a workspace check](.agents/add-check.md)
 - [add a companion module](.agents/add-companion.md)

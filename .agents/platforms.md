@@ -30,6 +30,7 @@ Hosting: [README-hosting](../docs/README-hosting.md). Host matrix of the engine:
 
 - Resolve a path and check that it stays inside the selected checkout before writing. Reject links and parent segments.
 - Never hard-code a drive, a home directory or a temporary root. Resolve them at run time: see [reporting](reporting.md).
+- Never cast a path to `[uri]`: a Unix path becomes a relative URI, and its `AbsoluteUri` is empty.
 
 ## Case and order
 
