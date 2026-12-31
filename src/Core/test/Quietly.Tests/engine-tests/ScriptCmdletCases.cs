@@ -35,7 +35,7 @@ internal static class ScriptCmdletCases
                         ["Script"] = Path.Combine(Path.GetTempPath(), "identity-" + Guid.NewGuid().ToString("N") + ".ps1"),
                         ["FilePath"] = "absent", ["OnComplete"] = ScriptBlock.Create("param($runtime) $runtime.Data"),
                     }, Path.GetTempPath(), out _);
-                    Require(source.Contains("Get-Module -Name " + name + ")") && source.Contains("Import-Module " + name + " -MinimumVersion 0.2.0")
+                    Require(source.Contains("Get-Module -Name " + name + ")") && source.Contains("Import-Module " + name + " -MinimumVersion " + QuietSession.MinimumVersion + " -ErrorAction Stop")
                         && source.Contains(name + "\\Invoke-Quietly @callArguments") && !source.Contains("__QUIET_MODULE__"), "Generated module identity differs: " + name);
                     foreach (string invalid in new[] { "", "1bad", "bad name", "Quietly\n", "Quietly;throw", "../Quietly", "éCore", new string('Q', 129) })
                     {
@@ -47,6 +47,15 @@ internal static class ScriptCmdletCases
                 }
             }
             finally { QuietSession.Initialize(savedRoot, savedName); }
+            return Task.CompletedTask;
+        });
+
+        await run("generated code never requires a module version above its own manifest", () =>
+        {
+            Ast manifest = Parser.ParseFile(Path.Combine(QuietSession.Root, "Quietly.psd1"), out _, out _);
+            var data = (Hashtable)manifest.Find(node => node is HashtableAst, false).SafeGetValue();
+            string declared = (string)data["ModuleVersion"]!;
+            Require(Version.Parse(QuietSession.MinimumVersion) <= Version.Parse(declared), $"QuietSession.MinimumVersion {QuietSession.MinimumVersion} is above the manifest version {declared}");
             return Task.CompletedTask;
         });
 

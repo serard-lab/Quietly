@@ -1,6 +1,7 @@
 #requires -Version 7.7
 Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
 function Get-QuietNextPreviewNumber {
     <#
     .SYNOPSIS
@@ -202,6 +203,32 @@ function Read-QuietReleaseManifest {
     param([Parameter(Mandatory)][string]$Path)
     [IO.File]::ReadAllText($Path,[Text.Encoding]::GetEncoding('utf-8',[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback))
 }
+function Assert-QuietReleaseDeclaredMinimum {
+    <#
+    .SYNOPSIS
+    Refuses a release version below the minimum that a workspace module declares for the released package.
+    .DESCRIPTION
+    Reads the RequiredModules of every discovered manifest, test companions included, and changes nothing. A minimum is
+    numeric, so a prerelease of the declared version satisfies it, as it does for PowerShell.
+    .PARAMETER WorkspaceRoot
+    Source checkout whose manifests declare the minimums.
+    .PARAMETER Release
+    Selected releases, each with its Module and Version.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][object[]]$Release)
+    $projects=@(Get-QuietWorkspaceProjects $WorkspaceRoot)
+    foreach($selected in $Release){
+        $version=[version]($selected.Version -split '-')[0]
+        $blocking=foreach($project in $projects){
+            foreach($entry in $project.Manifest['RequiredModules']){
+                if($entry -isnot [Collections.IDictionary] -or $entry['ModuleName'] -ine $selected.Module -or !$entry['ModuleVersion']){continue}
+                if([version]$entry['ModuleVersion'] -gt $version){$project.Name+' requires '+$entry['ModuleVersion']}
+            }
+        }
+        if($blocking){throw ('ReleaseVersionBelowDeclaredMinimum: '+$selected.Module+' '+$selected.Version+'; '+($blocking -join ', '))}
+    }
+}
 function Get-QuietModuleReleaseSelection {
     <#
     .SYNOPSIS
@@ -251,6 +278,7 @@ function Get-QuietModuleReleaseSelection {
         $updated=Get-QuietReleaseManifestText -Text $text -Version $selectedVersion
         $releases.Add([pscustomobject]@{Module=$target.Module;Component=$target.Component;Version=$selectedVersion;Preview=$number;Tag=$tag;ManifestPath=$target.ManifestPath;OriginalText=$text;UpdatedText=$updated;VersionChanged=($target.Version -cne $selectedVersion)})
     }
+    Assert-QuietReleaseDeclaredMinimum -WorkspaceRoot $WorkspaceRoot -Release $releases.ToArray()
     $releases.ToArray()
 }
 
@@ -369,4 +397,4 @@ function Invoke-QuietModuleRelease {
         [IO.File]::WriteAllText($result.Receipt,$json+"`n",[Text.UTF8Encoding]::new($false))
     }
 }
-Export-ModuleMember -Function Get-QuietNextPreviewNumber,Get-QuietReleaseManifestText,Get-QuietModuleReleaseSelection,Assert-QuietReleaseTagSet,Assert-QuietReleaseDelivery,Push-QuietReleaseTags,Invoke-QuietModuleRelease
+Export-ModuleMember -Function Get-QuietNextPreviewNumber,Get-QuietReleaseManifestText,Assert-QuietReleaseDeclaredMinimum,Get-QuietModuleReleaseSelection,Assert-QuietReleaseTagSet,Assert-QuietReleaseDelivery,Push-QuietReleaseTags,Invoke-QuietModuleRelease

@@ -126,7 +126,7 @@ function Invoke-QuietConfigurationDeliveryEngine {
             @{Name='module-session-identity';File='QuietSession.cs';From='ModuleName = moduleName;';To='ModuleName = "Quietly";';Case=$moduleIdentity},
             @{Name='module-session-validation';File='QuietSession.cs';From='if (!System.Text.RegularExpressions.Regex.IsMatch(moduleName,';To='if (false && !System.Text.RegularExpressions.Regex.IsMatch(moduleName,';Case=$moduleIdentity},
             @{Name='script-module-identity';File='Cmdlets/ScriptCommands.cs';From='Prologue.Replace("__QUIET_MODULE__", QuietSession.ModuleName, StringComparison.Ordinal)';To='Prologue.Replace("__QUIET_MODULE__", "Quietly", StringComparison.Ordinal)';Case=$moduleIdentity},
-            @{Name='scaffold-module-identity';File='Scaffolding/ModuleScaffold.cs';From='[(QuietSession.ModuleName, "0.2.0")]';To='[("Quietly", "0.2.0")]'},
+            @{Name='scaffold-module-identity';File='Scaffolding/ModuleScaffold.cs';From='[(QuietSession.ModuleName, QuietSession.MinimumVersion)]';To='[("Quietly", QuietSession.MinimumVersion)]'},
             @{Name='emit-events-not-recorded';File='Cmdlets/RuntimeCommands.cs';From='Events.Add(value);';To='_ = value;';Case=$emitIdentity},
             @{Name='emit-unrequested-recording';File='Cmdlets/RuntimeCommands.cs';From='if (CollectEvents) Events.Add(value);';To='Events.Add(value);';Case='property: Emit retains nothing and omits Events unless this call explicitly enables collection'},
             @{Name='emit-type-lost';File='Cmdlets/RuntimeCommands.cs';From='new PSNoteProperty("Type", kind)';To='new PSNoteProperty("Type", "Other")';Case=$emitIdentity},

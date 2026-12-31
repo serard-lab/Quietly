@@ -467,9 +467,64 @@ Describe 'Release selection and orchestration' {
     BeforeEach {
         Mock Select-QuietGalleryReleaseTargets -ModuleName ReleaseTags { @($script:targets | Where-Object { 'All' -in $Module -or $_.Component -in $Module -or $_.Module -in $Module }) }
         Mock Write-Warning -ModuleName ReleaseTags {}
+        $script:projects = @()
+        Mock Get-QuietWorkspaceProjects -ModuleName ReleaseTags { $script:projects }
+    }
+
+    Context 'Assert-QuietReleaseDeclaredMinimum' {
+        BeforeAll {
+            function New-ReleaseTagsProject([string]$Name, [object[]]$Required) {
+                [pscustomobject]@{ Name = $Name; Manifest = @{ RequiredModules = $Required } }
+            }
+            function New-ReleaseTagsRelease([string]$Module, [string]$Version) { [pscustomobject]@{ Module = $Module; Version = $Version } }
+        }
+
+        It 'names every module whose minimum is above the release, test companions included' {
+            $script:projects = @(
+                (New-ReleaseTagsProject $gitModule @(@{ ModuleName = $core; ModuleVersion = '0.2.0' }))
+                (New-ReleaseTagsProject 'Quietly.Other' @(@{ ModuleName = $core; ModuleVersion = '0.0.1' }))
+                (New-ReleaseTagsProject 'Quietly.Tests' @(@{ ModuleName = $core.ToUpperInvariant(); ModuleVersion = '0.1.0' }))
+            )
+            { Assert-QuietReleaseDeclaredMinimum -WorkspaceRoot root -Release (New-ReleaseTagsRelease $core '0.0.1-preview') } |
+                Should -Throw -ExpectedMessage 'ReleaseVersionBelowDeclaredMinimum: Quietly 0.0.1-preview; Quietly.Git requires 0.2.0, Quietly.Tests requires 0.1.0'
+            Should -Invoke Get-QuietWorkspaceProjects -ModuleName ReleaseTags -Times 1 -Exactly -ParameterFilter { $WorkspaceRoot -ceq 'root' }
+        }
+
+        It 'accepts <Version> for a declared minimum of 0.2.0' -ForEach @(
+            @{ Version = '0.2.0' }
+            @{ Version = '0.2.0-preview1' }
+            @{ Version = '0.10.0' }
+        ) {
+            $script:projects = @(New-ReleaseTagsProject $gitModule @(@{ ModuleName = $core; ModuleVersion = '0.2.0' }))
+            { Assert-QuietReleaseDeclaredMinimum -WorkspaceRoot root -Release (New-ReleaseTagsRelease $core $Version) } | Should -Not -Throw
+        }
+
+        It 'skips a manifest without requirement, a bare name, another module and an entry without minimum, then reads the next entry' {
+            $script:projects = @(
+                [pscustomobject]@{ Name = 'None'; Manifest = @{} }
+                (New-ReleaseTagsProject 'Mixed' @($core, @{ ModuleName = 'Other'; ModuleVersion = '9.0.0' }, @{ ModuleName = $core; RequiredVersion = '9.0.0' }))
+            )
+            { Assert-QuietReleaseDeclaredMinimum -WorkspaceRoot root -Release (New-ReleaseTagsRelease $core '0.0.1') } | Should -Not -Throw
+            $script:projects[1].Manifest.RequiredModules += @{ ModuleName = $core; ModuleVersion = '1.0.0' }
+            { Assert-QuietReleaseDeclaredMinimum -WorkspaceRoot root -Release (New-ReleaseTagsRelease $core '0.0.1') } |
+                Should -Throw -ExpectedMessage 'ReleaseVersionBelowDeclaredMinimum: Quietly 0.0.1; Mixed requires 1.0.0'
+        }
+
+        It 'checks every selected release' {
+            $script:projects = @(New-ReleaseTagsProject 'Quietly.Git.Tests' @(@{ ModuleName = $gitModule; ModuleVersion = '0.1.0' }))
+            { Assert-QuietReleaseDeclaredMinimum -WorkspaceRoot root -Release (New-ReleaseTagsRelease $core '0.0.1'), (New-ReleaseTagsRelease $gitModule '0.0.1') } |
+                Should -Throw -ExpectedMessage 'ReleaseVersionBelowDeclaredMinimum: Quietly.Git 0.0.1; Quietly.Git.Tests requires 0.1.0'
+        }
     }
 
     Context 'Get-QuietModuleReleaseSelection' {
+        It 'refuses a version below a declared minimum' {
+            $root = New-ReleaseTagsWorkspace
+            $script:projects = @([pscustomobject]@{ Name = $gitModule; Manifest = @{ RequiredModules = @(@{ ModuleName = $core; ModuleVersion = '1.2.3' }) } })
+            { Get-QuietModuleReleaseSelection -WorkspaceRoot $root -Version 1.2.2 } | Should -Throw -ExpectedMessage 'ReleaseVersionBelowDeclaredMinimum: Quietly 1.2.2; Quietly.Git requires 1.2.3'
+            Should -Invoke Get-QuietWorkspaceProjects -ModuleName ReleaseTags -Times 1 -Exactly -ParameterFilter { $WorkspaceRoot -ceq $root }
+        }
+
         It 'plans a stable release with literal manifest edits and without touching files' {
             $root = New-ReleaseTagsWorkspace -CoreVersion 1.2.2
             $before = [IO.File]::ReadAllText($targets[0].ManifestPath)

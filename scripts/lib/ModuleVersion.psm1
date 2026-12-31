@@ -203,4 +203,77 @@ function Invoke-QuietScriptNewVersion {
     }
 }
 
-Export-ModuleMember -Function 'Invoke-QuietScriptNewVersion'
+function Get-QuietDependencyManifestText {
+    <#
+    .SYNOPSIS
+    Replaces the minimum version of one RequiredModules entry and keeps every other character of the manifest.
+    .PARAMETER Text
+    Original manifest text.
+    .PARAMETER Name
+    Required module whose minimum is replaced.
+    .PARAMETER Version
+    New three-part minimum version.
+    #>
+    param([string]$Text,[string]$Name,[string]$Version)
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseInput($Text,[ref]$tokens,[ref]$errors)
+    $root = $ast.Find({ param($node) $node -is [Management.Automation.Language.HashtableAst] },$false)
+    if ($errors.Count -or !$root) { throw 'CoreDependencyManifestInvalid' }
+    $required = $root.KeyValuePairs | Where-Object { $_.Item1.Value -ieq 'RequiredModules' }
+    if (!$required) { throw "CoreDependencyNotDeclared: $Name" }
+    $values = @(foreach ($entry in $required.Item2.FindAll({ param($node) $node -is [Management.Automation.Language.HashtableAst] },$true)) {
+        if ($entry.SafeGetValue()['ModuleName'] -ine $Name) { continue }
+        $entry.KeyValuePairs | Where-Object { $_.Item1.Value -ieq 'ModuleVersion' } | ForEach-Object { $_.Item2.Extent }
+    })
+    # A module required by name alone, with an exact version or twice has no single minimum to move.
+    if ($values.Count -ne 1) { throw "CoreDependencyNotDeclared: $Name" }
+    $Text.Substring(0,$values[0].StartOffset) + "'$Version'" + $Text.Substring($values[0].EndOffset)
+}
+
+function Get-QuietCoreDependencyPlan {
+    <#
+    .SYNOPSIS
+    Plans the manifest edit that declares the minimum Core version of one module; writes nothing.
+    .PARAMETER Module
+    Business module alias, such as Git, or full module name, a test companion included.
+    .PARAMETER CoreVersion
+    Three-part minimum version, not above the version of the Core manifest.
+    .PARAMETER WorkspaceRoot
+    Checkout whose manifests are discovered.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Module,[Parameter(Mandatory)][string]$CoreVersion,[Parameter(Mandatory)][string]$WorkspaceRoot)
+    $ErrorActionPreference = 'Stop'
+    $minimum = $null
+    if ($CoreVersion -cnotmatch '\A(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\z' -or ![version]::TryParse($CoreVersion,[ref]$minimum)) {
+        throw "CoreDependencyVersionInvalid: $CoreVersion"
+    }
+    $projects = @(Get-QuietWorkspaceProjects -WorkspaceRoot $WorkspaceRoot)
+    $core = $projects | Where-Object { $_.Suite -ceq 'Core' }
+    if (!$core) { throw 'CoreDependencyCoreMissing' }
+    $project = $projects | Where-Object { $_.Name -cne $core.Name -and ($_.Suite -ieq $Module -or $_.Name -ieq $Module) }
+    if (!$project) { throw "CoreDependencyUnknownModule: $Module" }
+    $available = [string]$core.Manifest['ModuleVersion']
+    if ($minimum -gt [version]$available) { throw "CoreDependencyAboveCore: $CoreVersion, $($core.Name) is $available" }
+
+    $encoding = [Text.UTF8Encoding]::new($false,$true)
+    $path = $project.ManifestPath
+    $original = [IO.File]::ReadAllText($path,$encoding)
+    $updated = Get-QuietDependencyManifestText -Text $original -Name $core.Name -Version $CoreVersion
+    [pscustomobject]@{ Module = $project.Name; ManifestPath = $path; Requirement = "$($core.Name) $CoreVersion"; Changed = $original -cne $updated; OriginalText = $original; UpdatedText = $updated }
+}
+
+function Update-QuietCoreDependency {
+    <#
+    .SYNOPSIS
+    Writes the manifest of one approved plan, unless the file changed after it was planned.
+    .PARAMETER Plan
+    Result of Get-QuietCoreDependencyPlan.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Plan)
+    Update-QuietModuleVersionFiles -Changes @($Plan) -Encoding ([Text.UTF8Encoding]::new($false,$true))
+}
+
+Export-ModuleMember -Function 'Invoke-QuietScriptNewVersion','Get-QuietCoreDependencyPlan','Update-QuietCoreDependency'

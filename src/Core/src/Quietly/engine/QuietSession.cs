@@ -3,6 +3,9 @@ namespace Quietly;
 /// <summary>Per-process module state shared by the compiled cmdlets; one module instance is loaded at a time.</summary>
 public static class QuietSession
 {
+    /// <summary>Oldest module version that generated scripts and scaffolded modules accept; never above the manifest version.</summary>
+    public const string MinimumVersion = "0.2.0";
+
     /// <summary>Guards snapshot replacement so a reader never observes a half-published value.</summary>
     private static readonly object gate = new();
 

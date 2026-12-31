@@ -122,6 +122,7 @@ file by hand, run:
 - [`Select-MutationSeed.ps1`](../../scripts/Select-MutationSeed.ps1) -> [documentation](Select-MutationSeed.md)
 - [`Select-PowerShellCiMatrix.ps1`](../../scripts/Select-PowerShellCiMatrix.ps1) -> [documentation](Select-PowerShellCiMatrix.md)
 - [`Set-PodmanMachine.ps1`](../../scripts/Set-PodmanMachine.ps1) -> [documentation](Set-PodmanMachine.md)
+- [`Set-QuietCoreDependency.ps1`](../../scripts/Set-QuietCoreDependency.ps1) -> [documentation](Set-QuietCoreDependency.md)
 - [`Set-WslConfiguration.ps1`](../../scripts/Set-WslConfiguration.ps1) -> [documentation](Set-WslConfiguration.md)
 - [`Show-ColdStartMatrixReport.ps1`](../../scripts/Show-ColdStartMatrixReport.ps1) -> [documentation](Show-ColdStartMatrixReport.md)
 - [`Show-ColdStartReport.ps1`](../../scripts/Show-ColdStartReport.ps1) -> [documentation](Show-ColdStartReport.md)
