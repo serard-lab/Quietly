@@ -607,7 +607,8 @@ Describe 'New-QuietEngineStrykerConfig' {
         $config['mutation-level']|Should -BeExactly 'Standard'
         $config['coverage-analysis']|Should -BeExactly 'perTest'
         $config['concurrency']|Should -Be 3
-        $config['additional-timeout']|Should -Be 180000
+        # One budget for every case that the mutants of a session stall, at 40 seconds each.
+        $config['additional-timeout']|Should -Be 600000
         $config['verbosity']|Should -BeExactly 'info'
         $config['reporters']|Should -Be @('progress','json','html','cleartext')
         $config['thresholds']['high']|Should -Be 100

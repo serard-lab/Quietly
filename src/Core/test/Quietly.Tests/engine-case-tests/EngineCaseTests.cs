@@ -42,8 +42,9 @@ internal static class EngineCaseCatalog
 
     /// <summary>Longest run of one case or one listing.</summary>
     /// <remarks>
-    /// It stays well below the 180 seconds that Stryker.NET adds to the measured duration of a test, so a mutant that stalls a
-    /// case fails that case, and counts as killed, before the run is stopped as a timeout.
+    /// Stryker.NET stops a whole test session, which runs the cases of several mutants, 600 seconds after their measured
+    /// duration. A mutant that stalls a case fails that case at this bound and counts as killed, as long as the stalled cases of
+    /// the session together stay below those 600 seconds.
     /// </remarks>
     internal static readonly TimeSpan CaseBound = TimeSpan.FromSeconds(40);
 
