@@ -34,13 +34,15 @@ Invoke-CiProcess accepts FilePath, ArgumentList, WorkingDirectory, TimeoutSecond
 
 Redirected input is limited to 16 KiB of UTF-8 without a BOM. `Get-CiProcessStreamLimits` sets a five-second timeout for each input write and flush. Each output stream has its own 4096-character buffer. The reader waits for either stream within the remaining deadline, removes CR from CRLF endings and forwards the last unterminated record on each stream. After the streams close, the process has three seconds to exit. If a deadline expires first, cleanup preserves the `Timeout` outcome even if termination takes longer than the exit grace period.
 
+A process that the tool leaves running can inherit its streams and hold them open after the tool has exited. The reader checks at least once a second, while no output arrives, whether the tool has exited. From then on, ten seconds without output end the reading: unterminated records are forwarded, the result carries the real exit code, and the warning `CiProcessOutputHeld` lists the processes started since the tool that still run. Output that keeps arriving is read until the deadline. The leftover process is reported, not stopped. `CiProcessTimeout` gives the same list when the tool itself still runs at its deadline. `Get-CiProcessSurvivor` builds the list, twenty processes at most, from names, ids and parent ids, never from command lines, which can carry a secret. It may name unrelated processes.
+
 Invoke-CiProcess starts/owns a child, streams records, reports failure/timeout and kills its still-running owned process tree on exit. A caller may explicitly retain required bounded diagnostics. Start-CiProcess captures no streams and leaves ownership with its scheduler; WhatIf starts no process. Inherited output is not a file capture.
 
 ## Critical review and verdict
 
 `scripts/lib/Ci.Process.psm1:1` is the shared infrastructure leaf. Exact vectors avoid shell evaluation; application resolution avoids accidental aliases/functions. Process, quoting and encoding tests exercise real children and hostile/Unicode arguments. Shared helpers remain synchronous PowerShell orchestration over asynchronous .NET I/O. Higher layers own report files, suite completeness, image identity and publication permissions; process exit success cannot replace those checks.
 
-Tests: `test/scripts/unit/lib/Ci.Process.Tests.ps1` covers argument quoting and process ownership with doubles. `test/scripts/integration/lib/CiProcess.Tests.ps1` starts real child processes. It checks separately decoded UTF-8 stdout and stderr, the failing exit code, stdin kept out of the result, BOM-free UTF-8 stdin bytes and the deadline.
+Tests: `test/scripts/unit/lib/Ci.Process.Tests.ps1` covers argument quoting and process ownership with doubles. `test/scripts/integration/lib/CiProcess.Tests.ps1` starts real child processes. It checks separately decoded UTF-8 stdout and stderr, the failing exit code, stdin kept out of the result, BOM-free UTF-8 stdin bytes, the deadline, and the exit code of a child that ended while its own child holds its output open.
 
 
 

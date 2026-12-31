@@ -33,6 +33,28 @@ Describe 'Invoke-CiProcess with real child processes' {
         $raw.Hex|Should -BeExactly 'C3A9'
     }
 
+    It 'returns the exit code of a child that ended while a process it left running holds its output open' {
+        $state=@{Lines=[Collections.Generic.List[string]]::new()}
+        # The survivor inherits both streams, as a process that a mutant leaves running inherits those of Stryker.
+        $command='$start=[Diagnostics.ProcessStartInfo]::new([Environment]::ProcessPath); $start.UseShellExecute=$false; foreach($a in "-NoProfile","-Command","Start-Sleep 90"){$start.ArgumentList.Add($a)}; [Console]::Out.WriteLine([Diagnostics.Process]::Start($start).Id); [Console]::Out.Write("unterminated"); exit 7'
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        try{
+            $result=Invoke-CiProcess -FilePath $script:pwsh -ArgumentList @('-NoProfile','-Command',$command) -TimeoutSeconds 60 -State $state -OnOutput {param($e,$s)$s.Lines.Add($e.Text)} -WarningVariable warnings 3>$null
+            $clock.Stop()
+            $survivor=[int]$state.Lines[0]
+            $result.Outcome|Should -BeExactly 'Failed'
+            $result.ExitCode|Should -Be 7
+            $state.Lines[1]|Should -BeExactly 'unterminated'
+            $clock.Elapsed.TotalSeconds|Should -BeLessThan 45
+            @($warnings)|Should -HaveCount 1
+            [string]$warnings[0]|Should -BeLike ('CiProcessOutputHeld: *'+$survivor+' *')
+            # The survivor is reported, never stopped: it no longer belongs to the tree of an owned process.
+            Get-Process -Id $survivor -ErrorAction Ignore|Should -Not -BeNullOrEmpty
+        }finally{
+            if($state.Lines.Count){Stop-Process -Id ([int]$state.Lines[0]) -Force -Confirm:$false -ErrorAction Ignore}
+        }
+    }
+
     It 'stops a child that outlives its deadline' {
         $clock=[Diagnostics.Stopwatch]::StartNew()
         $result=Invoke-CiProcess -FilePath $script:pwsh -ArgumentList @('-NoProfile','-Command','[Threading.Tasks.Task]::Delay(30000).GetAwaiter().GetResult()') -TimeoutSeconds 1 -OnOutput {param($e,$s)}

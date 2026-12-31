@@ -92,7 +92,8 @@ function New-CiProcessStartInfo {
 function Get-CiProcessStreamLimits {
     <#
     .SYNOPSIS
-    Returns the per-stream buffer size and the time allowed for input and exit after stream closure.
+    Returns the per-stream buffer size and the time allowed for input, for exit after stream closure, and for silence
+    after exit.
     #>
     [CmdletBinding()]
     param()
@@ -100,7 +101,32 @@ function Get-CiProcessStreamLimits {
         BufferChars=4096
         InputTimeout=[TimeSpan]::FromSeconds(5)
         ExitTimeout=[TimeSpan]::FromSeconds(3)
+        # Longest wait for output before the reader looks again whether the process has exited.
+        ExitPoll=[TimeSpan]::FromSeconds(1)
+        # Silence after the exit that ends the reading: only another process can still hold the streams open.
+        DrainTimeout=[TimeSpan]::FromSeconds(10)
     }
+}
+
+function Get-CiProcessSurvivor {
+    <#
+    .SYNOPSIS
+    Describes the processes started since a moment that still run, to find the one that keeps a stream open.
+    .DESCRIPTION
+    A process whose parent has ended cannot be traced back to the owned process, so the list may hold unrelated ones.
+    It gives names and ids only: a command line can carry a secret.
+    .PARAMETER Since
+    Moment just before the owned process started.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][datetime]$Since)
+    $found=@(foreach($candidate in Get-Process -ErrorAction Ignore){
+        # The start time of a process of another user, or of one that just ended, reads as null: it is left out.
+        if($candidate.StartTime -ge $Since){$candidate.ProcessName+' '+$candidate.Id+' (parent '+$candidate.Parent?.Id+')'}
+    })
+    if(!$found.Count){return 'none found'}
+    ($found|Select-Object -First 20) -join ', '
 }
 
 function Start-CiProcess {
@@ -129,6 +155,8 @@ function Invoke-CiProcess {
     .DESCRIPTION
     Uses only PowerShell and System.Diagnostics. It never discovers or loads Quietly modules,
     constructs a shell command, retains a full output capture, or retries a failed operation.
+    A process that the tool leaves running can hold its output open. Once the tool has exited, ten seconds without output
+    end the reading: the result carries the real exit code, and the warning CiProcessOutputHeld lists what still runs.
     .PARAMETER FilePath
     Native executable resolved as an application, never as a PowerShell alias or function.
     .PARAMETER ArgumentList
@@ -172,6 +200,7 @@ function Invoke-CiProcess {
         else{[void][Console]::Out.WriteLineAsync($line).GetAwaiter().GetResult()}
     }
     $process=New-CiProcessInstance
+    $began=[datetime]::Now
     $watch=[Diagnostics.Stopwatch]::StartNew()
     $deadline=[TimeSpan]::FromSeconds($TimeoutSeconds)
     try{
@@ -197,10 +226,22 @@ function Invoke-CiProcess {
                 # Wait for either stream, then drain both ready readers before waiting again.
                 $remaining=$deadline-$watch.Elapsed
                 # PSMutant-Equivalent: -le -> -lt: at exactly zero WaitAny waits no time; the next pass finds the deadline negative and reports the same timeout.
-                # PSMutant-Equivalent: 0 -> (-1): WaitAny returns -1 only after waiting out the remaining time, so the next pass finds the deadline past and reports the same timeout.
-                if($remaining -le [TimeSpan]::Zero -or [Threading.Tasks.Task]::WaitAny([Threading.Tasks.Task[]]$tasks.Values,$remaining) -lt 0){
+                if($remaining -le [TimeSpan]::Zero){
                     $outcome='Timeout'
-                    if(!$process.HasExited){Stop-CiProcessTree -Process $process}
+                    if(!$process.HasExited){
+                        Write-Warning ('CiProcessTimeout: '+$start.FileName+' still runs at its deadline; started since: '+(Get-CiProcessSurvivor -Since $began)) -WarningAction Continue
+                        Stop-CiProcessTree -Process $process
+                    }
+                    break
+                }
+                # Read before the wait: silence counts only once the process is known to have exited.
+                $limit=if($process.HasExited){$limits.DrainTimeout}else{$limits.ExitPoll}
+                $wait=[TimeSpan]::FromTicks([math]::Min($remaining.Ticks,$limit.Ticks))
+                if([Threading.Tasks.Task]::WaitAny([Threading.Tasks.Task[]]$tasks.Values,$wait) -lt 0){
+                    # Neither a poll nor a wait that the deadline shortened proves a silence after the exit.
+                    if($wait -ne $limits.DrainTimeout){continue}
+                    foreach($stream in $tasks.Keys){if($pending[$stream].Length){& $emit $stream $pending[$stream]}}
+                    Write-Warning ('CiProcessOutputHeld: '+$start.FileName+' has exited but another process holds its output open; started since: '+(Get-CiProcessSurvivor -Since $began)) -WarningAction Continue
                     break
                 }
                 foreach($stream in @($tasks.Keys)){
