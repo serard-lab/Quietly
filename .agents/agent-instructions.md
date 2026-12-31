@@ -50,6 +50,7 @@ facets: testing, documentation
 
 ```powershell
 pwsh -NoProfile -File scripts/Get-AgentInstructions.ps1 # table: file, kind, scopes, facets, lines, bytes, tokens, budget
+pwsh -NoProfile -File scripts/Measure-AgentTokens.ps1 # tokens of each .agents file, counted by the o200k_base tokenizer
 pwsh -NoProfile -File scripts/Test-AgentInstructions.ps1 # the gate, also run as check AgentInstructions
 ```
 

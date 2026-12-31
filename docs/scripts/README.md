@@ -81,6 +81,7 @@ file by hand, run:
 - [`Invoke-TestWorker.ps1`](../../scripts/Invoke-TestWorker.ps1) -> [documentation](Invoke-TestWorker.md)
 - [`Invoke-WorkspaceChecks.ps1`](../../scripts/Invoke-WorkspaceChecks.ps1) -> [documentation](Invoke-WorkspaceChecks.md)
 - [`Invoke-WorkspaceCi.ps1`](../../scripts/Invoke-WorkspaceCi.ps1) -> [documentation](Invoke-WorkspaceCi.md)
+- [`Measure-AgentTokens.ps1`](../../scripts/Measure-AgentTokens.ps1) -> [documentation](Measure-AgentTokens.md)
 - [`Measure-ColdStart.ps1`](../../scripts/Measure-ColdStart.ps1) -> [documentation](Measure-ColdStart.md)
 - [`Measure-EngineQualification.ps1`](../../scripts/Measure-EngineQualification.ps1) -> [documentation](Measure-EngineQualification.md)
 - [`Measure-MutationCaches.ps1`](../../scripts/Measure-MutationCaches.ps1) -> [documentation](Measure-MutationCaches.md)
@@ -175,6 +176,7 @@ file by hand, run:
 
 - [`lib/AgentDocuments.psm1`](../../scripts/lib/AgentDocuments.psm1) -> [documentation](lib/AgentDocuments.md)
 - [`lib/AgentInstructions.psm1`](../../scripts/lib/AgentInstructions.psm1) -> [documentation](lib/AgentInstructions.md)
+- [`lib/AgentTokens.psm1`](../../scripts/lib/AgentTokens.psm1) -> [documentation](lib/AgentTokens.md)
 - [`lib/Assert-PtyQualification.psm1`](../../scripts/lib/Assert-PtyQualification.psm1) -> [documentation](lib/Assert-PtyQualification.md)
 - [`lib/AstSearch.psm1`](../../scripts/lib/AstSearch.psm1) -> [documentation](lib/AstSearch.md)
 - [`lib/BinaryHeaders.psm1`](../../scripts/lib/BinaryHeaders.psm1) -> [documentation](lib/BinaryHeaders.md)

@@ -5,6 +5,7 @@
     Paths = @(
         'lib/AgentDocuments.psm1'
         'lib/AgentInstructions.psm1'
+        'lib/AgentTokens.psm1'
         'lib/Assert-PtyQualification.psm1'
         'lib/AstSearch.psm1'
         'lib/BinaryHeaders.psm1'
