@@ -1,10 +1,10 @@
-/artifacts/
-/.artifacts/
+artifacts/
+.artifacts/
 .vs/
 .env
 .env.*
 !.env.example
-/.container.local.yaml
+.container.local.yaml
 **/bin/
 **/obj/
 **/lib/
@@ -15,7 +15,7 @@
 !/src/*/scripts/lib/
 !/test/scripts/unit/lib/
 !/test/scripts/integration/lib/
-/.cache/
+.cache/
 .dotnet/
 global.json.bak-*
 *.json.bak-*
@@ -23,6 +23,7 @@ global.json.bak-*
 *.props.bak-*
 docs/roadmaps/
 shards
-/.claude_tmp/
-/.tmp/
-/.wsl/local/
+.claude_tmp/
+.claude_memories/
+.tmp/
+.wsl/local/
