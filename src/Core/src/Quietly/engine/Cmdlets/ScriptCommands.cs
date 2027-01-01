@@ -136,7 +136,7 @@ internal static class ScriptDefinitionBuilder
 
     private const string Prologue = """
         if (!(Get-Module -Name __QUIET_MODULE__)) {
-            Import-Module __QUIET_MODULE__ -MinimumVersion 0.2.0 -ErrorAction Stop
+            Import-Module __QUIET_MODULE__ -MinimumVersion __QUIET_MINIMUM__ -ErrorAction Stop
         }
         $quietArguments = [Collections.Generic.List[object]]::new()
         """;
@@ -176,7 +176,7 @@ internal static class ScriptDefinitionBuilder
         {
             Header,
             $"param([string]$FilePath = {binary}, [string[]]$ArgumentList = {arguments}, [string]$WorkingDirectory = {working})",
-            Prologue.Replace("__QUIET_MODULE__", QuietSession.ModuleName, StringComparison.Ordinal),
+            Prologue.Replace("__QUIET_MODULE__", QuietSession.ModuleName, StringComparison.Ordinal).Replace("__QUIET_MINIMUM__", QuietSession.MinimumVersion, StringComparison.Ordinal),
         };
         foreach (string key in request.Keys.Cast<object>().Select(k => InvariantText.Of(k)).OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
         {

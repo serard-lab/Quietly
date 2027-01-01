@@ -23,6 +23,8 @@ Explicit positive preview number, or null to detect the next numeric preview fro
 Detects the next numeric preview independently for every selected package.
 .PARAMETER Message
 Optional release commit message.
+.PARAMETER LowerMinimum
+Lowers every declared minimum above a selected version, in the same commit as the version edits.
 .PARAMETER Remote
 Configured Git remote, origin by default.
 .PARAMETER DeliveryBranch
@@ -51,6 +53,7 @@ param(
     [Parameter(ParameterSetName='Start')][Nullable[int]]$Preview,
     [Parameter(ParameterSetName='Start')][switch]$NextPreview,
     [Parameter(ParameterSetName='Start')][string]$Message,
+    [Parameter(ParameterSetName='Start')][switch]$LowerMinimum,
     [Parameter(ParameterSetName='Start')][ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._-]*\z')][string]$Remote='origin',
     [Parameter(ParameterSetName='Start')][ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._/-]*\z')][string]$DeliveryBranch='develop',
     [Parameter(Mandatory,ParameterSetName='Resume')][string]$Resume,

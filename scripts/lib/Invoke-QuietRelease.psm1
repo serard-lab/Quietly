@@ -3,6 +3,7 @@ Set-StrictMode -Version Latest
 
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseGit.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseTags.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptInvokeQuietRelease {
 <#
 .SYNOPSIS
@@ -22,6 +23,8 @@ Explicit positive preview number, or null to detect the next numeric preview fro
 Detects the next numeric preview independently for every selected package.
 .PARAMETER Message
 Optional release commit message.
+.PARAMETER LowerMinimum
+Lowers every declared minimum above a selected version, in the same commit as the version edits.
 .PARAMETER Remote
 Configured Git remote, origin by default.
 .PARAMETER DeliveryBranch
@@ -44,6 +47,7 @@ param(
     [Parameter(ParameterSetName='Start')][Nullable[int]]$Preview,
     [Parameter(ParameterSetName='Start')][switch]$NextPreview,
     [Parameter(ParameterSetName='Start')][string]$Message,
+    [Parameter(ParameterSetName='Start')][switch]$LowerMinimum,
     [Parameter(ParameterSetName='Start')][ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._-]*\z')][string]$Remote='origin',
     [Parameter(ParameterSetName='Start')][ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._/-]*\z')][string]$DeliveryBranch='develop',
     [Parameter(Mandatory,ParameterSetName='Resume')][string]$Resume,
@@ -55,9 +59,10 @@ $ErrorActionPreference='Stop'
 $sourceRoot=Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent
 # Git's RequiredModules registration resolves Core commands from the process-global scope, so Core is
 # imported globally first. Registration is in-memory only, so it also runs under -WhatIf.
-$savedWhatIf=$WhatIfPreference;$savedConfirm=$ConfirmPreference
+# pwsh -File gives -WhatIf to the global scope, where the loading modules read it.
+$savedWhatIf=$WhatIfPreference;$savedConfirm=$ConfirmPreference;$savedGlobal=$global:WhatIfPreference
 try{
-    $WhatIfPreference=$false;$ConfirmPreference='None'
+    $global:WhatIfPreference=$false;$WhatIfPreference=$false;$ConfirmPreference='None'
     foreach($component in @('Core','Git')){
         $name=Get-QuietModuleName $component
         $path=[IO.Path]::Combine((Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath $name),($name+'.psm1'))
@@ -69,7 +74,7 @@ try{
         elseif(!$loaded){Import-Module $manifest -ErrorAction Stop -DisableNameChecking}
         if(![StringComparer]::OrdinalIgnoreCase.Equals((Get-Module -Name $name).Path,$path)){throw "ReleaseFlowUnexpectedModulePath: $name"}
     }
-}finally{$WhatIfPreference=$savedWhatIf;$ConfirmPreference=$savedConfirm}
+}finally{$global:WhatIfPreference=$savedGlobal;$WhatIfPreference=$savedWhatIf;$ConfirmPreference=$savedConfirm}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseFlow.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PullRequestUpdates.psm1')) -DisableNameChecking -ErrorAction Stop
 $WorkspaceRoot=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($WorkspaceRoot,$PWD.Path))
@@ -107,9 +112,10 @@ if($PSCmdlet.ParameterSetName -ceq 'Resume'){
     $options.Resume=$Resume
     $action='Resume the release flow recorded in '+$Resume+'; merge='+[bool]$Merge
 }else{
-    foreach($key in @('Module','Version','NextPreview','Message','Remote','DeliveryBranch')){if($PSBoundParameters.ContainsKey($key)){$options[$key]=$PSBoundParameters[$key]}}
+    foreach($key in @('Module','Version','NextPreview','Message','LowerMinimum','Remote','DeliveryBranch')){if($PSBoundParameters.ContainsKey($key)){$options[$key]=$PSBoundParameters[$key]}}
     if($PSBoundParameters.ContainsKey('Preview')){$options.Preview=$Preview;$options.PreviewSpecified=$true}
     $action='Release '+(@($Module) -join ',')+' '+$Version+' through a release/* pull request into '+$DeliveryBranch+'; merge='+[bool]$Merge+'; tags follow the merge'
+    if($LowerMinimum){$action+=Get-QuietReleaseLoweredText -WorkspaceRoot $WorkspaceRoot -Module $Module -Version $Version}
 }
 # One confirmation covers the whole flow; WhatIf delegates to the flow's local-only provisional plan.
 if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,$action)){
@@ -119,4 +125,71 @@ if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,$action)){
 Invoke-QuietReleaseFlow @options -WhatIf:$false -Confirm:$false
 
 }
-Export-ModuleMember -Function 'Invoke-QuietScriptInvokeQuietRelease'
+
+function Get-QuietReleaseLoweredText {
+    <#
+    .SYNOPSIS
+    Formats the minimums that a release lowers for its confirmation, or an empty text when there is none.
+    .PARAMETER WorkspaceRoot
+    Checkout whose files declare the minimums.
+    .PARAMETER Module
+    Requested components.
+    .PARAMETER Version
+    Requested base or full version.
+    #>
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string[]]$Module,[Parameter(Mandatory)][string]$Version)
+    $lowered=@(Get-QuietReleaseLoweredMinimum -WorkspaceRoot $WorkspaceRoot -Module $Module -Version $Version)
+    if($lowered.Count){'; '+($lowered -join ', ')}else{''}
+}
+
+function Invoke-QuietScriptNewQuietRelease {
+    <#
+    .SYNOPSIS
+    Governs one release: sets the manifest version, lowers the minimums above it, then runs the release flow.
+    .DESCRIPTION
+    Translates one version and one preview choice into the request of Invoke-QuietScriptInvokeQuietRelease, always with
+    LowerMinimum. The edits, the pull request, the tags and the resumable receipt belong to that flow.
+    .PARAMETER Module
+    Discovered component aliases, full package names or All.
+    .PARAMETER Version
+    Version of the release: three numeric parts, or a full version when Preview is omitted.
+    .PARAMETER Preview
+    Omitted: Version as it is. Empty: the label preview without a number. A number: that preview. next: the next free number.
+    .PARAMETER Merge
+    Merges the pull request with a merge commit once the required check succeeds.
+    .PARAMETER WorkspaceRoot
+    Clean Quietly checkout; defaults to this script's checkout.
+    #>
+    [CmdletBinding(SupportsShouldProcess,ConfirmImpact='High')]
+    param(
+        [string[]]$Module=@('Core'),
+        [Parameter(Mandatory)][string]$Version,
+        [AllowEmptyString()][string]$Preview,
+        [switch]$Merge,
+        [string]$WorkspaceRoot=(Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent)
+    )
+    $ErrorActionPreference='Stop'
+    $request=@{WorkspaceRoot=$WorkspaceRoot;Module=$Module;Version=$Version;Merge=$Merge;LowerMinimum=$true}
+    $label=$Version
+    if($PSBoundParameters.ContainsKey('Preview')){
+        if($Version.Contains('-')){throw 'ReleasePreviewVersionConflict'}
+        $number=$null
+        if(!$Preview){
+            $label=$Version+'-preview'
+            $request.Version=$label
+        }elseif($Preview -ieq 'next'){
+            $label=$Version+'-preview<next>'
+            $request.NextPreview=$true
+        }elseif([int]::TryParse($Preview,[Globalization.NumberStyles]::None,[cultureinfo]::InvariantCulture,[ref]$number) -and $number -gt 0){
+            $label=$Version+'-preview'+$number
+            $request.Preview=$number
+        }else{throw 'ReleasePreviewNumberInvalid: pass a positive number, next, or an empty value.'}
+    }
+    $action='Release '+($Module -join ',')+' '+$label+' through a pull request into develop; merge='+[bool]$Merge+'; the tags publish it after the merge'+
+        (Get-QuietReleaseLoweredText -WorkspaceRoot $WorkspaceRoot -Module $Module -Version $Version)
+    # One confirmation covers the whole flow; WhatIf shows this text, then the plan of the flow.
+    if($PSCmdlet.ShouldProcess($WorkspaceRoot,$action) -or $WhatIfPreference){
+        Invoke-QuietScriptInvokeQuietRelease @request -WhatIf:$WhatIfPreference -Confirm:$false
+    }
+}
+Export-ModuleMember -Function 'Invoke-QuietScriptInvokeQuietRelease','Invoke-QuietScriptNewQuietRelease'

@@ -16,6 +16,8 @@ Recommended release entry point. After one confirmation it creates `release/<com
 
 Without `-Merge` the facade waits for a manual merge until `-TimeoutMinutes` (360 by default: the required check of a release that changes Core waits for the engine mutation campaign), polling every `-PollSeconds` (30 by default). A red required check, a closed pull request or a replaced head stops the run. Ctrl+C, a failure or a timeout leaves a resumable receipt and prints the exact `-Resume` command. `-WhatIf` shows the provisional plan from local metadata only: no fetch, network call, branch, commit, receipt or GitHub request.
 
+A version below a minimum that another module or the engine declares is refused with `ReleaseVersionBelowDeclaredMinimum`. With `-LowerMinimum` the release commit lowers each of these minimums to the numeric version. The confirmation and the pull request list them. [New-QuietRelease.ps1](New-QuietRelease.md) always passes this switch and takes the preview as one value.
+
 ## Dependencies and effects
 
 Imports its local library using `-DisableNameChecking -ErrorAction Stop` and invokes `Invoke-QuietScriptInvokeQuietRelease` with the bound parameters. Requires a clean checkout at the repository root, the local Core/Git modules, the GitHub CLI with existing credentials, and permission to push `release/*` branches and release tags. It never forces a push, uses `--admin`, enables auto-merge or pushes the delivery branch. Branch protection on GitHub stays authoritative for the merge.

@@ -8,13 +8,13 @@ Resumable release phases behind [Invoke-QuietRelease](../Invoke-QuietRelease.md)
 
 ## Purpose and usage
 
-- `Invoke-QuietReleaseFlow` runs the phases `Prepare, Commit, Push, PullRequest, Merge, Tag, Restore`. Start parameters mirror [ReleaseTags](ReleaseTags.md) selection (`-Module`, `-Version`, `-Preview`, `-NextPreview`) plus `-Merge`, `-PollSeconds`, `-TimeoutMinutes`, `-RequiredCheck`, `-Remote`, `-DeliveryBranch` and `-Repository`. `-Resume <receipt>` reuses the recorded request; `-Merge` may be added on resume.
+- `Invoke-QuietReleaseFlow` runs the phases `Prepare, Commit, Push, PullRequest, Merge, Tag, Restore`. Start parameters mirror [ReleaseTags](ReleaseTags.md) selection (`-Module`, `-Version`, `-Preview`, `-NextPreview`, `-LowerMinimum`) plus `-Merge`, `-PollSeconds`, `-TimeoutMinutes`, `-RequiredCheck`, `-Remote`, `-DeliveryBranch` and `-Repository`. `-Resume <receipt>` reuses the recorded request; `-Merge` may be added on resume.
 - `Get-QuietReleaseCheckState` reduces `statusCheckRollup` to Success, Failure or Pending for the exact required check. A missing check is Pending, never green. Other checks are ignored.
 - `Get-QuietReleasePullRequestDecision` is the pure decision: CLOSED or a head other than the release commit fails; MERGED with a merge commit tags; a red required check fails; a green check merges only with `-Merge`; everything else waits.
 - `Wait-QuietReleaseInterval` waits in one-second slices so a stop is observed within about a second.
 - `Read-QuietReleaseFlowState` / `Write-QuietReleaseFlowState` validate and atomically replace (temporary file and move) `artifacts/releases/<id>/release-flow.json`.
 
-Prepare refuses an existing local or remote release branch and branches from the fetched delivery tip, never from the local delivery branch. Commit recomputes the selection with remote tags. When the delivery branch already carries the selected versions, Commit to Merge are Skipped and the observed tip is tagged. Merge uses `gh pr merge --merge --match-head-commit`; it never uses `--admin` or `--auto`. Tag requires the merge commit on the fetched delivery branch, refuses tags created by someone else since the commit (`ReleaseVersionsDivergedSinceCommit`), then creates and atomically pushes only the selected tags.
+Prepare refuses an existing local or remote release branch and branches from the fetched delivery tip, never from the local delivery branch. Commit recomputes the selection with remote tags. When the delivery branch already carries the selected versions, Commit to Merge are Skipped and the observed tip is tagged. With `-LowerMinimum` a minimum left to lower still needs the commit; the receipt and the pull request list each one, and the Tag phase checks the merged files without that switch. Merge uses `gh pr merge --merge --match-head-commit`; it never uses `--admin` or `--auto`. Tag requires the merge commit on the fetched delivery branch, refuses tags created by someone else since the commit (`ReleaseVersionsDivergedSinceCommit`), then creates and atomically pushes only the selected tags.
 
 ## Receipt, interruption and resume
 

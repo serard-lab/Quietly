@@ -10,10 +10,14 @@ Source file: [`lib/ModuleVersion.psm1`](../../../scripts/lib/ModuleVersion.psm1)
 It accepts an exact version or a per-module bump, a business module selection and a
 workspace root. It returns a summary row per module for both applied and previewed edits.
 
+`Get-QuietCoreDependencyPlan` and `Update-QuietCoreDependency` implement
+[Set-QuietCoreDependency.ps1](../Set-QuietCoreDependency.md). The first plans the edit of one manifest and writes
+nothing. The second writes an approved plan through the same staged file replacement.
+
 ## Dependencies and effects
 
 [WorkspaceProjects](WorkspaceProjects.md) discovers manifest paths and module aliases.
-[ReleaseTags](ReleaseTags.md) supplies the literal manifest editor. The library import
+[ReleaseTags](ReleaseTags.md) supplies the literal editors of a version and of a declared minimum. The library import
 only declares functions and loads its dependencies. The exported command plans the
 whole batch before requesting approval for writes. Unchanged manifests are skipped.
 

@@ -428,6 +428,74 @@ Describe 'Invoke-QuietReleaseFlow' {
         Should -Invoke Get-QuietModuleReleaseSelection -ModuleName ReleaseFlow -Exactly 3 -ParameterFilter {$Preview -eq 3 -and $PreviewSpecified -and $NextPreview -and "$Module" -ceq 'Core Git'}
     }
 
+    It 'keeps the declared minimums out of a release that does not ask to lower them' {
+        Mock Get-QuietReleaseMinimumConflict -ModuleName ReleaseFlow {throw 'not requested'}
+        $result=Invoke-QuietReleaseFlow @start @callbacks -Merge
+        $result.Request.LowerMinimum|Should -BeFalse
+        @($result.LoweredMinimums).Count|Should -Be 0
+        Should -Invoke Get-QuietModuleReleaseSelection -ModuleName ReleaseFlow -Exactly 0 -ParameterFilter {$LowerMinimum}
+        Should -Invoke Invoke-QuietModuleRelease -ModuleName ReleaseFlow -Exactly 0 -ParameterFilter {$LowerMinimum}
+    }
+
+    Context 'lowered minimums' {
+        BeforeEach {
+            $script:conflicts=@([pscustomobject]@{Change='Quietly.Git requires Quietly 1.2.3 (was 2.0.0)'},[pscustomobject]@{Change='Other requires Quietly 1.2.3 (was 3.0.0)'})
+            Mock Get-QuietReleaseMinimumConflict -ModuleName ReleaseFlow {$script:conflicts}
+        }
+
+        It 'commits them with the version and lists them in the pull request and the receipt' {
+            $result=Invoke-QuietReleaseFlow @start @callbacks -Merge -LowerMinimum
+            $result.Completed|Should -BeTrue
+            $result.Request.LowerMinimum|Should -BeTrue
+            $result.LoweredMinimums|Should -BeExactly $script:conflicts.Change
+            $body=[IO.File]::ReadAllText([IO.Path]::Combine([IO.Path]::GetDirectoryName($result.Receipt),'pull-request.md'))
+            $body|Should -Match ([regex]::Escape("| ``$($script:tag)`` |`n`nLowered minimums:`n`n- Quietly.Git requires Quietly 1.2.3 (was 2.0.0)`n- Other requires Quietly 1.2.3 (was 3.0.0)`n`n- Base:"))
+            Should -Invoke Get-QuietReleaseMinimumConflict -ModuleName ReleaseFlow -Exactly 2 -ParameterFilter {$WorkspaceRoot -ceq $root -and $Release[0].Version -ceq '1.2.3'}
+            Should -Invoke Get-QuietModuleReleaseSelection -ModuleName ReleaseFlow -Exactly 2 -ParameterFilter {$LowerMinimum -and !$NoCommit}
+            # The merged manifests must satisfy the minimums by themselves.
+            Should -Invoke Get-QuietModuleReleaseSelection -ModuleName ReleaseFlow -Exactly 1 -ParameterFilter {$NoCommit -and !$LowerMinimum}
+            Should -Invoke Invoke-QuietModuleRelease -ModuleName ReleaseFlow -Exactly 1 -ParameterFilter {!$NoCommit -and $LowerMinimum}
+        }
+
+        It 'opens a pull request for the minimums alone when the version is already delivered' {
+            $script:selection[0].VersionChanged=$false
+            $result=Invoke-QuietReleaseFlow @start @callbacks -Merge -LowerMinimum
+            $result.Phases.Commit|Should -BeExactly 'Confirmed'
+            $result.CommitRevision|Should -BeExactly $commit
+        }
+
+        It 'tags the delivery tip when neither a version nor a minimum changes' {
+            $script:selection[0].VersionChanged=$false;$script:conflicts=@()
+            $result=Invoke-QuietReleaseFlow @start @callbacks -Merge -LowerMinimum
+            $result.Phases.Commit|Should -BeExactly 'Skipped'
+        }
+
+        It 'names them in the plan' {
+            $path=[IO.Path]::Combine($TestDrive,[guid]::NewGuid().ToString('N')+'.txt')
+            $null=Start-Transcript -LiteralPath $path -UseMinimalHeader
+            try{$result=Invoke-QuietReleaseFlow @start @callbacks -LowerMinimum -WhatIf}finally{$null=Stop-Transcript}
+            ([IO.File]::ReadAllText($path) -replace '\r?\n','')|Should -Match ([regex]::Escape('Release Quietly 1.2.3; Quietly.Git requires Quietly 1.2.3 (was 2.0.0), Other requires Quietly 1.2.3 (was 3.0.0) (provisional) through release/core-1.2.3-'))
+            $result.LoweredMinimums|Should -BeExactly $script:conflicts.Change
+        }
+
+        It 'resumes the commit with the recorded request' {
+            $script:world.Fail['commit']=@{When='Before';Error='commit stopped'}
+            $failure=& $fail @{Merge=$true;LowerMinimum=$true}
+            $result=& $resume ([string]$failure.Exception.Data['ReleaseFlowReceipt'])
+            $result.Completed|Should -BeTrue
+            Should -Invoke Invoke-QuietModuleRelease -ModuleName ReleaseFlow -Exactly 2 -ParameterFilter {!$NoCommit -and $LowerMinimum}
+        }
+
+        It 'resumes a receipt written before the request had LowerMinimum' {
+            $script:world.Fail['commit']=@{When='Before';Error='commit stopped'}
+            $failure=& $fail @{Merge=$true}
+            $receipt=[string]$failure.Exception.Data['ReleaseFlowReceipt']
+            & $edit $receipt {param($saved) $saved.Request.Remove('LowerMinimum');$saved.Remove('LoweredMinimums')}
+            (& $resume $receipt).Completed|Should -BeTrue
+            Should -Invoke Get-QuietReleaseMinimumConflict -ModuleName ReleaseFlow -Exactly 0
+        }
+    }
+
     It 'resolves the repository of <Remote>' -ForEach @(
         @{Remote='https://github.com/owner/name';Expected='owner/name'}
         @{Remote='https://github.com/owner/name.git/';Expected='owner/name'}
@@ -801,6 +869,7 @@ Describe 'Invoke-QuietReleaseFlow' {
         @{Parameter='PreviewSpecified';Value=$true}
         @{Parameter='NextPreview';Value=$true}
         @{Parameter='Message';Value='Release'}
+        @{Parameter='LowerMinimum';Value=$true}
         @{Parameter='Remote';Value='upstream'}
         @{Parameter='DeliveryBranch';Value='main'}
         @{Parameter='Repository';Value='owner/name'}

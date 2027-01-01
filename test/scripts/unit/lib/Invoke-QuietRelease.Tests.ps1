@@ -237,6 +237,118 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
         }
     }
 
+    Context 'New-QuietRelease' {
+        BeforeEach {
+            $script:lowered = @()
+            Mock Get-QuietReleaseLoweredMinimum -ModuleName 'Invoke-QuietRelease' { $script:loweredRequest = "$WorkspaceRoot|$($Module -join ',')|$Version"; $script:lowered }
+            function New-Release([hashtable]$Parameters) { Invoke-QuietScriptNewQuietRelease -WorkspaceRoot $workspace -Version '0.0.1' -Confirm:$false @Parameters }
+        }
+
+        It 'asks the flow for <Expected> with -Preview <Preview>' -ForEach @(
+            @{ Preview = $null; Expected = '0.0.1'; Number = $null; Next = $false }
+            @{ Preview = ''; Expected = '0.0.1-preview'; Number = $null; Next = $false }
+            @{ Preview = '12'; Expected = '0.0.1'; Number = 12; Next = $false }
+            @{ Preview = 'Next'; Expected = '0.0.1'; Number = $null; Next = $true }
+            @{ Preview = '1'; Expected = '0.0.1'; Number = 1; Next = $false }
+        ) {
+            $parameters = @{}
+            if ($null -ne $Preview) { $parameters.Preview = $Preview }
+            New-Release $parameters | Should -BeExactly 'flow-result'
+            $flow.WorkspaceRoot | Should -BeExactly $workspace
+            $flow.Module | Should -BeExactly @('Core')
+            $flow.Version | Should -BeExactly $Expected
+            $flow['Preview'] | Should -Be $Number
+            $flow.ContainsKey('PreviewSpecified') | Should -Be ($null -ne $Number)
+            [bool]$flow['NextPreview'] | Should -Be $Next
+            $flow.LowerMinimum | Should -BeTrue
+            $flow.Merge | Should -BeFalse
+            $flow.WhatIf | Should -BeFalse
+        }
+
+        It 'forwards the modules, the merge and a full version' {
+            $null = Invoke-QuietScriptNewQuietRelease -WorkspaceRoot $workspace -Module Core, Git -Version '1.2.3-preview4' -Merge -Confirm:$false
+            $flow.Module | Should -BeExactly @('Core', 'Git')
+            $flow.Version | Should -BeExactly '1.2.3-preview4'
+            $flow.Merge | Should -BeTrue
+        }
+
+        It 'refuses the preview <Preview>' -ForEach @(@{ Preview = '0' }, @{ Preview = '-1' }, @{ Preview = ' 1' }, @{ Preview = 'beta' }, @{ Preview = '99999999999' }) {
+            { New-Release @{ Preview = $Preview } } | Should -Throw -ExpectedMessage 'ReleasePreviewNumberInvalid: pass a positive number, next, or an empty value.'
+            $flow | Should -BeNullOrEmpty
+        }
+
+        It 'refuses a preview for a version that already has a label' {
+            { Invoke-QuietScriptNewQuietRelease -WorkspaceRoot $workspace -Version '0.0.1-preview' -Preview '' -Confirm:$false } | Should -Throw -ExpectedMessage 'ReleasePreviewVersionConflict'
+            $flow | Should -BeNullOrEmpty
+        }
+
+        It 'asks to confirm <Label> for -Preview <Preview>' -ForEach @(
+            @{ Preview = $null; Label = '0.0.1' }
+            @{ Preview = ''; Label = '0.0.1-preview' }
+            @{ Preview = '7'; Label = '0.0.1-preview7' }
+            @{ Preview = 'next'; Label = '0.0.1-preview<next>' }
+        ) {
+            $parameters = @{ WorkspaceRoot = $workspace; Module = @('Core', 'Git'); Version = '0.0.1'; WhatIf = $true }
+            if ($null -ne $Preview) { $parameters.Preview = $Preview }
+            $text = Get-ReleaseHostText { Invoke-QuietScriptNewQuietRelease @parameters }
+            # The closing quote ends the text of the confirmation: nothing follows when no minimum is lowered.
+            $text | Should -Match ([regex]::Escape("`"Release Core,Git $Label through a pull request into develop; merge=False; the tags publish it after the merge`""))
+        }
+
+        It 'starts nothing when the operator declines the confirmation' {
+            # As above for the flow: WhatIf refuses the confirmation, then the running function loses its preview preference.
+            Mock Get-QuietReleaseLoweredMinimum -ModuleName 'Invoke-QuietRelease' {
+                & $releaseModule {
+                    foreach ($scope in 1..20) {
+                        if (Get-Variable -Name label -Scope $scope -ErrorAction Ignore) { Set-Variable -Name WhatIfPreference -Value $false -Scope $scope -WhatIf:$false; $script:declinedRelease = $true; return }
+                    }
+                }
+            }
+            $result = Invoke-QuietScriptNewQuietRelease -WorkspaceRoot $workspace -Version '0.0.1' -WhatIf
+            & $releaseModule { $script:declinedRelease } | Should -BeExactly $true
+            $result | Should -BeNullOrEmpty
+            $flow | Should -BeNullOrEmpty
+        }
+
+        It 'stops when the minimums cannot be read' {
+            { Use-QuietTestNonTerminatingError -Module $releaseModule -Command Get-QuietReleaseLoweredText -Action { New-Release @{} } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+            # The inner command would fail in the same way, but only after its first Git call.
+            $gitCalls.Count | Should -Be 0
+            $flow | Should -BeNullOrEmpty
+        }
+
+        It 'previews through the flow and names the lowered minimums' {
+            $script:lowered = @('Quietly.Git requires Quietly 0.0.1 (was 0.2.0)', 'Other requires Quietly 0.0.1 (was 0.2.0)')
+            $text = Get-ReleaseHostText { Invoke-QuietScriptNewQuietRelease -WorkspaceRoot $workspace -Version '0.0.1' -Preview '' -WhatIf }
+            $text | Should -Match ([regex]::Escape('Release Core 0.0.1-preview through a release/* pull request into develop; merge=False; tags follow the merge; Quietly.Git requires Quietly 0.0.1 (was 0.2.0), Other requires Quietly 0.0.1 (was 0.2.0)'))
+            $text | Should -Match ([regex]::Escape('the tags publish it after the merge; Quietly.Git requires Quietly 0.0.1 (was 0.2.0), Other requires Quietly 0.0.1 (was 0.2.0)"'))
+            $loweredRequest | Should -BeExactly "$workspace|Core|0.0.1-preview"
+            $flow.WhatIf | Should -BeTrue
+        }
+
+        It 'leaves the minimums out of the confirmation of a release that does not lower them' {
+            $script:lowered = @('Quietly.Git requires Quietly 0.0.1 (was 0.2.0)')
+            $text = Get-ReleaseHostText { Invoke-QuietScriptInvokeQuietRelease -WorkspaceRoot $workspace -Version '0.0.1' -WhatIf }
+            $text | Should -Not -Match 'requires'
+        }
+
+        It 'loads the modules outside a global preview preference and restores it' {
+            $loaded.Remove($git)
+            $script:during = [Collections.Generic.List[object]]::new()
+            Mock Import-Module -ModuleName 'Invoke-QuietRelease' -ParameterFilter { [IO.Path]::GetFileNameWithoutExtension("$Name") -ceq 'Quietly.Git' } {
+                $script:during.Add($global:WhatIfPreference); $script:loaded[$script:git] = @([pscustomobject]@{ Path = $layout.Modules[$script:git].Module })
+            }
+            $saved = $global:WhatIfPreference
+            try {
+                $global:WhatIfPreference = $true
+                $null = Invoke-QuietScriptNewQuietRelease -WorkspaceRoot $workspace -Version '0.0.1' -WhatIf
+                $after = $global:WhatIfPreference
+            } finally { $global:WhatIfPreference = $saved }
+            $during | Should -BeExactly @($false)
+            $after | Should -BeTrue
+        }
+    }
+
     Context 'flow options' {
         It 'passes only the start options that were supplied' {
             $null = Invoke-Release
@@ -281,6 +393,7 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             @{ Parameter = 'Preview'; Value = 4 }
             @{ Parameter = 'NextPreview'; Value = $true }
             @{ Parameter = 'Message'; Value = 'Release' }
+            @{ Parameter = 'LowerMinimum'; Value = $true }
             @{ Parameter = 'Remote'; Value = 'upstream' }
             @{ Parameter = 'DeliveryBranch'; Value = 'main' }
         ) {

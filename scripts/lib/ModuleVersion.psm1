@@ -158,7 +158,7 @@ function Invoke-QuietScriptNewVersion {
     $selected = @($projects | Where-Object { 'All' -iin $Module -or $_.Suite -iin $Module -or $_.Name -iin $Module })
     if (!$selected.Count) { throw 'ModuleVersionNoBusinessModules' }
 
-    $encoding = [Text.UTF8Encoding]::new($false,$true)
+    $encoding = Get-QuietModuleManifestEncoding
     $plan = foreach ($project in $selected) {
         $path = $project.ManifestPath
         $original = [IO.File]::ReadAllTextAsync($path,$encoding).GetAwaiter().GetResult()
@@ -203,4 +203,56 @@ function Invoke-QuietScriptNewVersion {
     }
 }
 
-Export-ModuleMember -Function 'Invoke-QuietScriptNewVersion'
+function Get-QuietModuleManifestEncoding {
+    <#
+    .SYNOPSIS
+    Returns the encoding of a manifest: strict UTF-8 without a byte order mark.
+    #>
+    [Text.UTF8Encoding]::new($false,$true)
+}
+
+function Get-QuietCoreDependencyPlan {
+    <#
+    .SYNOPSIS
+    Plans the manifest edit that declares the minimum Core version of one module; writes nothing.
+    .PARAMETER Module
+    Business module alias, such as Git, or full module name, a test companion included.
+    .PARAMETER CoreVersion
+    Three-part minimum version, not above the version of the Core manifest.
+    .PARAMETER WorkspaceRoot
+    Checkout whose manifests are discovered.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Module,[Parameter(Mandatory)][string]$CoreVersion,[Parameter(Mandatory)][string]$WorkspaceRoot)
+    $ErrorActionPreference = 'Stop'
+    $minimum = $null
+    if (![regex]::IsMatch($CoreVersion,'\A(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}\z') -or ![version]::TryParse($CoreVersion,[ref]$minimum)) {
+        throw "CoreDependencyVersionInvalid: $CoreVersion"
+    }
+    $projects = @(Get-QuietWorkspaceProjects -WorkspaceRoot $WorkspaceRoot)
+    $core = $projects | Where-Object { $_.Suite -ceq 'Core' }
+    if (!$core) { throw 'CoreDependencyCoreMissing' }
+    $project = $projects | Where-Object { ![object]::ReferenceEquals($_,$core) -and ($_.Suite -ieq $Module -or $_.Name -ieq $Module) }
+    if (!$project) { throw "CoreDependencyUnknownModule: $Module" }
+    $available = [string]$core.Manifest['ModuleVersion']
+    if ($minimum -gt [version]$available) { throw "CoreDependencyAboveCore: $CoreVersion, $($core.Name) is $available" }
+
+    $path = $project.ManifestPath
+    $original = [IO.File]::ReadAllText($path,(Get-QuietModuleManifestEncoding))
+    $updated = Get-QuietDependencyManifestText -Text $original -Name $core.Name -Version $CoreVersion
+    [pscustomobject]@{ Module = $project.Name; ManifestPath = $path; Requirement = "$($core.Name) $CoreVersion"; Changed = ![string]::Equals($original,$updated); OriginalText = $original; UpdatedText = $updated }
+}
+
+function Update-QuietCoreDependency {
+    <#
+    .SYNOPSIS
+    Writes the manifest of one approved plan, unless the file changed after it was planned.
+    .PARAMETER Plan
+    Result of Get-QuietCoreDependencyPlan.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Plan)
+    Update-QuietModuleVersionFiles -Changes @($Plan) -Encoding (Get-QuietModuleManifestEncoding)
+}
+
+Export-ModuleMember -Function 'Invoke-QuietScriptNewVersion','Get-QuietCoreDependencyPlan','Update-QuietCoreDependency'

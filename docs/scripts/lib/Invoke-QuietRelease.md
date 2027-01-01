@@ -4,7 +4,7 @@
 Source file: [`lib/Invoke-QuietRelease.psm1`](../../../scripts/lib/Invoke-QuietRelease.psm1)
 <!-- script-source:end -->
 
-Implements [Invoke-QuietRelease.ps1](../Invoke-QuietRelease.md). Exports only `Invoke-QuietScriptInvokeQuietRelease`. Imported without name checking; import defines the command without running the operation.
+Implements [Invoke-QuietRelease.ps1](../Invoke-QuietRelease.md). It also implements [New-QuietRelease.ps1](../New-QuietRelease.md). Exports `Invoke-QuietScriptInvokeQuietRelease` and `Invoke-QuietScriptNewQuietRelease`. Imported without name checking; import defines the command without running the operation.
 
 ## Purpose and usage
 
@@ -16,6 +16,10 @@ Wires [ReleaseFlow](ReleaseFlow.md) to the checkout's real tools and asks for on
 - GitHub: `Invoke-QuietPullRequestTool` (60-second timeout, 256 KiB of metadata) for `gh pr list/create/view/merge`.
 
 The repository is resolved from the remote URL (`github.com` HTTPS or SSH forms only). The local Core/Git modules must be the checkout's own; another loaded copy fails with `ReleaseFlowUnexpectedModulePath`. Core is imported into the global scope before Git, also under `-WhatIf`, because Git's handler registration resolves Core commands there.
+
+`Invoke-QuietScriptNewQuietRelease` translates one version and one preview choice into that request, always with `LowerMinimum`, and asks for the single confirmation itself. Under `-WhatIf` it shows the text of that confirmation, then the flow previews its own plan.
+
+Fixed defect: `pwsh -File scripts/Invoke-QuietRelease.ps1 -WhatIf` failed with `ManagedEngineAlreadyLoaded`. `-File` gives the preference to the global scope, where the loading modules read it, and only the function scope was reset. The import block now resets and restores both.
 
 ```mermaid
 sequenceDiagram
@@ -70,6 +74,7 @@ The facade wiring is covered by the workspace contracts (thin entry point, Shoul
 - Only the start options that were actually supplied are forwarded, including an explicit null preview; parameter validation is covered too.
 - The Git adapter keeps the first non-empty line as its value, counts UTF-8 bytes, enforces the 4096-character value, 50000-line and 4 MiB bounds, and fails without retry on every failure signal.
 - The GitHub adapter forwarding, and the refusals of the commit and push adapters.
+- The request, refusals and preview of `Invoke-QuietScriptNewQuietRelease`, and the global preview preference during the imports.
 
 The command adapters resolve the library's nested helpers only while the command runs, so the tests invoke them from inside the flow double. The commit and push adapters are tested up to the entry points that they start: doubles of `Commit-Workspace.ps1` and `Push-Workspace.ps1` record the exact request, and the real scripts are only started with arguments that they refuse. No test commits or pushes. The library is a PSMutant target.
 
@@ -78,7 +83,7 @@ The command adapters resolve the library's nested helpers only while the command
 
 Purpose: Releases modules end to end: version commit on a release/* branch, pull request, required CI, merge commit, then tags.
 
-Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
+Boundary: **Library**. Preview API: **Library**. Guarded functions: 2.
 
 See [the complete review](../preview-support.md) for orchestration guards, delegated effects and static-analysis limits.
 <!-- script-contract:end -->

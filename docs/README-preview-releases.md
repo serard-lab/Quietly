@@ -46,6 +46,8 @@ $release = ./scripts/New-QuietPreviewTag.ps1 -Release
 $release.Tag
 ```
 
+Release with one command: `./scripts/New-QuietRelease.ps1 -Version 0.3.0 -Preview next -Merge` (add `-WhatIf` first). It sets the manifest version, lowers each declared minimum above it and runs the facade below. See [its documentation](scripts/New-QuietRelease.md).
+
 Release with the facade: `./scripts/Invoke-QuietRelease.ps1 -Module Core,Git -Version 0.3.0 -NextPreview -Merge` (add `-WhatIf` first). After one confirmation it creates a `release/*` branch from origin/develop, commits the version edits, pushes only that branch, opens the pull request, waits for `Quietly required CI`, merges with a merge commit (only with `-Merge` and a green check), tags the merge commit, pushes only those tags and restores your branch. Ctrl+C, a failure or a timeout leaves `artifacts/releases/<id>/release-flow.json`; continue with `-Resume <receipt>`. See [the facade](scripts/Invoke-QuietRelease.md) and [its phases](scripts/lib/ReleaseFlow.md).
 
 ```mermaid

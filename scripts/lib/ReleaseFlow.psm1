@@ -162,6 +162,8 @@ function Invoke-QuietReleaseFlow {
     Requests automatic numeric preview selection.
     .PARAMETER Message
     Optional release commit message.
+    .PARAMETER LowerMinimum
+    Lowers every declared minimum above a selected version, in the same commit as the version edits.
     .PARAMETER Remote
     Configured Git remote name.
     .PARAMETER DeliveryBranch
@@ -195,6 +197,7 @@ function Invoke-QuietReleaseFlow {
         [Parameter(ParameterSetName='Start')][switch]$PreviewSpecified,
         [Parameter(ParameterSetName='Start')][switch]$NextPreview,
         [Parameter(ParameterSetName='Start')][string]$Message,
+        [Parameter(ParameterSetName='Start')][switch]$LowerMinimum,
         [Parameter(ParameterSetName='Start')][ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._-]*\z')][string]$Remote='origin',
         [Parameter(ParameterSetName='Start')][ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._/-]*\z')][string]$DeliveryBranch='develop',
         [Parameter(ParameterSetName='Start')][ValidatePattern('\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z')][string]$Repository,
@@ -220,8 +223,9 @@ function Invoke-QuietReleaseFlow {
     }else{
         $originalBranch=(& $GitCommand @('rev-parse','--abbrev-ref','HEAD')).Value
         $originalRevision=(& $GitCommand @('rev-parse','--verify','HEAD^{commit}')).Value
-        $selection=@{WorkspaceRoot=$WorkspaceRoot;Module=$Module;Version=$Version;Preview=$Preview;PreviewSpecified=$PreviewSpecified;NextPreview=$NextPreview;KnownTags=@((& $GitCommand @('tag','--list')).Lines)}
+        $selection=@{WorkspaceRoot=$WorkspaceRoot;Module=$Module;Version=$Version;Preview=$Preview;PreviewSpecified=$PreviewSpecified;NextPreview=$NextPreview;KnownTags=@((& $GitCommand @('tag','--list')).Lines);LowerMinimum=$LowerMinimum}
         $provisional=@(Get-QuietModuleReleaseSelection @selection)
+        $lowered=@(if($LowerMinimum){Get-QuietReleaseMinimumConflict -WorkspaceRoot $WorkspaceRoot -Release $provisional|ForEach-Object {$_.Change}})
         if(!$Repository){
             $url=(& $GitCommand @('remote','get-url',$Remote)).Value
             if($url -notmatch '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?\z'){throw 'ReleaseFlowRemoteNotGitHub: pass -Repository owner/name.'}
@@ -232,14 +236,15 @@ function Invoke-QuietReleaseFlow {
         $branch='release/'+((@($provisional|ForEach-Object {$_.Component.ToLowerInvariant()}) -join '-'))+'-'+$Version+'-'+$stamp+'-'+$id.Substring(0,6)
         $null=& $GitCommand @('check-ref-format','--branch',$branch)
         $state=[ordered]@{SchemaVersion=1;Id=$id;Receipt=$null;WorkspaceRoot=$WorkspaceRoot
-            Request=[ordered]@{Module=@($Module);Version=$Version;Preview=$Preview;PreviewSpecified=[bool]$PreviewSpecified;NextPreview=[bool]$NextPreview;Message=$Message;Merge=[bool]$Merge}
+            Request=[ordered]@{Module=@($Module);Version=$Version;Preview=$Preview;PreviewSpecified=[bool]$PreviewSpecified;NextPreview=[bool]$NextPreview;Message=$Message;Merge=[bool]$Merge;LowerMinimum=[bool]$LowerMinimum}
             Remote=$Remote;DeliveryBranch=$DeliveryBranch;Repository=$Repository;RequiredCheck=$RequiredCheck
             OriginalBranch=$originalBranch;OriginalRevision=$originalRevision;Branch=$branch;BaseRevision=$null;CommitRevision=$null
             Releases=@($provisional|ForEach-Object {[ordered]@{Module=$_.Module;Component=$_.Component;Version=$_.Version;Tag=$_.Tag}})
-            Provisional=$true;PullRequest=[ordered]@{Number=$null;Url=$null};MergeRequested=$false;MergeCommit=$null;Tags=@();TagReceipt=$null
+            LoweredMinimums=$lowered;Provisional=$true;PullRequest=[ordered]@{Number=$null;Url=$null};MergeRequested=$false;MergeCommit=$null;Tags=@();TagReceipt=$null
             Phases=[ordered]@{};Phase=$null;LastCheck=$null;Interrupted=$false;Failure=$null;Completed=$false;UpdatedUtc=$null}
         foreach($name in $phaseNames){$state.Phases[$name]='NotStarted'}
         $description=(@($provisional|ForEach-Object {$_.Module+' '+$_.Version}) -join ', ')
+        if($lowered.Count){$description+='; '+($lowered -join ', ')}
         if(!$PSCmdlet.ShouldProcess(($WorkspaceRoot+' @ '+$originalRevision),('Release '+$description+' (provisional) through '+$branch+' and a pull request into '+$Remote+'/'+$DeliveryBranch+' on '+$Repository+'; merge='+[bool]$Merge+'; tags follow the merge'))){return [pscustomobject]$state}
         if((& $GitCommand @('status','--porcelain=v1','--untracked-files=normal')).HasOutput){throw 'ReleaseFlowRequiresCleanCheckout'}
         $directory=[IO.Path]::Combine($WorkspaceRoot,'artifacts','releases',$state.Id)
@@ -248,7 +253,7 @@ function Invoke-QuietReleaseFlow {
         Write-QuietReleaseFlowState $state
     }
     $request=$state.Request
-    $releaseOptions=@{WorkspaceRoot=$WorkspaceRoot;Module=@($request.Module);Version=[string]$request.Version;Preview=$request.Preview;PreviewSpecified=[bool]$request.PreviewSpecified;NextPreview=[bool]$request.NextPreview;Remote=$state.Remote;DeliveryBranch=$state.DeliveryBranch;GitCommand=$GitCommand}
+    $releaseOptions=@{WorkspaceRoot=$WorkspaceRoot;Module=@($request.Module);Version=[string]$request.Version;Preview=$request.Preview;PreviewSpecified=[bool]$request.PreviewSpecified;NextPreview=[bool]$request.NextPreview;Remote=$state.Remote;DeliveryBranch=$state.DeliveryBranch;GitCommand=$GitCommand;LowerMinimum=[bool]$request['LowerMinimum']}
     $repositoryArguments=@('--repo',[string]$state.Repository)
     $flight=@{Active=$false}
     $sequence={param([string[]]$a,[object[]]$b) (@($a) -join "`n") -ceq (@($b) -join "`n")}
@@ -340,11 +345,12 @@ function Invoke-QuietReleaseFlow {
                     if((& $GitCommand @('rev-parse','--abbrev-ref','HEAD')).Value -cne $state.Branch){& $switchTo @($state.Branch)}
                     if((& $GitCommand @('rev-parse','--verify','HEAD^{commit}')).Value -cne $state.BaseRevision){throw 'ReleaseResumeStateConflict: release branch moved before its commit'}
                     $known=@((& $GitCommand @('tag','--list')).Lines)+@((& $GitCommand @('ls-remote','--tags','--refs',$state.Remote)).Lines)
-                    $selection=@{WorkspaceRoot=$WorkspaceRoot;Module=@($request.Module);Version=[string]$request.Version;Preview=$request.Preview;PreviewSpecified=[bool]$request.PreviewSpecified;NextPreview=[bool]$request.NextPreview;KnownTags=$known}
+                    $selection=@{WorkspaceRoot=$WorkspaceRoot;Module=@($request.Module);Version=[string]$request.Version;Preview=$request.Preview;PreviewSpecified=[bool]$request.PreviewSpecified;NextPreview=[bool]$request.NextPreview;KnownTags=$known;LowerMinimum=$releaseOptions.LowerMinimum}
                     $selected=@(Get-QuietModuleReleaseSelection @selection)
                     $state.Releases=@($selected|ForEach-Object {[ordered]@{Module=$_.Module;Component=$_.Component;Version=$_.Version;Tag=$_.Tag}})
+                    $state['LoweredMinimums']=@(if($releaseOptions.LowerMinimum){Get-QuietReleaseMinimumConflict -WorkspaceRoot $WorkspaceRoot -Release $selected|ForEach-Object {$_.Change}})
                     $state.Provisional=$false
-                    if(!@($selected|Where-Object VersionChanged).Count){
+                    if(!@($selected|Where-Object VersionChanged).Count -and !$state['LoweredMinimums'].Count){
                         # The delivery branch already carries these versions: tag its observed tip without a pull request.
                         foreach($skipped in @('Commit','Push','PullRequest','Merge')){$state.Phases[$skipped]='Skipped'}
                         $state.CommitRevision=$state.BaseRevision;$state.MergeCommit=$state.BaseRevision
@@ -370,6 +376,7 @@ function Invoke-QuietReleaseFlow {
                     if($existing.Count -gt 1){throw 'ReleasePullRequestAmbiguous'}
                     if(!$existing.Count){
                         $rows=@($state.Releases|ForEach-Object {'| '+$_.Module+' | '+$_.Version+' | `'+$_.Tag+'` |'})
+                        if($state['LoweredMinimums']){$rows+=@('','Lowered minimums:','')+@($state['LoweredMinimums']|ForEach-Object {'- '+$_})}
                         $title='Release '+(@($state.Releases|ForEach-Object {$_.Component+' '+$_.Version}) -join ', ')
                         $body=@('Release pull request opened by `scripts/Invoke-QuietRelease.ps1`.','','| Package | Version | Tag after merge |','|---|---|---|')+$rows+@('',
                             ('- Base: `'+$state.DeliveryBranch+'` at `'+$state.BaseRevision+'`; release commit `'+$state.CommitRevision+'`.'),

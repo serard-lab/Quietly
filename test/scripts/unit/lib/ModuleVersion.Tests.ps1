@@ -319,6 +319,110 @@ Describe 'Invoke-QuietScriptNewVersion' {
   }
 }
 
+Describe 'Get-QuietCoreDependencyPlan and Update-QuietCoreDependency' {
+  BeforeEach {
+    $tests = [IO.Path]::Combine($root,'Quietly.Tests','Quietly.Tests.psd1')
+    $declared = "@{ModuleVersion='1.2.3'; REQUIREDMODULES=@('Other',@{ModuleName='Elsewhere';ModuleVersion='1.2.3'},@{modulename='QUIETLY';moduleversion=`"1.0.0`"}) # é`n}"
+    $null = New-QuietTestFile -Path $core -Text $coreText
+    $null = New-QuietTestFile -Path $git -Text $declared
+    $null = New-QuietTestFile -Path $tests -Text "@{ModuleVersion='0.1.0';RequiredModules=@{ModuleName='Quietly';ModuleVersion='0.1.0'}}"
+  }
+  AfterEach { Remove-Item -LiteralPath $tests }
+
+  It 'replaces only the Core minimum of the module selected as <Module>' -ForEach @(
+    @{ Module = 'git' }
+    @{ Module = 'quietly.git' }
+  ) {
+    $others = (Get-FileHash -LiteralPath $core,$tests).Hash
+    $plan = Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module $Module -CoreVersion 1.2.3
+    $plan.Module | Should -BeExactly 'Quietly.Git'
+    $plan.ManifestPath | Should -BeExactly $git
+    $plan.Requirement | Should -BeExactly 'Quietly 1.2.3'
+    $plan.Changed | Should -BeTrue
+    [IO.File]::ReadAllText($git) | Should -BeExactly $declared
+    Update-QuietCoreDependency -Plan $plan
+    [IO.File]::ReadAllText($git) | Should -BeExactly $declared.Replace('"1.0.0"',"'1.2.3'")
+    # ReadAllText drops a byte order mark, so only the first byte shows that none was written.
+    [IO.File]::ReadAllBytes($git)[0] | Should -Be ([byte][char]'@')
+    (Get-FileHash -LiteralPath $core,$tests).Hash | Should -BeExactly $others
+    @(Get-ChildItem -LiteralPath $root -Recurse -File).Count | Should -Be 3
+  }
+
+  It 'accepts a test companion by its full name and a version of zeros' {
+    Update-QuietCoreDependency -Plan (Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Quietly.Tests -CoreVersion 0.0.0)
+    [IO.File]::ReadAllText($tests) | Should -BeExactly "@{ModuleVersion='0.1.0';RequiredModules=@{ModuleName='Quietly';ModuleVersion='0.0.0'}}"
+  }
+
+  It 'takes only the module Quietly as Core, not a companion whose group differs from Core by case' {
+    $other = New-QuietTestFile -Path ([IO.Path]::Combine($root,'Quietly.CORE','Quietly.CORE.psd1')) -Text "@{ModuleVersion='9.0.0'}"
+    try { (Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion 1.2.3).Requirement | Should -BeExactly 'Quietly 1.2.3' }
+    finally { Remove-Item -LiteralPath ([IO.Path]::GetDirectoryName($other)) -Recurse }
+  }
+
+  It 'stops when the workspace cannot be read' {
+    { Use-QuietTestNonTerminatingError -Module $versionLibrary -Command Get-QuietWorkspaceProjects -Action { Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion 1.2.3 } } |
+      Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+  }
+
+  It 'plans no change for the minimum already declared' {
+    (Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Quietly.Tests -CoreVersion 0.1.0).Changed | Should -BeFalse
+  }
+
+  It 'refuses to write over a manifest that changed after its plan' {
+    $plan = Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion 1.2.0
+    [IO.File]::AppendAllText($git,'# concurrent')
+    { Update-QuietCoreDependency -Plan $plan } | Should -Throw -ExpectedMessage "ModuleVersionManifestChanged: $git"
+    [IO.File]::ReadAllText($git) | Should -BeExactly ($declared + '# concurrent')
+  }
+
+  It 'refuses a manifest that is not valid UTF-8, when planned and when written' {
+    $project = [pscustomobject]@{ Name = 'Quietly.Git'; Suite = 'Git'; ManifestPath = $git }
+    $plan = Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion 1.2.0
+    [IO.File]::WriteAllBytes($git,[byte[]](0x40,0x7B,0xC3,0x28,0x7D))
+    { Update-QuietCoreDependency -Plan $plan } | Should -Throw -ExceptionType ([Management.Automation.MethodInvocationException])
+    Mock Get-QuietWorkspaceProjects -ModuleName ModuleVersion { [pscustomobject]@{ Name = 'Quietly'; Suite = 'Core'; Manifest = @{ ModuleVersion = '1.2.3' } }; $project }
+    { Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion 1.2.0 } | Should -Throw -ExceptionType ([Management.Automation.MethodInvocationException])
+  }
+
+  It 'rejects the version <Version>' -ForEach @(
+    @{ Version = '1.2' }
+    @{ Version = '1.2.3.4' }
+    @{ Version = '1.2.3-preview1' }
+    @{ Version = '01.2.3' }
+    @{ Version = '1.2.2147483648' }
+    @{ Version = "1.2.3`n" }
+  ) {
+    { Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion $Version } | Should -Throw -ExpectedMessage 'CoreDependencyVersionInvalid: *'
+    [IO.File]::ReadAllText($git) | Should -BeExactly $declared
+  }
+
+  It 'refuses a minimum that the checkout itself does not reach' {
+    { Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion 1.2.4 } | Should -Throw -ExpectedMessage 'CoreDependencyAboveCore: 1.2.4, Quietly is 1.2.3'
+  }
+
+  It 'refuses <Module>, which is not a module that depends on Core' -ForEach @(@{ Module = 'Core' }, @{ Module = 'Quietly' }, @{ Module = 'Unknown' }) {
+    { Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module $Module -CoreVersion 1.0.0 } | Should -Throw -ExpectedMessage "CoreDependencyUnknownModule: $Module"
+  }
+
+  It 'refuses a workspace without Core' {
+    $partial = [IO.Path]::Combine($TestDrive,'without-core')
+    $null = New-QuietTestFile -Path ([IO.Path]::Combine($partial,'Quietly.Git','Quietly.Git.psd1')) -Text $declared
+    { Get-QuietCoreDependencyPlan -WorkspaceRoot $partial -Module Git -CoreVersion 1.0.0 } | Should -Throw -ExpectedMessage 'CoreDependencyCoreMissing'
+  }
+
+  It 'refuses a manifest with <Case>' -ForEach @(
+    @{ Case = 'no requirement'; Required = '' }
+    @{ Case = 'a bare name'; Required = "RequiredModules=@('Quietly')" }
+    @{ Case = 'an exact version'; Required = "RequiredModules=@(@{ModuleName='Quietly';RequiredVersion='1.0.0'})" }
+    @{ Case = 'two minimums'; Required = "RequiredModules=@(@{ModuleName='Quietly';ModuleVersion='1.0.0'},@{ModuleName='Quietly';ModuleVersion='1.1.0'})" }
+  ) {
+    $text = "@{ModuleVersion='4.5.6';$Required}"
+    $null = New-QuietTestFile -Path $git -Text $text
+    { Get-QuietCoreDependencyPlan -WorkspaceRoot $root -Module Git -CoreVersion 1.2.0 } | Should -Throw -ExpectedMessage 'CoreDependencyNotDeclared: Quietly'
+    [IO.File]::ReadAllText($git) | Should -BeExactly $text
+  }
+}
+
 Describe 'Update-QuietModuleVersionFiles' {
   BeforeEach {
     $directory = [IO.Path]::Combine($TestDrive,'files-'+[guid]::NewGuid().ToString('N'))
