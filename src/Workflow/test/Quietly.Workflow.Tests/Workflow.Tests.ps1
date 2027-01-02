@@ -440,6 +440,38 @@ function Get-QuietWorkflowCases {
         $refused = $null
         try { $null = Get-QuietWorkflowState -Flow $flow -Fact ([pscustomobject]@{ B = 'y' }) } catch { $refused = $_.Exception.Message }
         if ($refused -cnotlike 'WorkflowBlockFailed: route first: *') { throw ('A fact that is not observed stops the evaluation under a code, got ' + $refused) }
+        # A fact declared as unobserved makes the tasks whose condition reads it Unknown, whatever value it carries:
+        # Unknown is neither ready nor next, and the other tasks are judged as usual.
+        foreach ($value in $true, $false, $null) {
+            $state = Get-QuietWorkflowState -Flow $order -Fact ([pscustomobject]@{ A = $value; B = $true }) -Place 'main' -FlowData @{ Gate = 'open' } -UnobservedFact A
+            Assert-QuietWorkflowEqual (& $describe $state) 'route 1>l>>a=Unknown,b=NeedsAuthorization,c=Ready>c' "unobserved fact carrying <$value>"
+            Assert-QuietWorkflowEqual $state.Tasks[0].Reason 'not observed: A' 'why a task is unknown'
+        }
+        $state = Get-QuietWorkflowState -Flow $order -Fact ([pscustomobject]@{ A = $true; B = $true }) -Place 'main' -FlowData @{ Gate = 'open' } -UnobservedFact A, B, Other
+        Assert-QuietWorkflowEqual (& $describe $state) 'route 1>l>>a=Unknown,b=NeedsAuthorization,c=Unknown>' 'every conditional task unknown'
+        # Fact names are case-sensitive, and a name that no condition reads changes nothing.
+        $state = Get-QuietWorkflowState -Flow $order -Fact ([pscustomobject]@{ A = $true; B = $true }) -Place 'main' -FlowData @{ Gate = 'open' } -UnobservedFact a, Gate, Fact
+        Assert-QuietWorkflowEqual (& $describe $state) 'route 1>l>>a=NeedsAuthorization,b=NeedsAuthorization,c=Ready>c' 'unrelated unobserved names'
+        # A member of an unobserved fact is as unknown as the fact, also behind a negation.
+        $text = "Flow Deep {`nTask a -When { !`$Fact.P.Number } { Show V }`nTask b -When { `$Fact.Q -and `$Fact.P } { Show V }`nTask c -When { `$Fact.Q } { Show V }`nLine l a, b, c`nRoute -When { `$Fact.Q } -Line l`n}`n"
+        $wider = $definition.Clone()
+        $wider['Fact'] = @('P', 'Q')
+        $deep = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text $text) @wider
+        $state = Get-QuietWorkflowState -Flow $deep -Fact ([pscustomobject]@{ P = $null; Q = $true }) -UnobservedFact P
+        Assert-QuietWorkflowEqual (& $describe $state) 'route 1>l>>a=Unknown,b=Unknown,c=Ready>c' 'member of an unobserved fact'
+        Assert-QuietWorkflowEqual $state.Tasks[1].Reason 'not observed: P' 'only the unobserved fact is named'
+        # A route cannot be chosen on a fact that was not observed: no route is guessed, none is skipped.
+        foreach ($entry in @{ Flow = $deep; Fact = @{ P = 1; Q = $true }; Unobserved = 'Q'; Expected = 'WorkflowFactNotObserved: route route 1 reads Q' },
+            @{ Flow = $flow; Fact = @{ A = $false; B = 'y' }; Unobserved = 'B', 'A'; Expected = 'WorkflowFactNotObserved: route first reads A' },
+            @{ Flow = $flow; Fact = @{ A = $false; B = 'y' }; Unobserved = 'B'; Expected = 'WorkflowFactNotObserved: route pick y reads B' },
+            @{ Flow = $flow; Fact = @{ A = $true; B = 'y' }; Unobserved = 'B'; Expected = $null }) {
+            $refused = $null
+            try { $null = Get-QuietWorkflowState -Flow $entry.Flow -Fact ([pscustomobject]$entry.Fact) -UnobservedFact $entry.Unobserved } catch { $refused = $_.Exception.Message }
+            Assert-QuietWorkflowEqual $refused $entry.Expected ('route on unobserved ' + ($entry.Unobserved -join ','))
+        }
+        $refused = $null
+        try { $null = Resolve-QuietWorkflowRoute -Flow $deep -Fact ([pscustomobject]@{ P = 1; Q = $true }) -UnobservedFact Q } catch { $refused = $_.Exception.Message }
+        Assert-QuietWorkflowEqual $refused 'WorkflowFactNotObserved: route route 1 reads Q' 'route resolution alone'
     }
 
     $cases['a task resolves into its steps with evaluated arguments, and what is not given is dropped'] = {

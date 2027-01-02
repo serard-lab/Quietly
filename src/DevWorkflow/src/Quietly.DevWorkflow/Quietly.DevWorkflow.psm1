@@ -126,4 +126,278 @@ function Get-QuietDevWorkflow {
     Import-QuietWorkflow @definition
 }
 
-Export-ModuleMember -Function 'Get-QuietDevWorkflowDefinition','Get-QuietDevWorkflow','Get-QuietDevWorkflowFlowData' -Alias @() -Cmdlet @() -Variable @()
+function Invoke-QuietDevWorkflowGit {
+    <#
+    .SYNOPSIS
+    Runs one read-only git query through the quiet of the runtime and returns what it wrote to its output.
+    .DESCRIPTION
+    A query that fails stops the observation under DevWorkflowGitFailed, unless the caller reads the failure
+    as an answer (-AllowFailure). Output that did not fit is refused: a partial answer is not an answer.
+    .PARAMETER Runtime
+    Runtime object carrying Bootstrap.Quiet.
+    .PARAMETER WorkingDirectory
+    Directory of the repository.
+    .PARAMETER ArgumentList
+    Git arguments.
+    .PARAMETER AllowFailure
+    Returns Succeeded false when git answers with a failure, where the failure is the answer.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Runtime,
+        [Parameter(Mandatory)][string]$WorkingDirectory,
+        [Parameter(Mandatory)][string[]]$ArgumentList,
+        [switch]$AllowFailure
+    )
+    $native = Invoke-QuietWorkflowNative -Runtime $Runtime -FilePath git -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory -MaxLines 20000
+    $subject = 'git ' + ($ArgumentList -join ' ')
+    if ($native.DroppedLines) { throw ('DevWorkflowGitTruncated: {0} wrote {1} lines.' -f $subject, $native.TotalLines) }
+    if (!$native.Succeeded) {
+        # Only a complete call that git itself failed is an answer; anything else is a call that went wrong.
+        if ($AllowFailure -and $native.Complete -and $native.Outcome -ceq 'Failed' -and !$native.ErrorCodes.Count) {
+            return [pscustomobject]@{ Succeeded = $false; Lines = [string[]]@() }
+        }
+        $said = @($native.Lines | Where-Object { $_.Stream -ceq 'stderr' -and $_.Text } | Select-Object -Last 1 | ForEach-Object { $_.Text })
+        throw ('DevWorkflowGitFailed: {0}: {1}' -f $subject, $(if ($said.Count) { $said[0] } else { 'outcome ' + $native.Outcome + ' ' + ($native.ErrorCodes -join ',') }))
+    }
+    [pscustomobject]@{ Succeeded = $true; Lines = [string[]]@($native.Lines | Where-Object { $_.Stream -ceq 'stdout' } | ForEach-Object { $_.Text }) }
+}
+
+function ConvertFrom-QuietDevWorkflowGitStatus {
+    <#
+    .SYNOPSIS
+    Reads the lines of "git status --porcelain=v2 --branch" into the branch, its head and what is pending.
+    .DESCRIPTION
+    Head is $null before the first commit. Branch is $null on a detached head. Ahead and Behind are $null
+    without an upstream, or when the upstream is gone. A line of an unknown shape is refused under
+    DevWorkflowStatusInvalid, so that a change of format is never read as a clean tree.
+    .PARAMETER Line
+    Lines of the status, in order.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][AllowEmptyString()][string[]]$Line = @())
+    $header = @{}
+    $count = @{ Changed = 0; Unmerged = 0; Untracked = 0 }
+    foreach ($text in $Line) {
+        if ($text -cmatch '\A# (branch\.(?:oid|head|upstream|ab)) (.+)\z') {
+            if ($header.ContainsKey($Matches[1])) { throw ('DevWorkflowStatusInvalid: repeated header ' + $Matches[1]) }
+            $header[$Matches[1]] = $Matches[2]
+        } elseif ($text -cmatch '\A# \S') {
+            # Another header, such as the stash count: not a fact of this flow.
+        } elseif ($text -cmatch '\A[12] \S') { $count.Changed++ }
+        elseif ($text -cmatch '\Au \S') { $count.Unmerged++ }
+        elseif ($text -cmatch '\A\? .') { $count.Untracked++ }
+        elseif ($text -cmatch '\A! .') {
+            # Ignored files are listed on request only, and are never pending.
+        } else {
+            $shown = if ($text.Length -gt 60) { $text.Substring(0, 60) + '...' } else { $text }
+            throw ('DevWorkflowStatusInvalid: unknown line <{0}>' -f $shown)
+        }
+    }
+    foreach ($name in 'branch.oid', 'branch.head') { if (!$header.ContainsKey($name)) { throw ('DevWorkflowStatusInvalid: no ' + $name) } }
+    if ($header['branch.oid'] -cnotmatch '\A(?:[0-9a-f]{40}|[0-9a-f]{64}|\(initial\))\z') { throw ('DevWorkflowStatusInvalid: head <{0}>' -f $header['branch.oid']) }
+    $ahead = $null
+    $behind = $null
+    if ($header.ContainsKey('branch.ab')) {
+        if ($header['branch.ab'] -cnotmatch '\A\+(\d{1,9}) -(\d{1,9})\z') { throw ('DevWorkflowStatusInvalid: ahead and behind <{0}>' -f $header['branch.ab']) }
+        $ahead = [int]$Matches[1]
+        $behind = [int]$Matches[2]
+    }
+    $detached = $header['branch.head'] -ceq '(detached)'
+    [pscustomobject]@{
+        Head = $(if ($header['branch.oid'] -ceq '(initial)') { $null } else { $header['branch.oid'] })
+        Branch = $(if ($detached) { $null } else { $header['branch.head'] })
+        Detached = $detached
+        Upstream = $header['branch.upstream']
+        Ahead = $ahead
+        Behind = $behind
+        Changed = $count.Changed
+        Unmerged = $count.Unmerged
+        Untracked = $count.Untracked
+        Dirty = ($count.Changed + $count.Unmerged + $count.Untracked) -gt 0
+        Conflicted = $count.Unmerged -gt 0
+    }
+}
+
+function Get-QuietDevWorkflowFact {
+    <#
+    .SYNOPSIS
+    Observes the facts of the Quietly flow in one repository, through the quiet of the runtime, changing nothing.
+    .DESCRIPTION
+    Returns Fact (every declared fact), Unobserved (the facts that could not be observed, whose value is
+    $null and must not be read as false) and Place (main or worktree). What needs the network or the
+    release tooling (PullRequest, Checks, RunId, Modules, NextVersion) is not observed here. Base, and
+    Ahead and Behind without an upstream, need the remote delivery branch to have been fetched.
+    .PARAMETER Runtime
+    Runtime object carrying Bootstrap.Quiet, and the workspace when none is given.
+    .PARAMETER WorkspaceRoot
+    Repository to observe. Defaults to Bootstrap.WorkspaceRoot.
+    .PARAMETER Remote
+    Remote of the delivery branch.
+    .PARAMETER Delivery
+    Delivery branch.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Runtime,
+        [string]$WorkspaceRoot,
+        [ValidateNotNullOrEmpty()][string]$Remote = 'origin',
+        [ValidateNotNullOrEmpty()][string]$Delivery = 'develop'
+    )
+    if (!$WorkspaceRoot) { $WorkspaceRoot = [string](Get-QuietDevWorkflowBootstrapMember -Runtime $Runtime -Name WorkspaceRoot) }
+    if (!$WorkspaceRoot -or ![IO.Directory]::Exists($WorkspaceRoot)) { throw ('DevWorkflowWorkspaceMissing: <{0}>' -f $WorkspaceRoot) }
+    $WorkspaceRoot = [IO.Path]::GetFullPath($WorkspaceRoot)
+    $query = @{ Runtime = $Runtime; WorkingDirectory = $WorkspaceRoot }
+    $where = (Invoke-QuietDevWorkflowGit @query -ArgumentList 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir', '--show-toplevel').Lines
+    if ($where.Count -ne 3 -or @($where | Where-Object { !$_ }).Count) { throw 'DevWorkflowGitFailed: git rev-parse: the repository paths could not be read.' }
+    $gitDirectory = [IO.Path]::GetFullPath($where[0])
+    $topLevel = [IO.Path]::GetFullPath($where[2])
+    $inWorktree = $gitDirectory -cne [IO.Path]::GetFullPath($where[1])
+    $status = ConvertFrom-QuietDevWorkflowGitStatus -Line (Invoke-QuietDevWorkflowGit @query -ArgumentList 'status', '--porcelain=v2', '--branch').Lines
+    $unobserved = [Collections.Generic.List[string]]::new()
+
+    $kind = $null
+    $name = $status.Branch
+    $slash = if ($status.Branch) { $status.Branch.IndexOf('/') } else { -1 }
+    if ($slash -gt 0 -and $slash -lt $status.Branch.Length - 1) {
+        $kind = $status.Branch.Substring(0, $slash)
+        $name = $status.Branch.Substring($slash + 1)
+    }
+
+    $tag = $null
+    if ($status.Detached -and $status.Head) {
+        $tags = @((Invoke-QuietDevWorkflowGit @query -ArgumentList 'tag', '--points-at', 'HEAD').Lines | Where-Object { $_ })
+        # A module tag comes first: it is the one a route can claim.
+        foreach ($candidate in @($tags | Where-Object { $_ -clike '*/v*' }) + $tags) { $tag = $candidate; break }
+    }
+
+    $base = $null
+    $ahead = $status.Ahead
+    $behind = $status.Behind
+    $deliveryRef = "refs/remotes/$Remote/$Delivery"
+    $fetched = $status.Head -and (Invoke-QuietDevWorkflowGit @query -ArgumentList 'rev-parse', '--verify', '--quiet', ($deliveryRef + '^{commit}') -AllowFailure).Succeeded
+    if ($fetched) {
+        # Histories that share no commit have no base: the failure of merge-base is that answer.
+        $merge = Invoke-QuietDevWorkflowGit @query -ArgumentList 'merge-base', 'HEAD', $deliveryRef -AllowFailure
+        if ($merge.Succeeded -and $merge.Lines.Count -eq 1 -and $merge.Lines[0] -cmatch '\A[0-9a-f]{40,64}\z') { $base = $merge.Lines[0] }
+        if ($null -eq $ahead) {
+            $counts = (Invoke-QuietDevWorkflowGit @query -ArgumentList 'rev-list', '--left-right', '--count', ($deliveryRef + '...HEAD')).Lines
+            if ($counts.Count -ne 1 -or $counts[0] -cnotmatch '\A(\d{1,9})\s+(\d{1,9})\z') { throw 'DevWorkflowGitFailed: git rev-list: the commit counts could not be read.' }
+            $behind = [int]$Matches[1]
+            $ahead = [int]$Matches[2]
+        }
+    }
+    if ($null -eq $base) { $unobserved.Add('Base') }
+    if ($null -eq $ahead) { $unobserved.AddRange([string[]]@('Ahead', 'Behind')) }
+
+    $operation = $null
+    foreach ($entry in @('MERGE_HEAD', 'merge'), @('rebase-merge', 'rebase'), @('rebase-apply', 'rebase'), @('CHERRY_PICK_HEAD', 'cherry-pick'), @('REVERT_HEAD', 'revert'), @('BISECT_LOG', 'bisect')) {
+        $marker = [IO.Path]::Combine($gitDirectory, $entry[0])
+        if ([IO.File]::Exists($marker) -or [IO.Directory]::Exists($marker)) { $operation = $entry[1]; break }
+    }
+    $prepared = [IO.File]::Exists([IO.Path]::Combine($topLevel, 'src', 'Core', 'src', 'Quietly', 'lib', 'engine', 'Quietly.Engine.dll')) -and
+        [IO.File]::Exists([IO.Path]::Combine($topLevel, '.cache', 'test-tools', 'tool-receipt.json'))
+    $unobserved.AddRange([string[]]@('PullRequest', 'Checks', 'RunId', 'Modules', 'NextVersion'))
+    [pscustomobject]@{
+        Fact = [pscustomobject]@{
+            Branch = $status.Branch; Kind = $kind; Name = $name; Detached = $status.Detached; Tag = $tag; Head = $status.Head; Base = $base
+            Dirty = $status.Dirty; Conflicted = $status.Conflicted; Operation = $operation; Ahead = $ahead; Behind = $behind
+            InWorktree = $inWorktree; WorktreeRoot = $(if ($inWorktree) { $topLevel } else { $null }); Prepared = $prepared
+            PullRequest = $null; Checks = $null; RunId = $null; Modules = $null; NextVersion = $null
+        }
+        Unobserved = $unobserved.ToArray()
+        Place = $(if ($inWorktree) { 'worktree' } else { 'main' })
+        Pending = [pscustomobject]@{ Changed = $status.Changed; Unmerged = $status.Unmerged; Untracked = $status.Untracked }
+        Upstream = $status.Upstream
+        WorkspaceRoot = $topLevel
+    }
+}
+
+function Get-QuietDevWorkflowBootstrapMember {
+    <#
+    .SYNOPSIS
+    Reads one member of the Bootstrap of a runtime object; an absent member is $null.
+    .PARAMETER Runtime
+    Runtime object.
+    .PARAMETER Name
+    Member of its Bootstrap.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][object]$Runtime, [Parameter(Mandatory)][string]$Name)
+    $bootstrap = if ($null -ne $Runtime) { $Runtime.PSObject.Properties['Bootstrap']?.Value } else { $null }
+    if ($null -eq $bootstrap) { return $null }
+    $bootstrap.PSObject.Properties[$Name]?.Value
+}
+
+function Get-QuietDevWorkflowStatus {
+    <#
+    .SYNOPSIS
+    Observes where the Quietly flow stands in one repository: the facts, the route, each task and the next one.
+    .DESCRIPTION
+    Read-only. A task whose condition reads a fact that could not be observed is Unknown.
+    .PARAMETER Runtime
+    Runtime object carrying Bootstrap.Quiet, and the workspace when none is given.
+    .PARAMETER WorkspaceRoot
+    Repository to observe. Defaults to Bootstrap.WorkspaceRoot.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Runtime, [string]$WorkspaceRoot)
+    if (!$WorkspaceRoot) { $WorkspaceRoot = [string](Get-QuietDevWorkflowBootstrapMember -Runtime $Runtime -Name WorkspaceRoot) }
+    if (!$WorkspaceRoot) { throw 'DevWorkflowWorkspaceMissing: <>' }
+    $flow = Get-QuietDevWorkflow -WorkspaceRoot $WorkspaceRoot
+    $data = Get-QuietDevWorkflowFlowData -Flow $flow
+    $observation = Get-QuietDevWorkflowFact -Runtime $Runtime -WorkspaceRoot $WorkspaceRoot -Remote $flow.Settings['Remote'] -Delivery $flow.Settings['Delivery']
+    $state = Get-QuietWorkflowState -Flow $flow -Fact $observation.Fact -Place $observation.Place -FlowData $data -UnobservedFact $observation.Unobserved
+    [pscustomobject]@{
+        WorkspaceRoot = $observation.WorkspaceRoot
+        Build = [pscustomobject]@{
+            Source = [string](Get-QuietDevWorkflowBootstrapMember -Runtime $Runtime -Name Source)
+            Modules = @(Get-QuietDevWorkflowBootstrapMember -Runtime $Runtime -Name Modules | Where-Object { $null -ne $_ })
+        }
+        Fact = $observation.Fact
+        Unobserved = $observation.Unobserved
+        Place = $observation.Place
+        Pending = $observation.Pending
+        State = $state
+    }
+}
+
+function Format-QuietDevWorkflowStatus {
+    <#
+    .SYNOPSIS
+    Renders a status as plain lines: where the repository stands, each task of the line, and the next one.
+    .PARAMETER Status
+    Result of Get-QuietDevWorkflowStatus.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Status)
+    $fact = $Status.Fact
+    $state = $Status.State
+    $on = if ($fact.Branch) { 'branch ' + $fact.Branch } elseif ($fact.Tag) { 'tag ' + $fact.Tag } else { 'a detached head' }
+    $head = if ($fact.Head) { $fact.Head.Substring(0, 8) } else { 'no commit' }
+    '{0} flow on {1} at {2}, {3} checkout' -f $state.Flow, $on, $head, $Status.Place
+    $pending = @(foreach ($name in 'Changed', 'Unmerged', 'Untracked') { if ($Status.Pending.$name) { '{0} {1}' -f $Status.Pending.$name, $name.ToLowerInvariant() } })
+    $parts = @($(if ($pending.Count) { $pending -join ', ' } else { 'clean' }))
+    if ($fact.Operation) { $parts += $fact.Operation + ' in progress' }
+    if ($null -ne $fact.Ahead) { $parts += '{0} ahead, {1} behind' -f $fact.Ahead, $fact.Behind }
+    'tree: ' + ($parts -join '; ')
+    if (!$state.Route) { 'route: none, no line of the flow claims this place' }
+    elseif ($state.OwnedBy) { 'route: {0}, owned by {1}' -f $state.Route, $state.OwnedBy }
+    else { 'route: {0}, line {1}' -f $state.Route, $state.Line }
+    $labels = @{ Ready = 'ready'; NeedsAuthorization = 'needs authorization'; NotApplicable = 'not applicable'; Blocked = 'blocked'; Unknown = 'unknown' }
+    foreach ($task in $state.Tasks) {
+        $detail = switch -CaseSensitive ($task.State) {
+            'Ready' { $task.Help }
+            'NeedsAuthorization' { $task.Reason + ': ' + $task.Help }
+            'NotApplicable' { $null }
+            default { $task.Reason }
+        }
+        ('  {0,-8} {1,-19} {2}' -f $task.Name, $labels[$task.State], $detail).TrimEnd()
+    }
+    if ($state.Tasks.Count) { 'next: ' + $(if ($state.Next) { $state.Next } else { 'nothing runs without an authorization or an observation' }) }
+    if ($Status.Unobserved.Count) { 'not observed: ' + ($Status.Unobserved -join ', ') }
+    $core = @($Status.Build.Modules | Where-Object { $_.Name -ceq 'Quietly' } | Select-Object -First 1)
+    if ($core.Count) { 'build: {0} {1} ({2})' -f $core[0].Name, $core[0].Version, $Status.Build.Source }
+}
+
+Export-ModuleMember -Function 'Get-QuietDevWorkflowDefinition','Get-QuietDevWorkflow','Get-QuietDevWorkflowFlowData','ConvertFrom-QuietDevWorkflowGitStatus','Get-QuietDevWorkflowFact','Get-QuietDevWorkflowStatus','Format-QuietDevWorkflowStatus' -Alias @() -Cmdlet @() -Variable @()

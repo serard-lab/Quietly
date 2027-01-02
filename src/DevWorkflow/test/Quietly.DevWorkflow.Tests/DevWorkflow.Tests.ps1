@@ -35,6 +35,50 @@ function Get-QuietDevWorkflowTestRoute {
     @($Flow.Routes | Where-Object { [bool]@($_.When.InvokeWithContext($null, $variables))[0] })
 }
 
+function New-QuietDevWorkflowTestRuntime {
+    <#
+    .SYNOPSIS
+    Builds a runtime whose quiet is a scripted git: each query is answered from a table, and recorded.
+    .DESCRIPTION
+    An answer is the lines that git writes, or a table: Fail (what a failing git says), Code (the error
+    code of a call that quiet could not complete) or Repeat (a number of lines to write). A query that
+    the table does not hold fails, as git would.
+    .PARAMETER Answer
+    Answers by query: the git arguments joined by a space.
+    .PARAMETER Seen
+    List receiving each query, in order.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Answer, [Parameter(Mandatory)][AllowEmptyCollection()][Collections.Generic.List[string]]$Seen)
+    $double = {
+        $value = { param($list, $name) $index = [array]::IndexOf($list, $name); if ($index -lt 0) { $null } else { $list[$index + 1] } }
+        $all = @($args)
+        $native = [pscustomobject]@{ Data = (& $value $all '-Data') }
+        $output = & $value $all '-OnOutput'
+        $query = @(& $value $all '-ArgumentList') -join ' '
+        $Seen.Add((& $value $all '-FilePath') + '@' + (& $value $all '-WorkingDirectory') + '>' + $query)
+        # Assigned in each branch: an empty answer must stay an empty list.
+        if ($Answer.ContainsKey($query)) { $scripted = $Answer[$query] } else { $scripted = @{ Fail = 'fatal: not scripted: ' + $query } }
+        $result = @{ Outcome = 'Success'; Completeness = @{ Source = $true; Analysis = $true }; Error = @() }
+        if ($scripted -is [hashtable]) {
+            if ($scripted.ContainsKey('Fail')) {
+                $result.Outcome = 'Failed'
+                if ($scripted['Fail']) { & $output ([pscustomobject]@{ Stream = 'stderr'; Text = $scripted['Fail'] + "`n" }) $native }
+            }
+            if ($scripted.ContainsKey('Code')) {
+                $result.Outcome = 'Failed'
+                $result.Completeness = @{ Source = $false; Analysis = $false }
+                $result.Error = @([pscustomobject]@{ Code = $scripted['Code'] })
+            }
+            if ($scripted.ContainsKey('Repeat')) { foreach ($number in 1..$scripted['Repeat']) { & $output ([pscustomobject]@{ Stream = 'stdout'; Text = "? file $number`n" }) $native } }
+        } else {
+            foreach ($text in @($scripted)) { & $output ([pscustomobject]@{ Stream = 'stdout'; Text = [string]$text + "`n" }) $native }
+        }
+        [pscustomobject]$result
+    }.GetNewClosure()
+    New-QuietWorkflowRuntime -Quiet $double
+}
+
 function Get-QuietDevWorkflowCases {
     <#
     .SYNOPSIS
@@ -256,6 +300,346 @@ function Get-QuietDevWorkflowCases {
         $state = Get-QuietWorkflowState -Flow $flow -Fact $fact -Place 'worktree' -FlowData $data
         Assert-QuietDevWorkflowEqual @($state.Tasks | ForEach-Object { $_.Name + '=' + $_.State }) @('start=NeedsAuthorization', 'prepare=NotApplicable', 'check=Ready', 'commit=Ready', 'plan=Ready', 'push=NeedsAuthorization', 'open=NotApplicable', 'watch=NotApplicable', 'merge=Blocked', 'finish=Blocked') 'states of the sample branch'
         Assert-QuietDevWorkflowEqual $state.Next 'check' 'next task of the sample branch'
+    }
+
+    $cases['a git status is read into the branch, its head and what is pending, and an unknown line is refused'] = {
+        $oid = 'a84468708997772a0b0f824738c3f067c4cd00d4'
+        $describe = { param($status) @($status.Head, $status.Branch, $status.Detached, $status.Upstream, $status.Ahead, $status.Behind, $status.Changed, $status.Unmerged, $status.Untracked, $status.Dirty, $status.Conflicted | ForEach-Object { if ($null -eq $_) { '~' } else { [string]$_ } }) -join ' ' }
+        $table = @(
+            @{ Lines = @("# branch.oid $oid", '# branch.head feature/dev-workflow'); Expected = "$oid feature/dev-workflow False ~ ~ ~ 0 0 0 False False" }
+            @{ Lines = @("# branch.oid $oid", '# branch.head fix/a', '# branch.upstream origin/fix/a', '# branch.ab +2 -1'); Expected = "$oid fix/a False origin/fix/a 2 1 0 0 0 False False" }
+            @{ Lines = @("# branch.oid $oid", '# branch.head fix/a', '# branch.upstream origin/fix/a'); Expected = "$oid fix/a False origin/fix/a ~ ~ 0 0 0 False False" }
+            @{ Lines = @('# branch.oid (initial)', '# branch.head develop'); Expected = '~ develop False ~ ~ ~ 0 0 0 False False' }
+            @{ Lines = @("# branch.oid $oid", '# branch.head (detached)'); Expected = "$oid ~ True ~ ~ ~ 0 0 0 False False" }
+            @{ Lines = @("# branch.oid $oid", '# branch.head x', '# stash 2', "1 .M N... 100644 100644 100644 $oid $oid a file.txt"); Expected = "$oid x False ~ ~ ~ 1 0 0 True False" }
+            @{ Lines = @("# branch.oid $oid", '# branch.head x', "2 R. N... 100644 100644 100644 $oid $oid R100 new.txt`told.txt", '? # not a header'); Expected = "$oid x False ~ ~ ~ 1 0 1 True False" }
+            @{ Lines = @("# branch.oid $oid", '# branch.head x', "u UU N... 100644 100644 100644 100644 $oid $oid $oid both.txt"); Expected = "$oid x False ~ ~ ~ 0 1 0 True True" }
+            @{ Lines = @("# branch.oid $oid", '# branch.head x', '! ignored.log'); Expected = "$oid x False ~ ~ ~ 0 0 0 False False" }
+            @{ Lines = @(('# branch.oid ' + ('b' * 64)), '# branch.head x'); Expected = ('b' * 64) + ' x False ~ ~ ~ 0 0 0 False False' }
+        )
+        foreach ($entry in $table) {
+            Assert-QuietDevWorkflowEqual (& $describe (ConvertFrom-QuietDevWorkflowGitStatus -Line $entry.Lines)) $entry.Expected ('status <' + ($entry.Lines -join ' / ') + '>')
+        }
+        foreach ($bad in @(
+                , @()
+                , @("# branch.oid $oid")
+                , @('# branch.head x')
+                , @("# branch.oid $oid", '# branch.head x', '# branch.head y')
+                , @('# branch.oid abc', '# branch.head x')
+                , @('# branch.oid (Initial)', '# branch.head x')
+                , @("# branch.oid $oid", '# branch.head x', '# branch.ab +1')
+                , @("# branch.oid $oid", '# branch.head x', '# branch.ab 1 2')
+                , @("# branch.oid $oid", '# branch.head x', '')
+                , @("# branch.oid $oid", '# branch.head x', 'M  file.txt')
+                , @("# branch.oid $oid", '# branch.head x', '3 .M file.txt')
+                , @("# branch.oid $oid", '# branch.head x', 'U UU file.txt')
+                , @("# branch.oid $oid", '# branch.head x', '?')
+                , @("# branch.oid $oid", '# branch.head x', 'fatal: not a git repository')
+            )) {
+            $refused = $null
+            try { $null = ConvertFrom-QuietDevWorkflowGitStatus -Line $bad } catch { $refused = $_.Exception.Message }
+            if ($refused -cnotlike 'DevWorkflowStatusInvalid: *') { throw ('<{0}> must be refused as DevWorkflowStatusInvalid, got <{1}>' -f ($bad -join ' / '), $refused) }
+        }
+        $refused = $null
+        try { $null = ConvertFrom-QuietDevWorkflowGitStatus -Line @("# branch.oid $oid", '# branch.head x', ('z' * 500)) } catch { $refused = $_.Exception.Message }
+        if ($refused.Length -gt 120) { throw 'The refusal of a long line is bounded.' }
+        # Property: a status written from a model reads back as that model, whatever the order of its entries;
+        # one line that git does not write is enough for a refusal.
+        $seed = 20270106
+        $random = [Random]::new($seed)
+        for ($iteration = 0; $iteration -lt 200; $iteration++) {
+            $hex = -join (1..40 | ForEach-Object { '0123456789abcdef'[$random.Next(0, 16)] })
+            $model = @{
+                Head = $(if ($random.Next(0, 8)) { $hex } else { $null })
+                Branch = $(if ($random.Next(0, 5)) { @('develop', 'fix/a', 'feature/a/b', 'x')[$random.Next(0, 4)] } else { $null })
+                Upstream = $null; Ahead = $null; Behind = $null
+                Changed = $random.Next(0, 4); Unmerged = $random.Next(0, 3); Untracked = $random.Next(0, 4)
+            }
+            if ($model.Branch -and $random.Next(0, 2)) {
+                $model.Upstream = 'origin/' + $model.Branch
+                if ($random.Next(0, 4)) { $model.Ahead = $random.Next(0, 50); $model.Behind = $random.Next(0, 50) }
+            }
+            $lines = [Collections.Generic.List[string]]::new()
+            $lines.Add('# branch.oid ' + $(if ($model.Head) { $model.Head } else { '(initial)' }))
+            $lines.Add('# branch.head ' + $(if ($model.Branch) { $model.Branch } else { '(detached)' }))
+            if ($model.Upstream) { $lines.Add('# branch.upstream ' + $model.Upstream) }
+            if ($null -ne $model.Ahead) { $lines.Add('# branch.ab +' + $model.Ahead + ' -' + $model.Behind) }
+            if ($random.Next(0, 3) -eq 0) { $lines.Add('# stash ' + $random.Next(1, 9)) }
+            $entries = @(
+                for ($number = 0; $number -lt $model.Changed; $number++) { if ($random.Next(0, 2)) { "1 M. N... 100644 100644 100644 $hex $hex c $number.txt" } else { "2 R. N... 100644 100644 100644 $hex $hex R90 n$number.txt`to$number.txt" } }
+                for ($number = 0; $number -lt $model.Unmerged; $number++) { "u AA N... 100644 100644 100644 100644 $hex $hex $hex u$number.txt" }
+                for ($number = 0; $number -lt $model.Untracked; $number++) { "? new $number/" }
+                for ($number = 0; $number -lt $random.Next(0, 3); $number++) { "! ignored$number.log" }
+            ) | Sort-Object { $random.Next() }
+            foreach ($entry in $entries) { $lines.Add($entry) }
+            $status = ConvertFrom-QuietDevWorkflowGitStatus -Line $lines.ToArray()
+            $pending = $model.Changed + $model.Unmerged + $model.Untracked
+            $expected = @($model.Head, $model.Branch, !$model.Branch, $model.Upstream, $model.Ahead, $model.Behind, $model.Changed, $model.Unmerged, $model.Untracked, ($pending -gt 0), ($model.Unmerged -gt 0) | ForEach-Object { if ($null -eq $_) { '~' } else { [string]$_ } }) -join ' '
+            Assert-QuietDevWorkflowEqual (& $describe $status) $expected "seed $seed iteration $iteration"
+            $damaged = [Collections.Generic.List[string]]::new($lines)
+            $damaged.Insert($random.Next(2, $damaged.Count + 1), @('x y', ' 1 M. a', '#branch.ab +1 -1', '??', 'warning: something')[$random.Next(0, 5)])
+            $refused = $null
+            try { $null = ConvertFrom-QuietDevWorkflowGitStatus -Line $damaged.ToArray() } catch { $refused = $_.Exception.Message }
+            if ($refused -cnotlike 'DevWorkflowStatusInvalid: unknown line *') { throw ("seed $seed iteration ${iteration}: a damaged status was read: " + ($damaged -join ' / ')) }
+        }
+    }
+
+    $cases['the facts come from read-only git answers, and what cannot be observed is listed, never guessed'] = {
+        $oid = 'a' * 40
+        $base = 'b' * 40
+        $repository = [IO.Path]::Combine($RootDirectory, 'facts-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $main = [IO.Path]::Combine($repository, 'main')
+        $linked = [IO.Path]::Combine($repository, 'linked')
+        $gitMain = [IO.Path]::Combine($main, '.git')
+        $gitLinked = [IO.Path]::Combine($gitMain, 'worktrees', 'linked')
+        foreach ($directory in $gitMain, $linked, $gitLinked) { [void][IO.Directory]::CreateDirectory($directory) }
+        $where = 'rev-parse --path-format=absolute --git-dir --git-common-dir --show-toplevel'
+        $statusQuery = 'status --porcelain=v2 --branch'
+        $verify = 'rev-parse --verify --quiet refs/remotes/origin/develop^{commit}'
+        $mergeBase = 'merge-base HEAD refs/remotes/origin/develop'
+        $counts = 'rev-list --left-right --count refs/remotes/origin/develop...HEAD'
+        $tags = 'tag --points-at HEAD'
+        $slashes = { param($path) $path.Replace('\', '/') }
+        $inMain = @((& $slashes $gitMain), (& $slashes $gitMain), (& $slashes $main))
+        $observe = {
+            param([hashtable]$Answer, [string]$Root = $main, [hashtable]$Extra = @{})
+            $seen = [Collections.Generic.List[string]]::new()
+            $runtime = New-QuietDevWorkflowTestRuntime -Answer $Answer -Seen $seen
+            $result = $null
+            $refused = $null
+            try { $result = Get-QuietDevWorkflowFact -Runtime $runtime -WorkspaceRoot $Root @Extra } catch { $refused = $_.Exception.Message }
+            @{ Result = $result; Refused = $refused; Seen = $seen.ToArray(); Queries = @($seen | ForEach-Object { $_.Substring($_.IndexOf('>') + 1) }) }
+        }
+        $network = @('PullRequest', 'Checks', 'RunId', 'Modules', 'NextVersion')
+
+        # A branch with an upstream: the counts are the upstream's, the base is the delivery branch's.
+        $run = & $observe @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head fix/dotenv/keys', '# branch.upstream origin/fix/dotenv/keys', '# branch.ab +2 -1', '? new.txt'); $verify = @($base); $mergeBase = @($base) }
+        Assert-QuietDevWorkflowEqual $run.Refused $null 'branch with an upstream'
+        $fact = $run.Result.Fact
+        Assert-QuietDevWorkflowEqual @($fact.PSObject.Properties | ForEach-Object { $_.Name }) (Get-QuietDevWorkflowDefinition -WorkspaceRoot $WorkspaceRoot)['Fact'] 'the facts are the declared ones, in order'
+        Assert-QuietDevWorkflowEqual @($fact.Branch, $fact.Kind, $fact.Name, $fact.Detached, $fact.Head, $fact.Base, $fact.Dirty, $fact.Conflicted, $fact.Ahead, $fact.Behind, $fact.InWorktree, $fact.Prepared) @('fix/dotenv/keys', 'fix', 'dotenv/keys', $false, $oid, $base, $true, $false, 2, 1, $false, $false) 'facts of a branch with an upstream'
+        foreach ($name in @('Tag', 'Operation', 'WorktreeRoot') + $network) { if ($null -ne $fact.$name) { throw "Fact $name must be empty." } }
+        Assert-QuietDevWorkflowEqual $run.Result.Unobserved $network 'unobserved facts of a fetched branch'
+        Assert-QuietDevWorkflowEqual $run.Result.Place 'main' 'place'
+        Assert-QuietDevWorkflowEqual $run.Result.Upstream 'origin/fix/dotenv/keys' 'upstream'
+        Assert-QuietDevWorkflowEqual ($run.Result.Pending.Changed.ToString() + '/' + $run.Result.Pending.Unmerged + '/' + $run.Result.Pending.Untracked) '0/0/1' 'pending'
+        Assert-QuietDevWorkflowEqual $run.Result.WorkspaceRoot $main 'observed root'
+        Assert-QuietDevWorkflowEqual $run.Queries @($where, $statusQuery, $verify, $mergeBase) 'queries of a branch with an upstream'
+        foreach ($call in $run.Seen) { if (!$call.StartsWith('git@' + $main + '>', [StringComparison]::Ordinal)) { throw ('Every query is git, in the repository: ' + $call) } }
+
+        # Without an upstream the counts are taken against the fetched delivery branch: behind first, ahead second.
+        $run = & $observe @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head develop'); $verify = @($base); $mergeBase = @($base); $counts = @("4`t3") }
+        $fact = $run.Result.Fact
+        Assert-QuietDevWorkflowEqual @($fact.Branch, $fact.Kind, $fact.Name, $fact.Ahead, $fact.Behind, $fact.Dirty) @('develop', $null, 'develop', 3, 4, $false) 'facts without an upstream'
+        Assert-QuietDevWorkflowEqual $run.Queries @($where, $statusQuery, $verify, $mergeBase, $counts) 'queries without an upstream'
+        if ($null -ne $fact.Kind) { throw 'A branch without a kind has none.' }
+        # Another remote and delivery branch are asked by their names.
+        $run = & $observe @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head x'); 'rev-parse --verify --quiet refs/remotes/up/main^{commit}' = @($base); 'merge-base HEAD refs/remotes/up/main' = @($base); 'rev-list --left-right --count refs/remotes/up/main...HEAD' = @('0 7') } -Extra @{ Remote = 'up'; Delivery = 'main' }
+        Assert-QuietDevWorkflowEqual @($run.Refused, $run.Result.Fact.Ahead, $run.Result.Fact.Base) @($null, 7, $base) 'another remote'
+
+        # A delivery branch that was never fetched: base and counts are unobserved, and nothing is asked about it.
+        $run = & $observe @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head fix/a'); $verify = @{ Fail = '' } }
+        Assert-QuietDevWorkflowEqual $run.Result.Unobserved (@('Base', 'Ahead', 'Behind') + $network) 'unobserved facts without the delivery branch'
+        foreach ($name in 'Base', 'Ahead', 'Behind') { if ($null -ne $run.Result.Fact.$name) { throw "Unobserved fact $name must be empty, not zero." } }
+        Assert-QuietDevWorkflowEqual $run.Queries @($where, $statusQuery, $verify) 'queries without the delivery branch'
+        # With an upstream the counts are known even then; only the base is not.
+        $run = & $observe @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head fix/a', '# branch.upstream origin/fix/a', '# branch.ab +0 -0'); $verify = @{ Fail = '' } }
+        Assert-QuietDevWorkflowEqual $run.Result.Unobserved (@('Base') + $network) 'unobserved facts with an upstream only'
+        Assert-QuietDevWorkflowEqual @($run.Result.Fact.Ahead, $run.Result.Fact.Behind) @(0, 0) 'zero is observed'
+        # Unrelated histories have no base: that answer of git is not an error.
+        $run = & $observe @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head fix/a'); $verify = @($base); $mergeBase = @{ Fail = '' }; $counts = @('9 1') }
+        Assert-QuietDevWorkflowEqual @($run.Refused, ($run.Result.Unobserved -join ','), $run.Result.Fact.Ahead) @($null, (@('Base') + $network -join ','), 1) 'no common commit'
+        # Before the first commit there is no head to compare.
+        $run = & $observe @{ $where = $inMain; $statusQuery = @('# branch.oid (initial)', '# branch.head develop') }
+        Assert-QuietDevWorkflowEqual $run.Queries @($where, $statusQuery) 'queries before the first commit'
+        Assert-QuietDevWorkflowEqual $run.Result.Unobserved (@('Base', 'Ahead', 'Behind') + $network) 'unobserved facts before the first commit'
+
+        # A detached head is named by its tag, a module tag first; a branch never asks for tags.
+        foreach ($entry in @{ Tags = @('alpha', 'core/v0.2.0', 'zeta'); Expected = 'core/v0.2.0' }, @{ Tags = @('alpha', 'zeta'); Expected = 'alpha' }, @{ Tags = @(); Expected = $null }, @{ Tags = @('git/v1', 'core/v2'); Expected = 'git/v1' }) {
+            $run = & $observe @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head (detached)'); $tags = $entry.Tags; $verify = @{ Fail = '' } }
+            $fact = $run.Result.Fact
+            Assert-QuietDevWorkflowEqual @($fact.Tag, $fact.Detached, $fact.Branch, $fact.Kind, $fact.Name) @($entry.Expected, $true, $null, $null, $null) ('detached head with tags ' + ($entry.Tags -join ','))
+            Assert-QuietDevWorkflowEqual $run.Queries @($where, $statusQuery, $tags, $verify) 'queries of a detached head'
+        }
+
+        # A linked worktree: its git directory is not the common one.
+        $run = & $observe @{ $where = @((& $slashes $gitLinked), (& $slashes $gitMain), (& $slashes $linked)); $statusQuery = @("# branch.oid $oid", '# branch.head feature/x'); $verify = @{ Fail = '' } } -Root $linked
+        Assert-QuietDevWorkflowEqual @($run.Result.Fact.InWorktree, $run.Result.Fact.WorktreeRoot, $run.Result.Place, $run.Result.WorkspaceRoot) @($true, $linked, 'worktree', $linked) 'linked worktree'
+
+        # An operation in progress is read from the git directory of the worktree observed.
+        $quiet = @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head fix/a'); $verify = @{ Fail = '' } }
+        foreach ($entry in @('BISECT_LOG', 'bisect', 'File'), @('REVERT_HEAD', 'revert', 'File'), @('CHERRY_PICK_HEAD', 'cherry-pick', 'File'), @('rebase-apply', 'rebase', 'Directory'), @('rebase-merge', 'rebase', 'Directory'), @('MERGE_HEAD', 'merge', 'File')) {
+            $marker = [IO.Path]::Combine($gitMain, $entry[0])
+            if ($entry[2] -ceq 'File') { [IO.File]::WriteAllText($marker, $oid) } else { [void][IO.Directory]::CreateDirectory($marker) }
+            Assert-QuietDevWorkflowEqual (& $observe $quiet).Result.Fact.Operation $entry[1] ('operation marked by ' + $entry[0])
+        }
+        foreach ($marker in [IO.Directory]::GetFileSystemEntries($gitMain)) { if ([IO.Path]::GetFileName($marker) -cne 'worktrees') { if ([IO.Directory]::Exists($marker)) { [IO.Directory]::Delete($marker) } else { [IO.File]::Delete($marker) } } }
+        if ($null -ne (& $observe $quiet).Result.Fact.Operation) { throw 'Without a marker no operation is in progress.' }
+        [IO.File]::WriteAllText([IO.Path]::Combine($gitLinked, 'MERGE_HEAD'), $oid)
+        if ($null -ne (& $observe $quiet).Result.Fact.Operation) { throw 'The operation of another worktree is not this one''s.' }
+
+        # Prepared needs the built engine and the restored test tools, both.
+        $engine = [IO.Path]::Combine($main, 'src', 'Core', 'src', 'Quietly', 'lib', 'engine', 'Quietly.Engine.dll')
+        $receipt = [IO.Path]::Combine($main, '.cache', 'test-tools', 'tool-receipt.json')
+        foreach ($file in $engine, $receipt) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file)) }
+        [IO.File]::WriteAllText($engine, '')
+        Assert-QuietDevWorkflowEqual (& $observe $quiet).Result.Fact.Prepared $false 'engine without test tools'
+        [IO.File]::WriteAllText($receipt, '{}')
+        Assert-QuietDevWorkflowEqual (& $observe $quiet).Result.Fact.Prepared $true 'engine and test tools'
+        [IO.File]::Delete($engine)
+        Assert-QuietDevWorkflowEqual (& $observe $quiet).Result.Fact.Prepared $false 'test tools without engine'
+
+        # What git or quiet could not answer stops the observation under a code: no fact is made up.
+        $good = @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head fix/a'); $verify = @($base); $mergeBase = @($base); $counts = @('0 1') }
+        Assert-QuietDevWorkflowEqual (& $observe $good).Refused $null 'complete answers'
+        foreach ($entry in @(
+                @{ Query = $where; Answer = @{ Fail = 'fatal: not a git repository' }; Expected = "DevWorkflowGitFailed: git ${where}: fatal: not a git repository" }
+                @{ Query = $where; Answer = @((& $slashes $gitMain), (& $slashes $main)); Expected = 'DevWorkflowGitFailed: git rev-parse: the repository paths could not be read.' }
+                @{ Query = $statusQuery; Answer = @{ Fail = 'fatal: bad index' }; Expected = "DevWorkflowGitFailed: git ${statusQuery}: fatal: bad index" }
+                @{ Query = $statusQuery; Answer = @{ Fail = '' }; Expected = "DevWorkflowGitFailed: git ${statusQuery}: outcome Failed " }
+                @{ Query = $statusQuery; Answer = @{ Code = 'NativeTimeout' }; Expected = "DevWorkflowGitFailed: git ${statusQuery}: outcome Failed NativeTimeout" }
+                @{ Query = $statusQuery; Answer = @{ Repeat = 20001 }; Expected = "DevWorkflowGitTruncated: git $statusQuery wrote 20001 lines." }
+                @{ Query = $statusQuery; Answer = @('On branch fix/a'); Expected = 'DevWorkflowStatusInvalid: unknown line <On branch fix/a>' }
+                @{ Query = $verify; Answer = @{ Code = 'NativeTimeout' }; Expected = "DevWorkflowGitFailed: git ${verify}: outcome Failed NativeTimeout" }
+                @{ Query = $mergeBase; Answer = @{ Code = 'NativeTimeout' }; Expected = "DevWorkflowGitFailed: git ${mergeBase}: outcome Failed NativeTimeout" }
+                @{ Query = $counts; Answer = @{ Fail = 'fatal: bad revision' }; Expected = "DevWorkflowGitFailed: git ${counts}: fatal: bad revision" }
+                @{ Query = $counts; Answer = @('3'); Expected = 'DevWorkflowGitFailed: git rev-list: the commit counts could not be read.' }
+                @{ Query = $counts; Answer = @('1 2', '3 4'); Expected = 'DevWorkflowGitFailed: git rev-list: the commit counts could not be read.' }
+            )) {
+            $answers = $good.Clone()
+            $answers[$entry.Query] = $entry.Answer
+            Assert-QuietDevWorkflowEqual (& $observe $answers).Refused $entry.Expected ('refusal when <' + $entry.Query + '> goes wrong')
+        }
+        # A merge base that is not a commit id is not a base.
+        $answers = $good.Clone()
+        $answers[$mergeBase] = @('warning: odd')
+        Assert-QuietDevWorkflowEqual (& $observe $answers).Result.Unobserved (@('Base') + $network) 'a base that is not a commit id'
+        foreach ($missing in [IO.Path]::Combine($repository, 'nowhere'), '') {
+            $seen = [Collections.Generic.List[string]]::new()
+            $refused = $null
+            try { $null = Get-QuietDevWorkflowFact -Runtime (New-QuietDevWorkflowTestRuntime -Answer $good -Seen $seen) -WorkspaceRoot $missing } catch { $refused = $_.Exception.Message }
+            Assert-QuietDevWorkflowEqual ($refused + '|' + $seen.Count) ('DevWorkflowWorkspaceMissing: <' + $missing + '>|0') 'missing workspace'
+        }
+        # Everything asked of git over all these observations reads, and nothing else.
+        $allowed = '\A(?:rev-parse --path-format=absolute --git-dir --git-common-dir --show-toplevel|status --porcelain=v2 --branch|rev-parse --verify --quiet refs/remotes/\S+\^\{commit\}|merge-base HEAD refs/remotes/\S+|rev-list --left-right --count refs/remotes/\S+\.\.\.HEAD|tag --points-at HEAD)\z'
+        $seen = [Collections.Generic.List[string]]::new()
+        $runtime = New-QuietDevWorkflowTestRuntime -Answer @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head (detached)'); $tags = @('core/v1'); $verify = @($base); $mergeBase = @($base); $counts = @('0 0') } -Seen $seen
+        $null = Get-QuietDevWorkflowFact -Runtime $runtime -WorkspaceRoot $main
+        Assert-QuietDevWorkflowEqual $seen.Count 6 'queries of the longest observation'
+        foreach ($call in $seen) { if ($call.Substring($call.IndexOf('>') + 1) -cnotmatch $allowed) { throw ('A query that is not a known read: ' + $call) } }
+    }
+
+    $cases['the status of a real repository follows its branch, its tree, its tag and its worktree'] = {
+        $runtime = New-QuietWorkflowRuntime
+        $root = [IO.Path]::Combine($RootDirectory, 'repo-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $seed = [IO.Path]::Combine($root, 'seed')
+        $work = [IO.Path]::Combine($root, 'work')
+        $tree = [IO.Path]::Combine($root, 'tree')
+        [void][IO.Directory]::CreateDirectory($seed)
+        $git = {
+            param([string]$Directory, [string[]]$Arguments)
+            $fixed = @('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'init.defaultBranch=develop')
+            $native = Invoke-QuietWorkflowNative -Runtime $runtime -FilePath git -ArgumentList ($fixed + $Arguments) -WorkingDirectory $Directory
+            if (!$native.Succeeded) { throw ('Fixture git {0} failed: {1}' -f ($Arguments -join ' '), (($native.Lines | Select-Object -Last 3 | ForEach-Object { $_.Text }) -join ' / ')) }
+        }
+        $describe = { param($status) $status.State.Route + '>' + $status.State.Line + '>' + (($status.State.Tasks | ForEach-Object { $_.Name + '=' + $_.State }) -join ',') + '>' + $status.State.Next }
+        $same = { param($left, $right) [string]::Equals([IO.Path]::GetFullPath($left), [IO.Path]::GetFullPath($right), $(if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal })) }
+        $network = @('PullRequest', 'Checks', 'RunId', 'Modules', 'NextVersion')
+        & $git $seed @('init', '--quiet')
+        & $git $seed @('symbolic-ref', 'HEAD', 'refs/heads/develop')
+        [IO.File]::WriteAllText([IO.Path]::Combine($seed, 'a.txt'), "a`n")
+        & $git $seed @('add', 'a.txt')
+        & $git $seed @('commit', '--quiet', '-m', 'seed')
+        & $git $root @('clone', '--quiet', $seed, $work)
+
+        # The delivery branch, clean and level with its remote.
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work
+        $first = $status.Fact.Head
+        if ($first -cnotmatch '\A[0-9a-f]{40,64}\z') { throw ('The head is a commit id: ' + $first) }
+        Assert-QuietDevWorkflowEqual (& $describe $status) 'branch develop>delivery>start=NeedsAuthorization,release=NeedsAuthorization,tag=NeedsAuthorization>' 'state on the delivery branch'
+        Assert-QuietDevWorkflowEqual @($status.Fact.Branch, $status.Fact.Kind, $status.Fact.Dirty, $status.Fact.Ahead, $status.Fact.Behind, $status.Fact.Base, $status.Fact.InWorktree, $status.Fact.Prepared, $status.Place) @('develop', $null, $false, 0, 0, $first, $false, $false, 'main') 'facts on the delivery branch'
+        Assert-QuietDevWorkflowEqual $status.Unobserved $network 'unobserved on the delivery branch'
+        if (!(& $same $status.WorkspaceRoot $work)) { throw ('The observed root is the repository: ' + $status.WorkspaceRoot) }
+        Assert-QuietDevWorkflowEqual $status.Build.Source 'Session' 'build in use'
+
+        # A work branch with an untracked file: dirty, nothing ahead, not prepared.
+        & $git $work @('checkout', '--quiet', '-b', 'fix/dotenv')
+        [IO.File]::WriteAllText([IO.Path]::Combine($work, 'b.txt'), "b`n")
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual (& $describe $status) 'kind fix,chore,doc>work>start=NeedsAuthorization,prepare=Ready,check=Ready,commit=Ready,plan=NotApplicable,push=NotApplicable,open=Unknown,watch=Unknown,merge=Unknown,finish=NotApplicable>prepare' 'state of a dirty work branch'
+        Assert-QuietDevWorkflowEqual @($status.Fact.Branch, $status.Fact.Kind, $status.Fact.Name, $status.Fact.Dirty, $status.Fact.Conflicted, $status.Fact.Ahead, $status.Fact.Behind, $status.Fact.Head) @('fix/dotenv', 'fix', 'dotenv', $true, $false, 0, 0, $first) 'facts of a dirty work branch'
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowStatus -Status $status) @(
+            'Quietly flow on branch fix/dotenv at ' + $first.Substring(0, 8) + ', main checkout'
+            'tree: 1 untracked; 0 ahead, 0 behind'
+            'route: kind fix,chore,doc, line work'
+            '  start    needs authorization SwitchBranch: Start a work branch from the fetched delivery branch.'
+            '  prepare  ready               Restore resources, test tools and binaries.'
+            '  check    ready               Run the gates that a commit runs.'
+            '  commit   ready               Commit the checkpoint, after its checks.'
+            '  plan     not applicable'
+            '  push     not applicable'
+            '  open     unknown             not observed: PullRequest'
+            '  watch    unknown             not observed: Checks'
+            '  merge    unknown             not observed: Checks'
+            '  finish   not applicable'
+            'next: prepare'
+            'not observed: PullRequest, Checks, RunId, Modules, NextVersion'
+            'build: Quietly ' + $runtime.Bootstrap.Modules[0].Version + ' (Session)'
+        ) 'status lines of a dirty work branch'
+
+        # Committed: clean, one commit ahead of the delivery branch, which is the base.
+        & $git $work @('add', 'b.txt')
+        & $git $work @('commit', '--quiet', '-m', 'second')
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual (& $describe $status) 'kind fix,chore,doc>work>start=NeedsAuthorization,prepare=Ready,check=Ready,commit=NotApplicable,plan=Ready,push=NeedsAuthorization,open=Unknown,watch=Unknown,merge=Unknown,finish=NotApplicable>prepare' 'state of a committed work branch'
+        Assert-QuietDevWorkflowEqual @($status.Fact.Dirty, $status.Fact.Ahead, $status.Fact.Behind, $status.Fact.Base) @($false, 1, 0, $first) 'facts of a committed work branch'
+        if ($status.Fact.Head -ceq $first) { throw 'The head follows the commit.' }
+        $second = $status.Fact.Head
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowStatus -Status $status)[1] 'tree: clean; 1 ahead, 0 behind' 'tree line of a clean branch'
+
+        # A linked worktree on a feature branch: tasks bound to the main checkout are blocked there.
+        & $git $work @('worktree', 'add', '--quiet', '--no-track', '-b', 'feature/panel', $tree, 'origin/develop')
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $tree
+        Assert-QuietDevWorkflowEqual (& $describe $status) 'kind feature,companion>work>start=NeedsAuthorization,prepare=Ready,check=Ready,commit=NotApplicable,plan=NotApplicable,push=NotApplicable,open=Unknown,watch=Unknown,merge=Unknown,finish=Blocked>prepare' 'state in a linked worktree'
+        Assert-QuietDevWorkflowEqual @($status.Fact.Branch, $status.Fact.InWorktree, $status.Place, $status.Fact.Head, $status.Fact.Ahead) @('feature/panel', $true, 'worktree', $first, 0) 'facts in a linked worktree'
+        if (!(& $same $status.Fact.WorktreeRoot $tree)) { throw ('The worktree root is the linked folder: ' + $status.Fact.WorktreeRoot) }
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowStatus -Status $status)[0] ('Quietly flow on branch feature/panel at ' + $first.Substring(0, 8) + ', worktree checkout') 'first line in a linked worktree'
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual @($status.Fact.InWorktree, $status.Place, $status.Fact.WorktreeRoot) @($false, 'main', $null) 'the main checkout stays the main one'
+
+        # A module tag on a detached head: only the checks run there.
+        & $git $work @('tag', 'core/v0.9.0')
+        & $git $work @('checkout', '--quiet', '--detach')
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual (& $describe $status) 'tag */v*>observe>check=Ready>check' 'state on a module tag'
+        Assert-QuietDevWorkflowEqual @($status.Fact.Tag, $status.Fact.Detached, $status.Fact.Branch, $status.Fact.Head, $status.Fact.Ahead) @('core/v0.9.0', $true, $null, $second, 1) 'facts on a module tag'
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowStatus -Status $status)[0] ('Quietly flow on tag core/v0.9.0 at ' + $second.Substring(0, 8) + ', main checkout') 'first line on a module tag'
+
+        # A branch of no known kind, and a release branch: no task is offered on either.
+        & $git $work @('checkout', '--quiet', '-b', 'wip/notes')
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual (& $describe $status) '>>>' 'state on an unknown kind'
+        $lines = @(Format-QuietDevWorkflowStatus -Status $status)
+        Assert-QuietDevWorkflowEqual $lines[2] 'route: none, no line of the flow claims this place' 'route line on an unknown kind'
+        if (@($lines | Where-Object { $_ -clike 'next:*' }).Count) { throw 'Without a line there is no next task.' }
+        & $git $work @('checkout', '--quiet', '-b', 'release/core-0.9.0')
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowStatus -Status $status)[2] 'route: kind release, owned by Invoke-QuietRelease.ps1' 'route line on a release branch'
+        Assert-QuietDevWorkflowEqual $status.State.Tasks.Count 0 'tasks on a release branch'
+
+        # A merge that stops on a conflict: the tree is conflicted, the operation is named, and nothing is committed.
+        & $git $work @('checkout', '--quiet', '-b', 'fix/left', $first)
+        [IO.File]::WriteAllText([IO.Path]::Combine($work, 'a.txt'), "left`n")
+        & $git $work @('commit', '--quiet', '-am', 'left')
+        & $git $work @('checkout', '--quiet', '-b', 'fix/right', $first)
+        [IO.File]::WriteAllText([IO.Path]::Combine($work, 'a.txt'), "right`n")
+        & $git $work @('commit', '--quiet', '-am', 'right')
+        $merge = Invoke-QuietWorkflowNative -Runtime $runtime -FilePath git -ArgumentList @('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'merge', '--no-edit', 'fix/left') -WorkingDirectory $work
+        if ($merge.Succeeded) { throw 'The fixture merge was expected to stop on a conflict.' }
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual @($status.Fact.Dirty, $status.Fact.Conflicted, $status.Fact.Operation, $status.Pending.Unmerged) @($true, $true, 'merge', 1) 'facts of a stopped merge'
+        Assert-QuietDevWorkflowEqual @($status.State.Tasks | Where-Object { $_.Name -ceq 'commit' } | ForEach-Object { $_.State }) @('NotApplicable') 'commit during a conflict'
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowStatus -Status $status)[1] 'tree: 1 unmerged; merge in progress; 1 ahead, 0 behind' 'tree line of a stopped merge'
     }
 
     $cases['the Git keyword expands to a git call'] = {

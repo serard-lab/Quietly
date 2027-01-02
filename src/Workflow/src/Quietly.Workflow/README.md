@@ -116,8 +116,11 @@ $plan.Steps                                       # Keyword (Run or Exec), Targe
 | `Blocked` | the task runs `-From` another place than `-Place` |
 | `NeedsAuthorization` | ready, but a person authorizes it first; never the next task |
 | `Ready` | can run |
+| `Unknown` | the `-When` condition reads a fact named in `-UnobservedFact`; never the next task |
 
 The first route whose condition holds is taken. Without one, the state has no route, no task and no next task. A route with `-OwnedBy` has no task either, and names the owner.
+
+`-UnobservedFact <name>[, <name>]...` names the facts that the consumer could not observe. Their value is not read: a task whose condition reads one is `Unknown`, with the reason `not observed: <names>`, whatever the condition would have given. A route is never chosen on one: reaching a route whose condition reads an unobserved fact stops with `WorkflowFactNotObserved: route <name> reads <names>`. Names compare case-sensitively.
 
 `Resolve-QuietWorkflowTask` evaluates the task body with recording keywords:
 

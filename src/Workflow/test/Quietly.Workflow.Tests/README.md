@@ -9,7 +9,7 @@ Run the suite from the Quietly checkout with `./scripts/Invoke-WorkspaceCi.ps1 -
 | every violation code, with its line, and the matching `WorkflowInvalid` refusal | table of 71 faulty descriptions over the 28 codes |
 | generated valid descriptions load exactly what they declare | property, 60 descriptions, fixed seed |
 | damaged descriptions yield coded violations or a coded refusal only | fuzz, 300 descriptions, fixed seed |
-| route, task states and next task; a task resolved into its steps, with defaults, variants and dropped values | examples |
+| route, task states and next task; unobserved facts give `Unknown` tasks and refuse a route that reads one; a task resolved into its steps, with defaults, variants and dropped values | examples |
 | a resolved `Run` step holds exactly the given parameters, in order | property, 200 parameter sets, fixed seed |
 | runtime object, refusals, the native call and its verdict | examples with a double in place of `quiet`, then one real call |
 

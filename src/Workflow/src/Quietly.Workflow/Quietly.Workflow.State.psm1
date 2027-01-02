@@ -71,6 +71,25 @@ function Get-QuietWorkflowScope {
     [ordered]@{ Fact = $Fact; Flow = [pscustomobject]$settings; Route = [pscustomobject]$values }
 }
 
+function Get-QuietWorkflowBlockFact {
+    <#
+    .SYNOPSIS
+    Lists the facts that a block reads, on its syntax tree.
+    .PARAMETER Block
+    Condition, default or text block.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][scriptblock]$Block)
+    $names = [Collections.Generic.List[string]]::new()
+    foreach ($variable in $Block.Ast.FindAll({ param($node) $node -is [Management.Automation.Language.VariableExpressionAst] }, $true)) {
+        if ($variable.VariablePath.UserPath -ne 'Fact') { continue }
+        $member = $variable.Parent
+        if ($member -is [Management.Automation.Language.MemberExpressionAst] -and $member.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
+            !$names.Contains($member.Member.Value)) { $names.Add($member.Member.Value) }
+    }
+    $names.ToArray()
+}
+
 function Resolve-QuietWorkflowRoute {
     <#
     .SYNOPSIS
@@ -81,11 +100,15 @@ function Resolve-QuietWorkflowRoute {
     Observed facts.
     .PARAMETER FlowData
     Values that the consumer adds to the settings of the flow.
+    .PARAMETER UnobservedFact
+    Facts that could not be observed. A route that reads one cannot be judged: the resolution stops.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object]$Flow, [Parameter(Mandatory)][object]$Fact, [Collections.IDictionary]$FlowData = @{})
+    param([Parameter(Mandatory)][object]$Flow, [Parameter(Mandatory)][object]$Fact, [Collections.IDictionary]$FlowData = @{}, [string[]]$UnobservedFact = @())
     $scope = Get-QuietWorkflowScope -Flow $Flow -Fact $Fact -Route $null -FlowData $FlowData
     foreach ($route in $Flow.Routes) {
+        $unobserved = @(Get-QuietWorkflowBlockFact -Block $route.When | Where-Object { $_ -cin $UnobservedFact })
+        if ($unobserved.Count) { throw ('WorkflowFactNotObserved: route {0} reads {1}' -f $route.Name, ($unobserved -join ', ')) }
         if ([bool](Invoke-QuietWorkflowBlock -Block $route.When -Variable $scope -Subject ('route ' + $route.Name))) { return $route }
     }
 }
@@ -106,10 +129,13 @@ function Get-QuietWorkflowState {
     Where the flow is run from, compared to the -From of a task.
     .PARAMETER FlowData
     Values that the consumer adds to the settings of the flow.
+    .PARAMETER UnobservedFact
+    Facts that could not be observed. A task whose condition reads one is Unknown: it is neither assumed
+    to apply nor assumed not to.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object]$Flow, [Parameter(Mandatory)][object]$Fact, [string]$Place, [Collections.IDictionary]$FlowData = @{})
-    $route = Resolve-QuietWorkflowRoute -Flow $Flow -Fact $Fact -FlowData $FlowData
+    param([Parameter(Mandatory)][object]$Flow, [Parameter(Mandatory)][object]$Fact, [string]$Place, [Collections.IDictionary]$FlowData = @{}, [string[]]$UnobservedFact = @())
+    $route = Resolve-QuietWorkflowRoute -Flow $Flow -Fact $Fact -FlowData $FlowData -UnobservedFact $UnobservedFact
     $tasks = [Collections.Generic.List[object]]::new()
     if ($null -ne $route -and $route.Line) {
         $scope = Get-QuietWorkflowScope -Flow $Flow -Fact $Fact -Route $route -FlowData $FlowData
@@ -117,7 +143,11 @@ function Get-QuietWorkflowState {
             $task = $Flow.Tasks[$name]
             $state = 'Ready'
             $reason = $null
-            if ($task.When -and ![bool](Invoke-QuietWorkflowBlock -Block $task.When -Variable $scope -Subject ('condition of task ' + $name))) {
+            $unobserved = @(if ($task.When) { Get-QuietWorkflowBlockFact -Block $task.When | Where-Object { $_ -cin $UnobservedFact } })
+            if ($unobserved.Count) {
+                $state = 'Unknown'
+                $reason = 'not observed: ' + ($unobserved -join ', ')
+            } elseif ($task.When -and ![bool](Invoke-QuietWorkflowBlock -Block $task.When -Variable $scope -Subject ('condition of task ' + $name))) {
                 $state = 'NotApplicable'
                 $reason = 'its condition does not hold: ' + $task.When.ToString().Trim()
             } elseif ($task.From -and $task.From -cne $Place) {
