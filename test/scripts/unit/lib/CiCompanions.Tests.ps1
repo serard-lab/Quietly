@@ -148,7 +148,7 @@ Describe 'Read-QuietCiCompanions' {
     It 'reads the repository catalogue with Core as the unique base' {
         $configuration=Read-QuietCiCompanions -WorkspaceRoot $workspace
         $configuration.Path | Should -BeExactly ([IO.Path]::Combine($workspace,'build','companions.yaml'))
-        @(Get-QuietCompanions -WorkspaceRoot $workspace) | Should -BeExactly @('Core','Git','Vagrant')
+        @(Get-QuietCompanions -WorkspaceRoot $workspace) | Should -BeExactly @('Core','Git','Vagrant','Workflow','DevWorkflow')
         $configuration.Base|Should -BeExactly 'Core'
         $configuration.SHA256|Should -Match '\A[A-F0-9]{64}\z'
         foreach($name in $configuration.Companions.Keys){$configuration.Companions[$name].Image|Should -BeIn @('base','overlay','none')}

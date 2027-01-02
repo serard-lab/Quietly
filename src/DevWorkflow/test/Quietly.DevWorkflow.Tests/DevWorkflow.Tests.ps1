@@ -448,7 +448,7 @@ function Get-QuietDevWorkflowCases {
     $cases['the facts come from read-only git answers, and what cannot be observed is listed, never guessed'] = {
         $oid = 'a' * 40
         $base = 'b' * 40
-        $repository = [IO.Path]::Combine($RootDirectory, 'facts-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $repository = [IO.Path]::GetFullPath([IO.Path]::Combine($RootDirectory, 'facts-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
         $main = [IO.Path]::Combine($repository, 'main')
         $linked = [IO.Path]::Combine($repository, 'linked')
         $gitMain = [IO.Path]::Combine($main, '.git')

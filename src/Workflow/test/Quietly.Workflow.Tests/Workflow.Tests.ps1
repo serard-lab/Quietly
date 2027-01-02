@@ -143,6 +143,8 @@ function New-QuietWorkflowTestAnsiConsole {
     $settings = [Spectre.Console.AnsiConsoleSettings]::new()
     $settings.Ansi = [Spectre.Console.AnsiSupport]::Yes
     $settings.Interactive = [Spectre.Console.InteractionSupport]::Yes
+    # Spectre turns interaction off when it recognizes a CI service, whatever was asked; the keys here come from a queue.
+    $settings.Enrichment.UseDefaultEnrichers = $false
     $settings.Out = [Spectre.Console.AnsiConsoleOutput]::new($writer)
     $inner = [Spectre.Console.AnsiConsole]::Create($settings)
     $keys = $types.Input::new()
@@ -829,7 +831,7 @@ Flow Inputs -Remote origin {
         if ([IO.Path]::GetFileNameWithoutExtension($preview.Steps[0].FilePath) -cne 'pwsh') { throw ('A Run step starts pwsh: ' + $preview.Steps[0].FilePath) }
         Assert-QuietWorkflowEqual ($preview.Steps[1].FilePath + '|' + ($preview.Steps[1].ArgumentList -join '|')) 'tool|--flag|later' 'the Exec step'
         Assert-QuietWorkflowEqual @($preview.Steps | ForEach-Object { [IO.Path]::GetFileName($_.LogFile) }) @('01-Do-Thing.ps1.log', '02-tool.log') 'log file of each step'
-        Assert-QuietWorkflowEqual $preview.LogDirectory $logs 'log directory'
+        Assert-QuietWorkflowEqual $preview.LogDirectory ([IO.Path]::GetFullPath($logs)) 'log directory'
         # Every value is written as a literal that nothing can expand or run; a switch is its name.
         $curly = [string][char]0x2019
         $table = @(
@@ -889,7 +891,7 @@ Flow Inputs -Remote origin {
             $events = [Collections.Generic.List[string]]::new()
             $lines = [Collections.Generic.List[string]]::new()
             $result = Invoke-QuietWorkflowPlan -Plan $plan -Runtime $quiet.Runtime -WorkingDirectory $RootDirectory -ScriptRoot $definition['ScriptRoot'] -LogDirectory $logs -Authorize Tag, Push -Typed go @Extra -OnStep { param($report) $events.Add($report.Index.ToString() + $report.State) }.GetNewClosure() -OnLine { param($stream, $text) $lines.Add($text) }.GetNewClosure()
-            @{ Result = $result; Seen = $quiet.Seen; Events = $events.ToArray(); Lines = $lines; Logs = $logs }
+            @{ Result = $result; Seen = $quiet.Seen; Events = $events.ToArray(); Lines = $lines; Logs = [IO.Path]::GetFullPath($logs) }
         }
         $states = { param($result) $result.State + '>' + (($result.Steps | ForEach-Object { $_.State }) -join ',') }
 
@@ -1356,7 +1358,7 @@ Flow Asking -Remote origin {
         $result = Invoke-QuietWorkflowPlan @common -LogDirectory $logs -Console $watching -OnStep { param($report) $heard.Steps.Add($report.Index.ToString() + $report.State) }.GetNewClosure() -OnLine { param($stream, $text) $heard.Lines++ }.GetNewClosure()
         Assert-QuietWorkflowEqual ($result.State + '>' + (($result.Steps | ForEach-Object { $_.State }) -join ',')) 'Succeeded>Succeeded,Succeeded' 'a watched run'
         Assert-QuietWorkflowEqual ($seen.Calls.ToString() + '|' + $seen.Before + '|' + $seen.After) '1|0|2' 'the steps run inside the Watch block, once'
-        Assert-QuietWorkflowEqual ($seen.Context.Task + '|' + (($seen.Context.Steps | ForEach-Object { $_.Index.ToString() + $_.Target }) -join ',') + '|' + $seen.Context.LogDirectory) ('two|1Do-Thing.ps1,2tool|' + $logs) 'what a Watch block is told'
+        Assert-QuietWorkflowEqual ($seen.Context.Task + '|' + (($seen.Context.Steps | ForEach-Object { $_.Index.ToString() + $_.Target }) -join ',') + '|' + $seen.Context.LogDirectory) ('two|1Do-Thing.ps1,2tool|' + [IO.Path]::GetFullPath($logs)) 'what a Watch block is told'
         Assert-QuietWorkflowEqual @($seen.Steps) @('1Running', '1Succeeded', '2Running', '2Succeeded') 'steps heard by the Watch block'
         Assert-QuietWorkflowEqual @($seen.Lines) @(1..2 | ForEach-Object { $process = $_; 1..3 | ForEach-Object { "stdout:process $process line $_" } }) 'lines heard by the Watch block'
         Assert-QuietWorkflowEqual (($heard.Steps -join ',') + '|' + $heard.Lines) '1Running,1Succeeded,2Running,2Succeeded|6' 'the caller still hears every step and every line'
