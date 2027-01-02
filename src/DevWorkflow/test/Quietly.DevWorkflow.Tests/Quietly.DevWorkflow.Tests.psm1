@@ -46,6 +46,7 @@ function Invoke-QuietDevWorkflowTests {
         'the facts come from read-only git answers, and what cannot be observed is listed, never guessed' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'the status of a real repository follows its branch, its tree, its tag and its worktree' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'NativeProcess', 'GitProcess', 'EngineState')}
         'a task runs where the repository stands, with its authorization, and a preview runs nothing' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'NativeProcess', 'GitProcess', 'EngineState')}
+        'at a console a task shows its views, asks what is missing and takes the answer as its authorization; the board runs one task per choice' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'NativeProcess', 'GitProcess', 'EngineState')}
         'the Git keyword expands to a git call' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'loads the companion and Core from the selected checkout' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'EngineState')}
     }

@@ -14,7 +14,8 @@ It teaches Core no native tool and registers no handler.
 | route, task states and next task, `Get-QuietWorkflowState` | available |
 | a task resolved into its steps without running them, `Resolve-QuietWorkflowTask` | available |
 | the steps of a resolved task run one process each, `Invoke-QuietWorkflowPlan` | available |
-| console board: `Ask`, `Show`, live output | not yet |
+| the console port, its `Plain`, `Scripted` and `Host` adapters, `Ask` and the authorization asked on it | available |
+| the `Spectre` adapter, the live panel of a running step | not yet |
 
 ## A description
 
@@ -44,7 +45,7 @@ Flow Demo -Remote origin {
 | `Run <script.ps1> ...` | task | one script of the flow's script directory |
 | `Exec <tool> ...` | task | one native command |
 | `Ask <parameter> -Choose { } \| -ChooseMany { } \| -Text <prompt> \| -File <pattern>` | task | how to obtain a parameter; `-Title`, `-Default { }`, `-Example`, `-Optional` |
-| `Show <view>` | task | a view to draw before confirming |
+| `Show <view>` | task | a view that the consumer shows before the task asks |
 | `In <variant> { }` | task | steps of one variant |
 
 A block reads `$Fact`, `$Flow`, `$Route` and the parameters of its task, nothing else.
@@ -147,7 +148,7 @@ $run.Steps                                        # Index, Keyword, Target, Stat
 
 Everything is checked before the first step starts: the authorization, the typed target, every script and every argument. The steps then run in order, each in a process of its own started through the `quiet` of the runtime object, in `-WorkingDirectory`. The first step that fails stops the plan: the steps after it are `NotRun`. A failed step does not throw: read `State`, which is `Succeeded` only when every step succeeded by quiet's verdict.
 
-- **Authorization.** A plan with `Authorize` runs only when `-Authorize` lists that action, by its exact name. A plan with `Typed` runs only when `-Typed` is that text in full, case included. The engine asks nobody: the caller obtains both from a person.
+- **Authorization.** A plan with `Authorize` runs only when `-Authorize` lists that action, by its exact name. A plan with `Typed` runs only when `-Typed` is that text in full, case included. Without a console the engine asks nobody: the caller obtains both from a person. With an interactive `-Console`, what is missing is asked there: see [The console](#the-console).
 - **Preview.** With `-WhatIf` nothing starts, nothing is written and no authorization is needed. Every step is `Planned` and carries the `FilePath` and `ArgumentList` it would start.
 - **`Run`.** A fresh `pwsh -NoProfile -Command` that sets its output to UTF-8, calls the script, and exits as `pwsh -File` would: with the exit code of the script, with 1 when it stops on an error, with 0 otherwise. The encoding is set because quiet decodes strictly and a process started without a window otherwise writes in the code page of the machine. Each value is written as a literal that nothing expands: text single-quoted, `$true`, `$false`, numbers, and lists of them.
 - **`Exec`.** The native command with its arguments, as they are.
@@ -156,12 +157,59 @@ Everything is checked before the first step starts: the authorization, the typed
 
 | Refusal | When |
 | --- | --- |
-| `WorkflowAuthorizationRequired` | the plan needs an action that `-Authorize` does not list |
-| `WorkflowTypedMismatch` | `-Typed` is not the typed target in full |
+| `WorkflowAuthorizationRequired` | the plan needs an action that `-Authorize` does not list, and no console can ask |
+| `WorkflowTypedMismatch` | `-Typed` is not the typed target in full, and no console can ask |
 | `WorkflowScriptRootMissing`, `WorkflowScriptMissing` | a `Run` step without a script directory, or naming a file that is not a script of it |
 | `WorkflowStepArgumentUnsupported` | a value that is not text, a boolean, a number or a flat list of them; a malformed parameter name |
 | `WorkflowPlanEmpty`, `WorkflowStepInvalid`, `WorkflowWorkingDirectoryMissing` | a plan without a step, an unknown step keyword, an absent working directory |
 
+## The console
+
+The engine asks a person through a port, never through the host directly. A console is a name, four asking blocks and one showing block; which one is used is the caller's choice.
+
+```powershell
+$console = New-QuietWorkflowHostConsole                       # any PowerShell host: numbered choices, typed lines
+$console = New-QuietWorkflowPlainConsole                      # never asks: a script, an agent, a redirected stream
+$console = New-QuietWorkflowScriptedConsole -Answer 'fix', $null, 'dotenv', $true    # answers from a list, for tests
+$console = New-QuietWorkflowConsole -Name Mine -Interactive `
+    -Select { param($request, $console) ... } -SelectMany { ... } -Text { ... } -Confirm { ... } -Note { param($line, $console) ... }
+
+$asked = Request-QuietWorkflowTaskInput -Console $console -Flow $flow -Task build -Fact $fact -Route $route -WorkingDirectory $root
+$plan = Resolve-QuietWorkflowTask -Flow $flow -Task build -Fact $fact -Route $route -Parameter $asked.Values -Variant $asked.Variant
+$run = Invoke-QuietWorkflowPlan -Runtime $runtime -Plan $plan -WorkingDirectory $root -ScriptRoot "$root/scripts" -Console $console
+```
+
+| Adapter | Asks | Shows |
+| --- | --- | --- |
+| `Plain` | never: a request is refused with `WorkflowConsoleNotInteractive` | through its `-Note` block, when one is given |
+| `Host` | a choice by its number or its name; several, separated by spaces or commas; an empty line takes the default | each line on the host |
+| `Scripted` | the next answer of its list; `WorkflowConsoleAnswerMissing` when the list is empty | `State.Notes`; every request is kept in `State.Requests` |
+| your own | your four blocks, which return the answer as the person gave it | your `-Note` block |
+
+A request holds `Kind` (`Select`, `SelectMany`, `Text`, `Confirm`), `Name`, `Title`, `Choices`, `Labels`, `Default`, `Example` and `Optional`. The engine judges the answer, whatever the console:
+
+- No answer takes the default. Without a default it is "not given" when the request is optional, and refused otherwise.
+- A choice is matched without case and returned as the request spells it. Anything else is refused.
+- A confirmation is `$true`, `$false`, `y`, `yes`, `n` or `no`.
+- An answer that is not accepted is explained on the console and asked again, three times in all; then `WorkflowAnswerInvalid: <name>: <why>`.
+
+`Request-QuietWorkflowTaskInput` asks what the `Ask` declarations of a task ask:
+
+- Each declaration is asked once, in the order declared, unless the caller gave its parameter. The declarations of a variant are asked once the variant is known.
+- `-Default { }` is offered as the answer that an empty reply takes. A default that reads an earlier answer is worked out after it.
+- `-Choose { }` and `-ChooseMany { }` offer what their block returns. When it returns nothing, the value is typed; several values typed for `-ChooseMany` are split on spaces and commas.
+- `-File <pattern>` offers the files of `-WorkingDirectory` that match, at most 50, in ordinal order. When none does, the path is typed.
+- `-Optional` accepts no answer: the parameter stays absent.
+
+`Invoke-QuietWorkflowPlan -Console` asks for the authorization that the caller did not give, once every step is checked, so nobody is asked to authorize a plan that cannot run:
+
+- The steps are shown first.
+- An action is a yes or no question, and no answer is no.
+- A typed target is authorized only by typing it in full, case included. It is asked once: any other text declines.
+- A refusal reports every step `Declined`, starts nothing and writes no log.
+- A preview (`-WhatIf`) asks nothing.
+
+The answer is the authorization: it is given by the person at the console, for that plan, once.
 ## The build in use
 
 The engine never writes `quiet ...`. It calls the command that the runtime object carries, so whoever bootstraps decides which build runs, and a test injects a double in the same place.

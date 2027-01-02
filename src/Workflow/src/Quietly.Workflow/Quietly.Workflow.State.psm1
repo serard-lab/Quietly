@@ -205,10 +205,20 @@ function Get-QuietWorkflowTaskAsk {
         if ($shape.Name -ne 'Ask') { continue }
         $kind = @($shape.Named.Keys | Where-Object { $_ -in @('Choose', 'ChooseMany', 'Text', 'File') })[0]
         $default = if ($shape.Named.Contains('Default')) { $shape.Named['Default'] } else { $null }
+        $source = $shape.Named[$kind]
+        $word = @{}
+        foreach ($name in 'Title', 'Example') { $word[$name] = if ($shape.Named.Contains($name)) { Get-QuietWorkflowConstant $shape.Named[$name] | Select-Object -First 1 } else { $null } }
+        $literal = Get-QuietWorkflowConstant $source | Select-Object -First 1
+        $parameter = @(Get-QuietWorkflowConstant $shape.Positional[0])[0]
         [pscustomobject]@{
-            Parameter = @(Get-QuietWorkflowConstant $shape.Positional[0])[0]
+            Parameter = $parameter
             Kind = @('Choose', 'ChooseMany', 'Text', 'File' | Where-Object { $_ -eq $kind })[0]
-            Source = $shape.Named[$kind]
+            Source = $source
+            # What a console shows: -Title, else the text of -Text, else the name of the parameter.
+            Title = $(if ($word['Title']) { $word['Title'] } elseif ($kind -eq 'Text' -and $literal) { $literal } else { $parameter })
+            Example = $word['Example']
+            Pattern = $(if ($kind -eq 'File') { $literal } else { $null })
+            Choices = $(if ($source -is [Management.Automation.Language.ScriptBlockExpressionAst]) { $source.ScriptBlock.GetScriptBlock() } else { $null })
             Default = $(if ($default -is [Management.Automation.Language.ScriptBlockExpressionAst]) { $default.ScriptBlock.GetScriptBlock() } else { $null })
             Optional = $shape.Named.Contains('Optional')
             Variant = $(if ($Variant) { $Variant } else { $null })

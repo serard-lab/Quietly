@@ -1,6 +1,7 @@
 #requires -Version 7.7
 Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Quietly.Workflow.Runtime.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'Quietly.Workflow.Console.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function ConvertTo-QuietWorkflowLiteral {
     <#
@@ -97,6 +98,9 @@ function Invoke-QuietWorkflowPlan {
     Actions that a person authorized for this call. A plan that needs one that is not listed is refused.
     .PARAMETER Typed
     What the person typed, compared in full to the typed target of the plan.
+    .PARAMETER Console
+    Console of the person who can give what is missing. When it is interactive, a missing authorization or
+    typed target is asked there once every step is checked, and a refusal reports every step Declined.
     .PARAMETER OnStep
     Block called with each step report as it changes state.
     .PARAMETER OnLine
@@ -113,6 +117,7 @@ function Invoke-QuietWorkflowPlan {
         [string]$LogDirectory,
         [AllowEmptyCollection()][string[]]$Authorize = @(),
         [string]$Typed,
+        [AllowNull()][object]$Console,
         [scriptblock]$OnStep,
         [scriptblock]$OnLine,
         [ValidateRange(0, 2000)][int]$TailLines = 20
@@ -122,9 +127,13 @@ function Invoke-QuietWorkflowPlan {
     $steps = @($Plan.Steps)
     if (!$steps.Count) { throw ('WorkflowPlanEmpty: ' + $Plan.Task) }
     $preview = [bool]$WhatIfPreference
-    if (!$preview) {
-        if ($Plan.Authorize -and $Plan.Authorize -cnotin $Authorize) { throw ('WorkflowAuthorizationRequired: {0} needs {1}' -f $Plan.Task, $Plan.Authorize) }
-        if ($Plan.Typed -and $Typed -cne $Plan.Typed) { throw ('WorkflowTypedMismatch: {0} runs once <{1}> is typed in full.' -f $Plan.Task, $Plan.Typed) }
+    $needsAction = [bool]$Plan.Authorize -and $Plan.Authorize -cnotin $Authorize
+    $needsTyped = [bool]$Plan.Typed -and $Typed -cne $Plan.Typed
+    # What is missing is asked at the console, once the steps are known to be runnable; without a person to ask, it is refused here.
+    $ask = !$preview -and ($needsAction -or $needsTyped) -and $null -ne $Console -and $Console.Interactive
+    if (!$preview -and !$ask) {
+        if ($needsAction) { throw ('WorkflowAuthorizationRequired: {0} needs {1}' -f $Plan.Task, $Plan.Authorize) }
+        if ($needsTyped) { throw ('WorkflowTypedMismatch: {0} runs once <{1}> is typed in full.' -f $Plan.Task, $Plan.Typed) }
     }
     $shell = [Environment]::ProcessPath
     if (!$shell -or [IO.Path]::GetFileNameWithoutExtension($shell) -cne 'pwsh') { $shell = 'pwsh' }
@@ -155,6 +164,14 @@ function Invoke-QuietWorkflowPlan {
             State = 'NotRun'; Outcome = $null; ErrorCodes = @(); LogFile = $log; TotalLines = 0; Tail = @()
         })
     }
+    $result = { param($state) [pscustomobject]@{ Task = $Plan.Task; State = $state; Steps = $reports.ToArray(); LogDirectory = $(if ($LogDirectory) { [IO.Path]::GetFullPath($LogDirectory) } else { $null }) } }
+    if ($ask) {
+        $grant = Request-QuietWorkflowAuthorization -Console $Console -Plan $Plan -Target $WorkingDirectory
+        if (!$grant.Granted) {
+            foreach ($report in $reports) { $report.State = 'Declined'; if ($OnStep) { $null = & $OnStep $report } }
+            return & $result 'Declined'
+        }
+    }
     $state = 'Succeeded'
     foreach ($report in $reports) {
         if ($state -cne 'Succeeded' -and $state -cne 'Planned') { break }
@@ -182,12 +199,7 @@ function Invoke-QuietWorkflowPlan {
         $state = $report.State
         if ($OnStep) { $null = & $OnStep $report }
     }
-    [pscustomobject]@{
-        Task = $Plan.Task
-        State = $state
-        Steps = $reports.ToArray()
-        LogDirectory = $(if ($LogDirectory) { [IO.Path]::GetFullPath($LogDirectory) } else { $null })
-    }
+    & $result $state
 }
 
 Export-ModuleMember -Function 'ConvertTo-QuietWorkflowLiteral','ConvertTo-QuietWorkflowScriptCommand','Invoke-QuietWorkflowPlan'

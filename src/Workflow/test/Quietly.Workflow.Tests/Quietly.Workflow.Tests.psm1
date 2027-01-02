@@ -53,6 +53,10 @@ function Invoke-QuietWorkflowTests {
         'a plan is checked in full before its first step: authorization, typed target, scripts and arguments' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'the steps of a plan run in order through quiet, stop at the first failure and report what ran' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'a Run step reaches its script in a fresh process with every value intact, and its output is logged' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'NativeProcess', 'EngineState')}
+        'an answer is judged by the engine, whatever the console: default, choice, refusal, and a console that cannot ask' = @{TestKind='Unit'; Dependencies=@()}
+        'the host console turns typed lines into answers: a number or a name, several of them, an empty line for the default' = @{TestKind='Unit'; Dependencies=@()}
+        'a task asks what it declares, in order, offers its defaults, and skips what the caller gave' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'a missing authorization is asked at the console once the plan is checked, and a refusal starts nothing' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'loads the companion and Core from the selected checkout' =@{TestKind='Integration'; Dependencies=@('FileSystem', 'EngineState')}
     }
     $passed = 0

@@ -16,6 +16,11 @@ A task runs its steps one process each, and stops at the first that fails. A tas
 authorization runs only with -Authorize and its action; merge, release and tag also need -Typed and their
 target in full. With -WhatIf nothing starts and none is needed: the steps are printed as planned.
 The observation itself is read-only and runs in every case.
+
+At a keyboard the Host console asks what is missing: the parameters that the task declares with Ask, then
+the authorization, which the answer of the person gives for that task, once. Without a task it opens the
+board: the status, a task to choose, its result, again. A redirected stream, a script or an agent gets the
+Plain console, which never asks.
 .PARAMETER Task
 status, next, or a task of the flow: start, prepare, check, commit, plan, push, open, watch, merge, finish, release, tag.
 .PARAMETER Argument
@@ -28,6 +33,8 @@ Action that a person authorized for this call, such as Push.
 Target typed in full for a task that asks for it: the pull request number or the version.
 .PARAMETER WorkspaceRoot
 Checkout or worktree to work in. Defaults to the checkout that holds this script.
+.PARAMETER Console
+Auto (default), Host or Plain. Auto is Host when input and output are a terminal, and Plain otherwise.
 .PARAMETER AsObject
 Returns the result object instead of printing lines, and leaves the verdict to the caller.
 .EXAMPLE
@@ -48,6 +55,7 @@ param(
     [string]$Authorize,
     [string]$Typed,
     [string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot),
+    [ValidateSet('Auto','Host','Plain')][string]$Console='Auto',
     [switch]$AsObject
 )
 Set-StrictMode -Version Latest
@@ -56,7 +64,10 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/DevWorkflow.psm1')) -Disabl
 $values=ConvertTo-QuietDevWorkflowArgument -Argument $Argument
 $target=[IO.Path]::GetFullPath($WorkspaceRoot)
 # The only effects are the steps of a task: they start when this guard allows it, and are previewed otherwise.
-$start=$Task -cne 'status' -and $PSCmdlet.ShouldProcess($target,('Run task {0} of the development flow' -f $Task))
+$interactive=$Host.Name -ceq 'ConsoleHost' -and ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected
+$choice=Resolve-QuietDevWorkflowConsole -Console $Console -Interactive $interactive -TaskGiven $PSBoundParameters.ContainsKey('Task')
+$subject=if($choice.Board){'Run the tasks chosen on the board of the development flow'}else{'Run task {0} of the development flow' -f $Task}
+$start=($choice.Board -or $Task -cne 'status') -and $PSCmdlet.ShouldProcess($target,$subject)
 # From here the preview travels as an explicit argument. Started with -File, this script owns the global
 # preference, which would otherwise also stop the read-only queries and the module imports.
 $WhatIfPreference=$false
@@ -66,7 +77,10 @@ if($Authorize){$call['Authorize']=@($Authorize)}
 if($Typed){$call['Typed']=$Typed}
 $result=& ([IO.Path]::Combine($PSScriptRoot,'Invoke-Quiet.ps1')) -Companion Git,Workflow,DevWorkflow -WhatIf:$false -Confirm:$false -Code {
     param($runtime)
-    $outcome=Invoke-QuietDevWorkflow -Runtime $runtime @call -WhatIf:(!$start) -Confirm:$false
+    $port=if($choice.Name -ceq 'Host'){New-QuietWorkflowHostConsole}else{New-QuietWorkflowPlainConsole}
+    # The board shows each result itself, as it comes: nothing is left to print after it.
+    if($choice.Board){return [pscustomobject]@{Outcome=@(Invoke-QuietDevWorkflowBoard -Runtime $runtime -Console $port -WorkspaceRoot $target -WhatIf:(!$start) -Confirm:$false);Lines=@()}}
+    $outcome=Invoke-QuietDevWorkflow -Runtime $runtime @call -Console $port -WhatIf:(!$start) -Confirm:$false
     [pscustomobject]@{
         Outcome=$outcome
         Lines=@(if($null -eq $outcome.Run){Format-QuietDevWorkflowStatus -Status $outcome.Status}else{Format-QuietDevWorkflowRun -Result $outcome})
@@ -74,4 +88,4 @@ $result=& ([IO.Path]::Combine($PSScriptRoot,'Invoke-Quiet.ps1')) -Companion Git,
 }
 if($AsObject){return $result.Outcome}
 $result.Lines
-Assert-QuietDevWorkflowRun -Result $result.Outcome
+if(!$choice.Board){Assert-QuietDevWorkflowRun -Result $result.Outcome}

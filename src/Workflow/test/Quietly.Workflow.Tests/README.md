@@ -15,5 +15,9 @@ Run the suite from the Quietly checkout with `./scripts/Invoke-WorkspaceCi.ps1 -
 | steps run in order, stop at the first failure, and report outcome, bounded tail, log and events | table of outcome sequences, with a double |
 | a `Run` step in a real process: quotes, dashes, `$`, non-ASCII text and lists arrive intact; exit code, error stop, a surviving inner failure, the script's own `-WhatIf` | examples through the session's `quiet` |
 | runtime object, refusals, the native call and its verdict | examples with a double in place of `quiet`, then one real call |
+| an answer is judged by the engine whatever the console: default, choice, confirmation, retries, refusals; a console that cannot ask; what is not a console | tables, with the `Scripted` console |
+| the `Host` console: a choice by number or name, several choices, an empty line, an ended stream, what each request shows | typed lines and shown lines injected in place of the host |
+| a task asks what it declares, in order, with defaults, choices, files and variants; what the caller gave is not asked | one description, answers from a list |
+| a missing authorization is asked once the plan is checked; only yes or the typed target runs it; a refusal, a preview and a broken plan start nothing | tables, with a counting double in place of `quiet` |
 
 The cases write their descriptions under the run directory. No mutation campaign covers this module yet.

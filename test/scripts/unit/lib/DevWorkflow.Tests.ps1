@@ -1,6 +1,6 @@
 #requires -Version 7.7
 Set-StrictMode -Version Latest
-# The library of the development flow entry point: the Name=Value words of a task, and the verdict of a run.
+# The library of the development flow entry point: the Name=Value words of a task, the verdict of a run, and the console.
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -137,5 +137,39 @@ Describe 'Assert-QuietDevWorkflowRun' {
             if($passes -ne ($null -eq $message)){throw ('state '+$case.State+' gave <'+$message+'>')}
             if(!$passes -and $message -cnotmatch '\ADevWorkflowTask(?:Failed|Declined): t'){throw ('no code in <'+$message+'>')}
         }
+    }
+}
+
+Describe 'Resolve-QuietDevWorkflowConsole' {
+    It 'chooses <Name> for <Console>, board <Board>, when interactive is <Interactive> and a task is given is <TaskGiven>' -ForEach @(
+        @{Console='Auto';Interactive=$true;TaskGiven=$false;Name='Host';Board=$true}
+        @{Console='Auto';Interactive=$true;TaskGiven=$true;Name='Host';Board=$false}
+        @{Console='Auto';Interactive=$false;TaskGiven=$false;Name='Plain';Board=$false}
+        @{Console='Auto';Interactive=$false;TaskGiven=$true;Name='Plain';Board=$false}
+        @{Console='Host';Interactive=$true;TaskGiven=$false;Name='Host';Board=$true}
+        @{Console='Host';Interactive=$true;TaskGiven=$true;Name='Host';Board=$false}
+        @{Console='Host';Interactive=$false;TaskGiven=$false;Name='Host';Board=$true}
+        @{Console='Host';Interactive=$false;TaskGiven=$true;Name='Host';Board=$false}
+        @{Console='Plain';Interactive=$true;TaskGiven=$false;Name='Plain';Board=$false}
+        @{Console='Plain';Interactive=$true;TaskGiven=$true;Name='Plain';Board=$false}
+        @{Console='Plain';Interactive=$false;TaskGiven=$false;Name='Plain';Board=$false}
+        @{Console='Plain';Interactive=$false;TaskGiven=$true;Name='Plain';Board=$false}
+        @{Console='host';Interactive=$false;TaskGiven=$false;Name='Host';Board=$true}
+        @{Console='auto';Interactive=$true;TaskGiven=$false;Name='Host';Board=$true}
+    ) {
+        $choice=Resolve-QuietDevWorkflowConsole -Console $Console -Interactive $Interactive -TaskGiven $TaskGiven
+        $choice.Name|Should -BeExactly $Name
+        $choice.Board|Should -BeExactly $Board
+        @($choice.PSObject.Properties.Name)|Should -BeExactly @('Name','Board')
+    }
+
+    It 'never asks by default: nobody at the keyboard, no task named' {
+        $choice=Resolve-QuietDevWorkflowConsole
+        $choice.Name|Should -BeExactly 'Plain'
+        $choice.Board|Should -BeFalse
+    }
+
+    It 'refuses a console it does not know' {
+        {Resolve-QuietDevWorkflowConsole -Console Spectre}|Should -Throw
     }
 }

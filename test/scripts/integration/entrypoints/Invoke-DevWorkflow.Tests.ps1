@@ -170,4 +170,68 @@ $failed=& $Entry check -WorkspaceRoot $Root -AsObject
         $lines=@($child.Output -split "`r?`n"|Where-Object {$_ -cmatch '\A(STATUS|FAILED) '})
         $lines|Should -Be @('STATUS status|fix/keys|True','FAILED check|Failed|Failed|1')
     }
+
+    It 'asks on the Host console what a task needs and takes a typed yes as its authorization; the board runs what is chosen' {
+        # The typed lines arrive on the input of the entry point, as a person would type them.
+        $driver=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'host-console-driver.ps1')) @'
+param([string]$Entry,[string]$Root,[string]$Name,[string]$Typed,[string]$Rest)
+$ErrorActionPreference='Continue'
+# Each list arrives as one word, after a prefix that keeps an empty list from being an empty argument.
+$lines=@($Typed.Substring(6) -split '\|')
+$words=@($Rest.Substring(5) -split '\|'|Where-Object {$_})
+$output=@($lines|& ([Environment]::ProcessPath) -NoProfile -File $Entry @words -Console Host -WorkspaceRoot $Root 2>&1|ForEach-Object {[string]$_})
+$Name+' EXIT '+$LASTEXITCODE
+$output|ForEach-Object {$Name+' > '+$_}
+'@
+        $typed={
+            param([string]$Name,[string[]]$Lines,[string[]]$Rest)
+            $child=Invoke-QuietTestScript -ScriptPath $driver -ArgumentList @('-Entry',$script:entry,'-Root',$script:work,'-Name',$Name,'-Typed',('typed:'+($Lines -join '|')),'-Rest',('rest:'+($Rest -join '|'))) -TimeoutSeconds 300
+            $child.TimedOut|Should -BeFalse -Because $child.Processes
+            $all=@($child.Output -split "`r?`n")
+            [pscustomobject]@{Exit=@($all|Where-Object {$_ -clike ($Name+' EXIT *')});Lines=@($all|Where-Object {$_ -clike ($Name+' > *')}|ForEach-Object {$_.Substring($Name.Length+3)});Text=$child.Output+$child.Error}
+        }
+        $unique='asked-'+[guid]::NewGuid().ToString('N').Substring(0,8)+'.txt'
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:work,$unique)) "asked`n"
+        $commit=& $typed 'COMMIT' @('Typed by a person') @('commit')
+        $commit.Exit|Should -Be @('COMMIT EXIT 0') -Because $commit.Text
+        $commit.Lines|Should -Contain 'Commit message: the resulting behaviour:'
+        $commit.Lines|Should -Contain ('  ?? '+$unique)
+        $commit.Lines|Should -Contain 'task commit: succeeded'
+        & $script:recorded|Should -Be @('Commit-Workspace.ps1: Message=Typed by a person')
+        [IO.File]::Delete($script:calls)
+        # An empty line skips the optional file; anything but yes declines, and a declined task is a failure of the call.
+        $null=& $script:git $script:work @('add','--all')
+        $null=& $script:git $script:work @('commit','-q','-m','asked')
+        $declined=& $typed 'DECLINED' @('','n') @('push')
+        $declined.Exit|Should -Not -Be @('DECLINED EXIT 0')
+        $declined.Lines|Should -Contain 'Authorize Push for task push? [y/N]:'
+        $declined.Lines|Should -Contain 'task push: declined'
+        $declined.Text|Should -Match 'DevWorkflowTaskDeclined: push'
+        @(& $script:recorded).Count|Should -Be 0
+        $ended=& $typed 'ENDED' @('') @('push')
+        $ended.Exit|Should -Not -Be @('ENDED EXIT 0')
+        $ended.Lines|Should -Contain 'task push: declined'
+        @(& $script:recorded).Count|Should -Be 0
+        $pushed=& $typed 'PUSHED' @('','yes') @('push')
+        $pushed.Exit|Should -Be @('PUSHED EXIT 0') -Because $pushed.Text
+        $pushed.Lines|Should -Contain '  1 Push-Workspace.ps1 -Branch fix/keys'
+        $pushed.Lines|Should -Contain 'task push: succeeded'
+        & $script:recorded|Should -Be @('Push-Workspace.ps1: Branch=fix/keys')
+        [IO.File]::Delete($script:calls)
+        # Without a task the Host console opens the board: a task by its name, then quit.
+        $board=& $typed 'BOARD' @('check','quit') @()
+        $board.Exit|Should -Be @('BOARD EXIT 0') -Because $board.Text
+        @($board.Lines|Where-Object {$_ -clike 'Quietly flow on branch fix/keys at *'}).Count|Should -Be 2
+        @($board.Lines|Where-Object {$_ -ceq 'What next?'}).Count|Should -Be 2
+        $board.Lines|Should -Contain 'task check: succeeded'
+        & $script:recorded|Should -Be @('Invoke-WorkspaceChecks.ps1: ')
+        [IO.File]::Delete($script:calls)
+        # The Plain console, and the default one of a redirected stream, never ask: the same call is refused.
+        foreach($console in @('-Console','Plain'),@()){
+            $refused=& $script:run (@('push')+$console)
+            $refused.ExitCode|Should -Not -Be 0
+            $refused.Text|Should -Match 'WorkflowAuthorizationRequired: push needs Push'
+        }
+        @(& $script:recorded).Count|Should -Be 0
+    }
 }

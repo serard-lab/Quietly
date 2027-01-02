@@ -13,8 +13,9 @@ It teaches Core no native tool and registers no handler. It requires `Quietly`, 
 | local facts read from the repository, `Get-QuietDevWorkflowStatus` | available, read-only |
 | facts that need the network or the release tooling: `PullRequest`, `Checks`, `RunId`, `Modules`, `NextVersion` | not yet: reported as not observed |
 | running a task, `next`, a preview with `-WhatIf`: `Invoke-QuietDevWorkflow` | available |
-| the entry point of this repository, [`scripts/Invoke-DevWorkflow.ps1`](../../../../docs/scripts/Invoke-DevWorkflow.md) | available: parameters and authorizations come from its arguments |
-| the console board (`Ask`, `Show`, live output) | not yet |
+| the entry point of this repository, [`scripts/Invoke-DevWorkflow.ps1`](../../../../docs/scripts/Invoke-DevWorkflow.md) | available |
+| at a console: the views `Pending` and `Commits`, the questions of a task, the authorization, the board | available, on the `Host` console of `Quietly.Workflow` |
+| the views `Checks` and `ReleasePlan`, the `Spectre` console, the live panel of a running step | not yet |
 
 The scripts that the description names can still be run by hand: [development loop](../../../../.agents/how-to-develop.md).
 
@@ -93,7 +94,7 @@ A fact that could not be observed is `$null` and is listed in `Unobserved`, so i
 
 - `status` observes and runs nothing. `next` runs the first task that is ready as is: a task that needs an authorization, or whose condition could not be judged, is never chosen that way.
 - A named task must be on the line of the current branch and applicable. A task whose state is unknown can be named: it is the person's call, and it still stops if one of its steps reads a fact that was not observed.
-- A task that needs an authorization runs only with `-Authorize <action>`; `merge`, `release` and `tag` also need `-Typed <target>` in full. Nothing here asks: the caller passes what a person decided. With `-WhatIf` neither is needed and nothing starts.
+- A task that needs an authorization runs only with `-Authorize <action>`; `merge`, `release` and `tag` also need `-Typed <target>` in full. Without a console nothing asks: the caller passes what a person decided. With `-WhatIf` neither is needed and nothing starts.
 - `-Workspace checkout|worktree` chooses where `start` works; by default, what the `Ref` of the kind says.
 - The steps run in the repository observed, with its own `scripts/`, one process each, through the `quiet` of the runtime. `merge` and `finish` are bound to the main checkout: observed from a worktree, they take their facts there and run in the main checkout.
 - Each step logs to `.tmp/dev/<time>-<task>-<id>/<nn>-<target>.log` in the repository where it runs.
@@ -106,6 +107,26 @@ A fact that could not be observed is `$null` and is listed in `Unobserved`, so i
 | `DevWorkflowTaskBlocked` | the task is bound to the main checkout and none was found (a bare repository) |
 | `Workflow*` | what the engine refuses: a missing or unknown parameter, an unobserved fact, an authorization, a typed target |
 
+## At a console
+
+```powershell
+./scripts/Invoke-Quiet.ps1 -Companion Git, Workflow, DevWorkflow -Code {
+    param($runtime)
+    $console = New-QuietWorkflowHostConsole
+    $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task commit -Console $console    # shows, asks, runs
+    $results = Invoke-QuietDevWorkflowBoard -Runtime $runtime -Console $console           # status, a choice, its result, again
+}
+```
+
+`-Console` takes a console of [`Quietly.Workflow`](../../../Workflow/src/Quietly.Workflow/README.md#the-console). With it, a task goes through three stages before its steps:
+
+1. **Its views are shown**, on any console that shows lines. `Pending` lists the paths that a commit would take; `Commits` lists the commits ahead of the delivery branch. Each shows at most 20 entries and says how many it leaves out. Both are read-only git queries. `Checks` and `ReleasePlan` say `not observed`.
+2. **What it asks is asked**, on an interactive console: each `Ask` of the task whose parameter the caller did not give. `start` asks the kind, the name, then the workspace, whose default is the one of the kind, then the worktree folder.
+3. **Its authorization is asked**, when the caller did not give it: the steps are shown, then yes or no, or the typed target for `merge`, `release` and `tag`. The answer of the person at the console is the authorization, for that task, once. A refusal runs nothing: the run is `Declined`.
+
+A console that cannot ask changes nothing to the refusals above.
+
+`Invoke-QuietDevWorkflowBoard` repeats one round until `quit`: it observes, shows the status, and offers the tasks of the line that can be named (ready, needing an authorization, or unknown), then `refresh` and `quit`. The default choice is the next task. One task runs per choice, through `Invoke-QuietDevWorkflow` with the same console. A coded refusal is shown as `refused: <code>: ...` and the board goes on; it returns the result of every task it started. It refuses a console that cannot ask with `DevWorkflowBoardNeedsPerson`, and ends by itself after `-MaxRounds` rounds.
 ## The flow
 
 | Situation | Line | Worked on in |

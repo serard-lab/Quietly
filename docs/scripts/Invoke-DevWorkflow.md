@@ -9,7 +9,9 @@ Source file: [`Invoke-DevWorkflow.ps1`](../../scripts/Invoke-DevWorkflow.ps1)
 The entry point of the Quietly development flow. The flow itself is a description held by the [DevWorkflow module](../../src/DevWorkflow/src/Quietly.DevWorkflow/README.md): which tasks a branch kind goes through, in which order, and which of them need a person's authorization. This script loads the checkout's own build through [Invoke-Quiet](Invoke-Quiet.md), observes the repository and either prints where the flow stands or runs one task.
 
 ```powershell
-pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1                                       # status of the current branch
+pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1                                       # at a keyboard: the board; otherwise the status
+pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 status                                # status of the current branch
+pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 commit                                # at a keyboard: shows the pending paths, asks the message
 pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 next -WhatIf                          # what the next task would run
 pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 next                                  # run the first task that is ready as is
 pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 commit 'Message=Read duplicate keys'  # a task and its parameters
@@ -19,12 +21,13 @@ pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 start Kind=feature Name=pan
 
 | Option | Behavior |
 | --- | --- |
-| `Task` | `status` (default), `next`, or a task of the flow: `start`, `prepare`, `check`, `commit`, `plan`, `push`, `open`, `watch`, `merge`, `finish`, `release`, `tag`. |
+| `Task` | `status` (default, unless the board opens), `next`, or a task of the flow: `start`, `prepare`, `check`, `commit`, `plan`, `push`, `open`, `watch`, `merge`, `finish`, `release`, `tag`. |
 | `Argument` | The words after the task: its parameters as `Name=Value`. The value is everything after the first `=`. Repeat a name to give a list: `Module=Quietly Module=Quietly.Git`. |
 | `Workspace` | Where `start` works: `checkout` or `worktree`. Defaults to what the flow says for the kind of branch. |
 | `Authorize` | The action a person authorized for this call: `SwitchBranch`, `Push`, `OpenPullRequest`, `FollowCi`, `Merge`, `DeleteWorktree`, `Release` or `Tag`. |
 | `Typed` | For `merge`, `release` and `tag`: the pull request number or the version, in full. |
 | `WorkspaceRoot` | Checkout or worktree to work in. Defaults to the checkout that holds the script. |
+| `Console` | `Auto` (default), `Host` or `Plain`. `Auto` is `Host` when the input and the output are a terminal, and `Plain` otherwise. |
 | `AsObject` | Returns the result object instead of printing lines, and leaves the verdict to the caller. |
 
 Status output:
@@ -54,6 +57,14 @@ task prepare: failed
   3 not run   Build-Workspace.ps1
 ```
 
+At a keyboard (the `Host` console):
+
+- A named task shows its views, asks each parameter that it declares with `Ask` and that the command line did not give, then asks for its authorization when `-Authorize` did not give it. A choice is answered by its number or its name; an empty line takes the default, or skips an optional question.
+- Yes authorizes, for that task, once. Anything else declines: nothing runs, and the call ends with `DevWorkflowTaskDeclined`. `merge`, `release` and `tag` are authorized by typing their target in full.
+- Without a task the board opens: the status, `What next?` with the tasks that can be named, the result of the one chosen, again, until `quit`. The board reports each task itself and ends with exit code 0.
+
+A redirected stream, a script or an agent gets the `Plain` console: nothing is asked, and what is missing is refused as before. `-Console Host` reads its answers from a redirected input, one line per question.
+
 Rules of a run:
 
 - `next` never chooses a task that needs an authorization, nor one whose condition could not be judged.
@@ -73,15 +84,16 @@ Delegates the words and the verdict to [DevWorkflow.psm1](lib/DevWorkflow.md), t
 
 ## Critical review and verdict
 
-- **No prompt yet.** The description declares what to ask (`Ask`) and what to show (`Show`), but this entry point reads parameters and authorizations from its arguments only. The console board is not written.
+- **A plain console.** The `Host` console is numbered choices and typed lines: no arrow keys, no panel while a step runs. The steps of a task print their result when the task ends, not while it runs.
+- **The board decides nothing.** It offers what the status allows and runs one task per choice. `Auto` opens it only when both streams are a terminal, so a script that forgets to name a task gets the status, never a question.
 - **Five facts are not observed.** `PullRequest`, `Checks`, `RunId`, `Modules` and `NextVersion` need the network or the release tooling. `open` and `watch` are reported `unknown` and can be named explicitly; `merge` is refused, because its steps read the pull request.
 - **`-Authorize` is a statement, not a proof.** The script cannot know that a person authorized the action; it only refuses to run without the statement. [Conduct](../../.agents/conduct.md) still decides what an agent may state.
 - **Values are text.** A `Name=Value` word gives text, or a list of text. The script that receives it converts it.
 - **A word cannot be written `-Name value`.** PowerShell would bind it to this script. The `Name=Value` form also survives `pwsh -File`, which passes no list and no table.
 
-Tests: `test/scripts/integration/entrypoints/Invoke-DevWorkflow.Tests.ps1` runs the script in a child process on a fixture repository whose scripts are recording stand-ins: status and proof that it writes nothing, the `-WhatIf` preview, a task and its log, values passed intact, the failure of a step, the authorization, and `-AsObject`. The words and the verdict are covered by `test/scripts/unit/lib/DevWorkflow.Tests.ps1`; the flow, by the `Workflow` and `DevWorkflow` suites.
+Tests: `test/scripts/integration/entrypoints/Invoke-DevWorkflow.Tests.ps1` runs the script in a child process on a fixture repository whose scripts are recording stand-ins: status and proof that it writes nothing, the `-WhatIf` preview, a task and its log, values passed intact, the failure of a step, the authorization, `-AsObject`, and the `Host` console fed with typed lines: a question answered, an authorization given and declined, the board. The words and the verdict are covered by `test/scripts/unit/lib/DevWorkflow.Tests.ps1`; the flow, by the `Workflow` and `DevWorkflow` suites.
 
-Verdict: fit for running the flow from a command line or an agent; not yet the interactive board.
+Verdict: fit for running the flow from a command line, an agent or a keyboard; the rich console is still to come.
 
 <!-- script-contract:begin -->
 ## Execution contract

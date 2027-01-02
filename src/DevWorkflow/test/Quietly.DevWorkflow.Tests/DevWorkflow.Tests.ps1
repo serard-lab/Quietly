@@ -79,6 +79,67 @@ function New-QuietDevWorkflowTestRuntime {
     New-QuietWorkflowRuntime -Quiet $double
 }
 
+function New-QuietDevWorkflowTestRepository {
+    <#
+    .SYNOPSIS
+    Builds a fixture repository on branch fix/keys, cloned from a seed whose scripts are recording stand-ins.
+    .DESCRIPTION
+    Each stand-in has the name and the parameters of a script that the flow runs; it appends its call to
+    calls.log beside the repositories, and fails when a file fail-<script> stands there.
+    .PARAMETER Runtime
+    Runtime object whose quiet runs git.
+    .PARAMETER RootDirectory
+    Directory owned by the test run.
+    .PARAMETER WorkspaceRoot
+    Quietly checkout whose scripts are imitated.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Runtime, [Parameter(Mandatory)][string]$RootDirectory, [Parameter(Mandatory)][string]$WorkspaceRoot)
+    $root = [IO.Path]::Combine($RootDirectory, 'run-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $seed = [IO.Path]::Combine($root, 'seed')
+    $work = [IO.Path]::Combine($root, 'work')
+    $calls = [IO.Path]::Combine($root, 'calls.log')
+    $standIns = [IO.Path]::Combine($seed, 'scripts')
+    [void][IO.Directory]::CreateDirectory($standIns)
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    # Stand-ins for the scripts that the flow runs: the same names and parameters, and a body that only
+    # records the call beside the repositories, and fails when a marker asks for it.
+    $flow = Get-QuietDevWorkflow -WorkspaceRoot $WorkspaceRoot
+    $common = [Management.Automation.PSCmdlet]::CommonParameters + [Management.Automation.PSCmdlet]::OptionalCommonParameters
+    $targets = @($flow.Tasks.Values | ForEach-Object { $_.Steps } | Where-Object { $_.Keyword -ceq 'Run' } | ForEach-Object { $_.Target } | Select-Object -Unique)
+    if ($targets.Count -lt 10) { throw 'The scripts that the flow runs could not be listed.' }
+    foreach ($target in $targets) {
+        $real = Get-Command -Name ([IO.Path]::Combine($WorkspaceRoot, 'scripts', $target)) -ErrorAction Stop
+        $parameters = @($real.Parameters.Values | Where-Object { $_.Name -cnotin $common } | ForEach-Object { $(if ($_.SwitchParameter) { '[switch]' } else { '[object]' }) + '$' + $_.Name })
+        $lines = @(
+            '[CmdletBinding(SupportsShouldProcess)]'
+            'param(' + ($parameters -join ', ') + ')'
+            'if (!$PSCmdlet.ShouldProcess(''stand-in'', ''Record the call'')) { return }'
+            '$standIn = [IO.Path]::GetFileName($PSCommandPath)'
+            '$standInRoot = ''' + $root.Replace("'", "''") + ''''
+            '$standInCall = $standIn + '' in '' + [IO.Path]::GetFileName((Get-Location).ProviderPath) + '': '' + (($PSBoundParameters.GetEnumerator() | Sort-Object Key | ForEach-Object { $_.Key + ''='' + ($_.Value -join '','') }) -join ''; '')'
+            '[IO.File]::AppendAllText([IO.Path]::Combine($standInRoot, ''calls.log''), $standInCall + "`n")'
+            '''ran '' + $standInCall'
+            'if ([IO.File]::Exists([IO.Path]::Combine($standInRoot, ''fail-'' + $standIn))) { ''stopping as asked''; exit 4 }'
+        )
+        [IO.File]::WriteAllText([IO.Path]::Combine($standIns, $target), ($lines -join "`n") + "`n", $utf8)
+    }
+    [IO.File]::WriteAllText([IO.Path]::Combine($seed, '.gitignore'), ".tmp/`n", $utf8)
+    $git = {
+        param([string]$Directory, [string[]]$Arguments)
+        $fixed = @('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false')
+        $native = Invoke-QuietWorkflowNative -Runtime $runtime -FilePath git -ArgumentList ($fixed + $Arguments) -WorkingDirectory $Directory
+        if (!$native.Succeeded) { throw ('Fixture git {0} failed: {1}' -f ($Arguments -join ' '), (($native.Lines | Select-Object -Last 3 | ForEach-Object { $_.Text }) -join ' / ')) }
+    }
+    & $git $seed @('init', '--quiet')
+    & $git $seed @('symbolic-ref', 'HEAD', 'refs/heads/develop')
+    & $git $seed @('add', '--all')
+    & $git $seed @('commit', '--quiet', '-m', 'seed')
+    & $git $root @('clone', '--quiet', $seed, $work)
+    & $git $work @('checkout', '--quiet', '-b', 'fix/keys')
+    @{ Root = $root; Seed = $seed; Work = $work; Calls = $calls; Git = $git.GetNewClosure(); Utf8 = $utf8 }
+}
+
 function Get-QuietDevWorkflowCases {
     <#
     .SYNOPSIS
@@ -651,51 +712,15 @@ function Get-QuietDevWorkflowCases {
 
     $cases['a task runs where the repository stands, with its authorization, and a preview runs nothing'] = {
         $runtime = New-QuietWorkflowRuntime
-        $root = [IO.Path]::Combine($RootDirectory, 'run-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-        $seed = [IO.Path]::Combine($root, 'seed')
-        $work = [IO.Path]::Combine($root, 'work')
-        $calls = [IO.Path]::Combine($root, 'calls.log')
-        $standIns = [IO.Path]::Combine($seed, 'scripts')
-        [void][IO.Directory]::CreateDirectory($standIns)
-        $utf8 = [Text.UTF8Encoding]::new($false)
-        # Stand-ins for the scripts that the flow runs: the same names and parameters, and a body that only
-        # records the call beside the repositories, and fails when a marker asks for it.
-        $flow = Get-QuietDevWorkflow -WorkspaceRoot $WorkspaceRoot
-        $common = [Management.Automation.PSCmdlet]::CommonParameters + [Management.Automation.PSCmdlet]::OptionalCommonParameters
-        $targets = @($flow.Tasks.Values | ForEach-Object { $_.Steps } | Where-Object { $_.Keyword -ceq 'Run' } | ForEach-Object { $_.Target } | Select-Object -Unique)
-        if ($targets.Count -lt 10) { throw 'The scripts that the flow runs could not be listed.' }
-        foreach ($target in $targets) {
-            $real = Get-Command -Name ([IO.Path]::Combine($WorkspaceRoot, 'scripts', $target)) -ErrorAction Stop
-            $parameters = @($real.Parameters.Values | Where-Object { $_.Name -cnotin $common } | ForEach-Object { $(if ($_.SwitchParameter) { '[switch]' } else { '[object]' }) + '$' + $_.Name })
-            $lines = @(
-                '[CmdletBinding(SupportsShouldProcess)]'
-                'param(' + ($parameters -join ', ') + ')'
-                'if (!$PSCmdlet.ShouldProcess(''stand-in'', ''Record the call'')) { return }'
-                '$standIn = [IO.Path]::GetFileName($PSCommandPath)'
-                '$standInRoot = ''' + $root.Replace("'", "''") + ''''
-                '$standInCall = $standIn + '' in '' + [IO.Path]::GetFileName((Get-Location).ProviderPath) + '': '' + (($PSBoundParameters.GetEnumerator() | Sort-Object Key | ForEach-Object { $_.Key + ''='' + ($_.Value -join '','') }) -join ''; '')'
-                '[IO.File]::AppendAllText([IO.Path]::Combine($standInRoot, ''calls.log''), $standInCall + "`n")'
-                '''ran '' + $standInCall'
-                'if ([IO.File]::Exists([IO.Path]::Combine($standInRoot, ''fail-'' + $standIn))) { ''stopping as asked''; exit 4 }'
-            )
-            [IO.File]::WriteAllText([IO.Path]::Combine($standIns, $target), ($lines -join "`n") + "`n", $utf8)
-        }
-        [IO.File]::WriteAllText([IO.Path]::Combine($seed, '.gitignore'), ".tmp/`n", $utf8)
-        $git = {
-            param([string]$Directory, [string[]]$Arguments)
-            $fixed = @('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false')
-            $native = Invoke-QuietWorkflowNative -Runtime $runtime -FilePath git -ArgumentList ($fixed + $Arguments) -WorkingDirectory $Directory
-            if (!$native.Succeeded) { throw ('Fixture git {0} failed: {1}' -f ($Arguments -join ' '), (($native.Lines | Select-Object -Last 3 | ForEach-Object { $_.Text }) -join ' / ')) }
-        }
+        $fixture = New-QuietDevWorkflowTestRepository -Runtime $runtime -RootDirectory $RootDirectory -WorkspaceRoot $WorkspaceRoot
+        $root = $fixture.Root
+        $work = $fixture.Work
+        $calls = $fixture.Calls
+        $git = $fixture.Git
+        $utf8 = $fixture.Utf8
         $recorded = { if ([IO.File]::Exists($calls)) { @([IO.File]::ReadAllLines($calls)) } else { @() } }
         $refusal = { param([hashtable]$Call) try { $null = Invoke-QuietDevWorkflow -Runtime $runtime @Call; $null } catch { $_.Exception.Message } }
         $steps = { param($result) $result.Run.State + '>' + (($result.Run.Steps | ForEach-Object { $_.Target + '=' + $_.State }) -join ',') }
-        & $git $seed @('init', '--quiet')
-        & $git $seed @('symbolic-ref', 'HEAD', 'refs/heads/develop')
-        & $git $seed @('add', '--all')
-        & $git $seed @('commit', '--quiet', '-m', 'seed')
-        & $git $root @('clone', '--quiet', $seed, $work)
-        & $git $work @('checkout', '--quiet', '-b', 'fix/keys')
 
         # status runs nothing; a preview of the next task names its steps, needs nothing and starts nothing.
         $result = Invoke-QuietDevWorkflow -Runtime $runtime -WorkspaceRoot $work
@@ -804,6 +829,107 @@ function Get-QuietDevWorkflowCases {
         $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task finish -WorkspaceRoot $board -Authorize DeleteWorktree
         Assert-QuietDevWorkflowEqual (& $steps $result) 'Failed>git=Failed' 'finish of a worktree with uncommitted work'
         if (![IO.File]::Exists([IO.Path]::Combine($board, 'draft.txt'))) { throw 'Uncommitted work survives a refused finish.' }
+    }
+
+    $cases['at a console a task shows its views, asks what is missing and takes the answer as its authorization; the board runs one task per choice'] = {
+        $runtime = New-QuietWorkflowRuntime
+        $fixture = New-QuietDevWorkflowTestRepository -Runtime $runtime -RootDirectory $RootDirectory -WorkspaceRoot $WorkspaceRoot
+        $work = $fixture.Work
+        $calls = $fixture.Calls
+        $recorded = { if ([IO.File]::Exists($calls)) { @([IO.File]::ReadAllLines($calls)) } else { @() } }
+        $asked = { param($console) @($console.State.Requests | ForEach-Object { '{0}:{1}:{2}:{3}:{4}' -f $_.Kind, $_.Name, ($_.Choices -join ','), $_.Example, $_.Optional }) }
+        $steps = { param($result) $result.Run.State + '>' + (($result.Run.Steps | ForEach-Object { $_.Target + '=' + $_.State }) -join ',') }
+        [IO.File]::WriteAllText([IO.Path]::Combine($work, 'keys.txt'), "keys`n", $fixture.Utf8)
+
+        # commit: the pending paths are shown, then the message is asked, then the script receives it.
+        $console = New-QuietWorkflowScriptedConsole -Answer 'Typed at the console'
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task commit -WorkspaceRoot $work -Console $console
+        Assert-QuietDevWorkflowEqual (& $steps $result) 'Succeeded>Commit-Workspace.ps1=Succeeded' 'commit asked at the console'
+        Assert-QuietDevWorkflowEqual (& $recorded) @('Commit-Workspace.ps1 in work: Message=Typed at the console') 'call of commit'
+        Assert-QuietDevWorkflowEqual @($console.State.Requests | ForEach-Object { $_.Kind + ':' + $_.Name + ':' + $_.Title }) @('Text:Message:Commit message: the resulting behaviour') 'what commit asks'
+        Assert-QuietDevWorkflowEqual @($console.State.Notes) @('pending paths: 1', '  ?? keys.txt') 'the view of commit'
+        [IO.File]::Delete($calls)
+        # A value the caller gave is not asked; a console that cannot ask still shows the view, and the refusal stands.
+        $console = New-QuietWorkflowScriptedConsole
+        $null = Invoke-QuietDevWorkflow -Runtime $runtime -Task commit -Parameter @{ Message = 'given' } -WorkspaceRoot $work -Console $console
+        Assert-QuietDevWorkflowEqual ((& $recorded) -join '/') 'Commit-Workspace.ps1 in work: Message=given' 'commit with a given message'
+        Assert-QuietDevWorkflowEqual $console.State.Requests.Count 0 'questions when the message is given'
+        [IO.File]::Delete($calls)
+        $shown = [Collections.Generic.List[string]]::new()
+        $plain = New-QuietWorkflowPlainConsole -Note { param($line) $shown.Add($line) }.GetNewClosure()
+        $refused = $null
+        try { $null = Invoke-QuietDevWorkflow -Runtime $runtime -Task commit -WorkspaceRoot $work -Console $plain } catch { $refused = $_.Exception.Message }
+        Assert-QuietDevWorkflowEqual $refused 'WorkflowParameterMissing: commit needs Message' 'commit on a console that cannot ask'
+        Assert-QuietDevWorkflowEqual @($shown) @('pending paths: 1', '  ?? keys.txt') 'the view on a console that cannot ask'
+        foreach ($index in 1..3) { [IO.File]::WriteAllText([IO.Path]::Combine($work, "more-$index.txt"), 'x') }
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual @(Get-QuietDevWorkflowView -Runtime $runtime -Status $status -Name Pending -Limit 2) @('pending paths: 4', '  ?? keys.txt', '  ?? more-1.txt', '  ... and 2 more') 'a view is bounded and says what it leaves out'
+        Assert-QuietDevWorkflowEqual @('Checks', 'ReleasePlan' | ForEach-Object { Get-QuietDevWorkflowView -Runtime $runtime -Status $status -Name $_ }) @('checks: not observed', 'release plan: not observed') 'views of facts that are not observed'
+        $refused = $null
+        try { $null = Get-QuietDevWorkflowView -Runtime $runtime -Status $status -Name pending } catch { $refused = $_.Exception.Message }
+        Assert-QuietDevWorkflowEqual $refused 'DevWorkflowViewUnknown: pending' 'an unknown view'
+        foreach ($index in 1..3) { [IO.File]::Delete([IO.Path]::Combine($work, "more-$index.txt")) }
+
+        # push: the commits ahead are shown, the optional file is asked, and the answer of the person is the authorization.
+        & $fixture.Git $work @('add', '--all')
+        & $fixture.Git $work @('commit', '--quiet', '-m', 'keys')
+        $logs = { @([IO.Directory]::GetDirectories([IO.Path]::Combine($work, '.tmp', 'dev'))).Count }
+        $before = & $logs
+        $console = New-QuietWorkflowScriptedConsole -Answer '', $false
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task push -WorkspaceRoot $work -Console $console
+        Assert-QuietDevWorkflowEqual (& $steps $result) 'Declined>Push-Workspace.ps1=Declined' 'push declined at the console'
+        Assert-QuietDevWorkflowEqual @(& $recorded).Count 0 'calls of a declined push'
+        Assert-QuietDevWorkflowEqual (& $asked $console) @('Text:CommentFile::artifacts/*.md:True', 'Confirm:Push:::False') 'what push asks'
+        $notes = @($console.State.Notes)
+        if ($notes[0] -cne 'commits ahead: 1' -or $notes[1] -cnotmatch '\A  [0-9a-f]{7,} keys\z') { throw ('push shows the commits ahead: ' + ($notes -join ' / ')) }
+        Assert-QuietDevWorkflowEqual @($notes | Select-Object -Skip 2) @(('task push would run in ' + $result.Status.WorkspaceRoot + ':'), '  1 Push-Workspace.ps1 -Branch fix/keys') 'the steps shown before the question'
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowRun -Result $result) @('task push: declined', '  1 declined  Push-Workspace.ps1 -Branch fix/keys') 'lines of a declined run'
+        Assert-QuietDevWorkflowEqual (& $logs) $before 'log folders after a declined task'
+        # A file that matches the pattern is offered; yes authorizes, once.
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($work, 'artifacts'))
+        [IO.File]::WriteAllText([IO.Path]::Combine($work, 'artifacts', 'note.md'), "note`n", $fixture.Utf8)
+        $console = New-QuietWorkflowScriptedConsole -Answer 'artifacts/note.md', $true
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task push -WorkspaceRoot $work -Console $console
+        Assert-QuietDevWorkflowEqual (& $steps $result) 'Succeeded>Push-Workspace.ps1=Succeeded' 'push authorized at the console'
+        Assert-QuietDevWorkflowEqual (& $recorded) @('Push-Workspace.ps1 in work: Branch=fix/keys; PrCommentBodyFile=artifacts/note.md') 'call of push'
+        Assert-QuietDevWorkflowEqual (& $asked $console)[0] 'Select:CommentFile:artifacts/note.md::True' 'a file that matches is offered'
+        [IO.File]::Delete($calls)
+        $console = New-QuietWorkflowScriptedConsole -Answer $null
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task push -WorkspaceRoot $work -Console $console -Authorize Push
+        Assert-QuietDevWorkflowEqual ((& $recorded) -join '/') 'Push-Workspace.ps1 in work: Branch=fix/keys' 'push authorized by the caller'
+        Assert-QuietDevWorkflowEqual $console.State.Requests.Count 1 'an authorization the caller gave is not asked'
+        [IO.File]::Delete($calls)
+        # A preview asks for the parameters, never for the authorization.
+        $console = New-QuietWorkflowScriptedConsole -Answer $null
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task push -WorkspaceRoot $work -Console $console -WhatIf
+        Assert-QuietDevWorkflowEqual ((& $steps $result) + '|' + $console.State.Requests.Count + '|' + @(& $recorded).Count) 'Planned>Push-Workspace.ps1=Planned|1|0' 'a preview at the console'
+
+        # The board: the status, a choice, the task, again. The default choice is the next task.
+        $console = New-QuietWorkflowScriptedConsole -Answer $null, 'merge', 'refresh', 'quit'
+        $results = @(Invoke-QuietDevWorkflowBoard -Runtime $runtime -Console $console -WorkspaceRoot $work)
+        Assert-QuietDevWorkflowEqual @($results | ForEach-Object { $_.Task + '=' + $_.Run.State }) @('prepare=Succeeded') 'tasks started from the board'
+        Assert-QuietDevWorkflowEqual (& $recorded) @('Initialize-Workspace.ps1 in work: Restore=True', 'Initialize-TestTools.ps1 in work: ', 'Build-Workspace.ps1 in work: ') 'calls of the task chosen by default'
+        $menus = @($console.State.Requests)
+        Assert-QuietDevWorkflowEqual @($menus | ForEach-Object { $_.Kind + ':' + $_.Name + ':' + $_.Title + ':' + $_.Default }) @(1..4 | ForEach-Object { 'Select:Task:What next?:prepare' }) 'the menu of each round'
+        foreach ($name in 'start', 'prepare', 'check', 'push', 'merge', 'refresh', 'quit') { if ($menus[0].Choices -cnotcontains $name) { throw ('The menu offers ' + $name + ': ' + ($menus[0].Choices -join ',')) } }
+        if ($menus[0].Choices -ccontains 'finish' -or $menus[0].Choices -ccontains 'release') { throw ('The menu offers only what can be named here: ' + ($menus[0].Choices -join ',')) }
+        Assert-QuietDevWorkflowEqual ($menus[0].Choices[-2] + '|' + $menus[0].Choices[-1] + '|' + $menus[0].Labels['prepare']) 'refresh|quit|Restore resources, test tools and binaries.' 'the end of the menu and a label'
+        $notes = @($console.State.Notes)
+        Assert-QuietDevWorkflowEqual @($notes | Where-Object { $_ -clike 'Quietly flow on branch fix/keys at *' }).Count 4 'the status is shown at each round'
+        foreach ($line in 'task prepare: succeeded', 'checks: not observed', 'refused: WorkflowFactNotObserved: task merge reads PullRequest') {
+            if ($notes -cnotcontains $line) { throw ('The board shows <' + $line + '>: ' + ($notes -join ' / ')) }
+        }
+        [IO.File]::Delete($calls)
+        # A preview of the board starts nothing; a console that cannot ask has no board; the rounds are bounded.
+        $console = New-QuietWorkflowScriptedConsole -Answer 'check', 'quit'
+        $results = @(Invoke-QuietDevWorkflowBoard -Runtime $runtime -Console $console -WorkspaceRoot $work -WhatIf)
+        Assert-QuietDevWorkflowEqual (@($results | ForEach-Object { $_.Task + '=' + $_.Run.State }) + @(& $recorded).Count) @('check=Planned', 0) 'a preview of the board'
+        $refused = $null
+        try { $null = Invoke-QuietDevWorkflowBoard -Runtime $runtime -Console (New-QuietWorkflowPlainConsole) -WorkspaceRoot $work } catch { $refused = $_.Exception.Message }
+        Assert-QuietDevWorkflowEqual $refused 'DevWorkflowBoardNeedsPerson: the board asks, and this console cannot.' 'the board without a person'
+        $console = New-QuietWorkflowScriptedConsole -Answer 'refresh', 'refresh', 'refresh'
+        $results = @(Invoke-QuietDevWorkflowBoard -Runtime $runtime -Console $console -WorkspaceRoot $work -MaxRounds 2)
+        Assert-QuietDevWorkflowEqual ($results.Count.ToString() + '|' + $console.State.Requests.Count) '0|2' 'the rounds of the board are bounded'
     }
 
     $cases['the Git keyword expands to a git call'] = {

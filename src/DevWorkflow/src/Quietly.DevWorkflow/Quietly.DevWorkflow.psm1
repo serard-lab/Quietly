@@ -400,6 +400,10 @@ function Invoke-QuietDevWorkflow {
     What the person typed for a task with a typed target.
     .PARAMETER WorkspaceRoot
     Repository to work in. Defaults to Bootstrap.WorkspaceRoot.
+    .PARAMETER Console
+    Console of the person at the keyboard. The views of the task are shown on it. When it is interactive,
+    what the task asks and the caller did not give is asked there, and so is a missing authorization:
+    the answer of the person is the authorization, for that task, once.
     .PARAMETER OnStep
     Block called with each step report as it changes state.
     .PARAMETER OnLine
@@ -414,6 +418,7 @@ function Invoke-QuietDevWorkflow {
         [AllowEmptyCollection()][string[]]$Authorize = @(),
         [string]$Typed,
         [string]$WorkspaceRoot,
+        [AllowNull()][object]$Console,
         [scriptblock]$OnStep,
         [scriptblock]$OnLine
     )
@@ -435,12 +440,25 @@ function Invoke-QuietDevWorkflow {
     if ($entry[0].State -ceq 'Blocked') { throw ('DevWorkflowTaskBlocked: {0} {1}, and no main checkout was found.' -f $name, $entry[0].Reason) }
     $resolution = @{ Flow = $status.Flow; Fact = $status.Fact; FlowData = $status.FlowData; UnobservedFact = $status.Unobserved }
     $route = Resolve-QuietWorkflowRoute @resolution
-    $plan = Resolve-QuietWorkflowTask @resolution -Task $name -Route $route -Parameter $Parameter -Variant $Workspace
     # A task bound to the main checkout runs there, its scripts included, whichever worktree was observed.
     $root = if ($status.Flow.Tasks[$name].From -ceq 'main') { $status.MainRoot } else { $status.WorkspaceRoot }
+    $given = $Parameter
+    $variant = $Workspace
+    if ($null -ne $Console) {
+        # The views of the task come first: they are what the person reads before answering.
+        foreach ($view in @($status.Flow.Tasks[$name].Steps | Where-Object { $_.Keyword -ceq 'Show' } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)) {
+            Write-QuietWorkflowNote -Console $Console -Line @(Get-QuietDevWorkflowView -Runtime $Runtime -Status $status -Name $view)
+        }
+        if ($Console.Interactive) {
+            $answers = Request-QuietWorkflowTaskInput -Console $Console -Flow $status.Flow -Task $name -Fact $status.Fact -Route $route -Parameter $Parameter -Variant $Workspace -FlowData $status.FlowData -WorkingDirectory $root
+            $given = $answers.Values
+            $variant = $answers.Variant
+        }
+    }
+    $plan = Resolve-QuietWorkflowTask @resolution -Task $name -Route $route -Parameter $given -Variant $variant
     $scripts = [IO.Path]::Combine($root, 'scripts')
     $run = @{
-        Runtime = $Runtime; Plan = $plan; WorkingDirectory = $root; Authorize = $Authorize; Typed = $Typed
+        Runtime = $Runtime; Plan = $plan; WorkingDirectory = $root; Authorize = $Authorize; Typed = $Typed; Console = $Console
         LogDirectory = [IO.Path]::Combine($root, '.tmp', 'dev',('{0:yyyyMMdd-HHmmss}-{1}-{2}' -f [datetime]::UtcNow, $name, [guid]::NewGuid().ToString('N').Substring(0, 6)))
     }
     if ([IO.Directory]::Exists($scripts)) { $run['ScriptRoot'] = $scripts }
@@ -449,6 +467,110 @@ function Invoke-QuietDevWorkflow {
     # The preference does not cross into another module by itself: the preview is passed on.
     $result = Invoke-QuietWorkflowPlan @run -WhatIf:$WhatIfPreference
     [pscustomobject]@{ Task = $name; Status = $status; Plan = $plan; Run = $result }
+}
+
+function Get-QuietDevWorkflowView {
+    <#
+    .SYNOPSIS
+    Renders one view of the flow as plain lines: what a person reads before a task runs.
+    .DESCRIPTION
+    Pending lists the paths that a commit would take, and Commits the commits ahead of the delivery branch;
+    both are read from the repository, read-only, and show at most Limit entries, saying how many are left
+    out. A view whose facts are not observed says so and shows nothing else.
+    .PARAMETER Runtime
+    Runtime object carrying Bootstrap.Quiet.
+    .PARAMETER Status
+    Result of Get-QuietDevWorkflowStatus.
+    .PARAMETER Name
+    Pending, Commits, Checks or ReleasePlan.
+    .PARAMETER Limit
+    Number of entries shown.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Runtime,
+        [Parameter(Mandatory)][object]$Status,
+        [Parameter(Mandatory)][string]$Name,
+        [ValidateRange(1, 500)][int]$Limit = 20
+    )
+    $bounded = {
+        param($title, $entries)
+        $all = @($entries)
+        '{0}: {1}' -f $title, $all.Count
+        foreach ($entry in @($all | Select-Object -First $Limit)) { '  ' + $entry }
+        if ($all.Count -gt $Limit) { '  ... and {0} more' -f ($all.Count - $Limit) }
+    }
+    switch -CaseSensitive ($Name) {
+        'Pending' {
+            $lines = (Invoke-QuietDevWorkflowGit -Runtime $Runtime -WorkingDirectory $Status.WorkspaceRoot -ArgumentList '--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all').Lines
+            return & $bounded 'pending paths' @($lines | Where-Object { $_ })
+        }
+        'Commits' {
+            if (!$Status.Fact.Base -or !$Status.Fact.Head) { return 'commits ahead: not observed' }
+            $lines = (Invoke-QuietDevWorkflowGit -Runtime $Runtime -WorkingDirectory $Status.WorkspaceRoot -ArgumentList 'log', '--format=%h %s', ($Status.Fact.Base + '..' + $Status.Fact.Head)).Lines
+            return & $bounded 'commits ahead' @($lines | Where-Object { $_ })
+        }
+        'Checks' { return 'checks: not observed' }
+        'ReleasePlan' { return 'release plan: not observed' }
+        default { throw ('DevWorkflowViewUnknown: ' + $Name) }
+    }
+}
+
+function Invoke-QuietDevWorkflowBoard {
+    <#
+    .SYNOPSIS
+    Runs the board of the Quietly flow on a console: the status, a task chosen by the person, its result, again.
+    .DESCRIPTION
+    Each round observes the repository, shows its status and offers the tasks of the line that can be named:
+    those that are ready, that need an authorization, or whose condition could not be judged. The chosen
+    task runs once, through Invoke-QuietDevWorkflow with the same console, so its questions and its
+    authorization are asked there. A task that is refused or that fails is reported, and the board goes on.
+    "refresh" observes again; "quit" ends the board. Returns the result of every task that was started.
+    .PARAMETER Runtime
+    Runtime object carrying Bootstrap.Quiet, and the workspace when none is given.
+    .PARAMETER Console
+    Interactive console.
+    .PARAMETER WorkspaceRoot
+    Repository to work in. Defaults to Bootstrap.WorkspaceRoot.
+    .PARAMETER MaxRounds
+    Number of rounds after which the board ends by itself.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)][object]$Runtime,
+        [Parameter(Mandatory)][object]$Console,
+        [string]$WorkspaceRoot,
+        [ValidateRange(1, 10000)][int]$MaxRounds = 1000
+    )
+    if (!$Console.Interactive) { throw 'DevWorkflowBoardNeedsPerson: the board asks, and this console cannot.' }
+    $results = [Collections.Generic.List[object]]::new()
+    for ($round = 1; $round -le $MaxRounds; $round++) {
+        $status = Get-QuietDevWorkflowStatus -Runtime $Runtime -WorkspaceRoot $WorkspaceRoot
+        Write-QuietWorkflowNote -Console $Console -Line @(Format-QuietDevWorkflowStatus -Status $status)
+        $labels = [ordered]@{}
+        foreach ($task in $status.State.Tasks) {
+            if ($task.State -cnotin @('Ready', 'NeedsAuthorization', 'Unknown')) { continue }
+            $labels[[string]$task.Name] = [string]$task.Help
+        }
+        $labels['refresh'] = 'Observe the repository again.'
+        $labels['quit'] = 'Leave the board.'
+        $default = if ($status.State.Next) { [string]$status.State.Next } else { 'quit' }
+        $chosen = (Read-QuietWorkflowAnswer -Console $Console -Request (New-QuietWorkflowRequest -Kind Select -Name Task -Title 'What next?' -Choice @($labels.Keys) -Label $labels -Default $default)).Value
+        if ($chosen -ceq 'quit') { break }
+        if ($chosen -ceq 'refresh') { continue }
+        try {
+            # The preference does not cross into another module by itself: the preview is passed on.
+            $result = Invoke-QuietDevWorkflow -Runtime $Runtime -Task $chosen -WorkspaceRoot $status.WorkspaceRoot -Console $Console -WhatIf:$WhatIfPreference
+            $results.Add($result)
+            Write-QuietWorkflowNote -Console $Console -Line @(Format-QuietDevWorkflowRun -Result $result)
+        } catch {
+            $message = [string]$_.Exception.Message
+            # A coded refusal is an answer of the flow; anything else is a fault of the board and stops it.
+            if ($message -cnotmatch '\A[A-Z][A-Za-z0-9]+: ') { throw }
+            Write-QuietWorkflowNote -Console $Console -Line ('refused: ' + $message)
+        }
+    }
+    $results.ToArray()
 }
 
 function Format-QuietDevWorkflowRun {
@@ -516,4 +638,4 @@ function Format-QuietDevWorkflowStatus {
     if ($core.Count) { 'build: {0} {1} ({2})' -f $core[0].Name, $core[0].Version, $Status.Build.Source }
 }
 
-Export-ModuleMember -Function 'Get-QuietDevWorkflowDefinition','Get-QuietDevWorkflow','Get-QuietDevWorkflowFlowData','ConvertFrom-QuietDevWorkflowGitStatus','Get-QuietDevWorkflowFact','Get-QuietDevWorkflowStatus','Format-QuietDevWorkflowStatus','Invoke-QuietDevWorkflow','Format-QuietDevWorkflowRun' -Alias @() -Cmdlet @() -Variable @()
+Export-ModuleMember -Function 'Get-QuietDevWorkflowDefinition','Get-QuietDevWorkflow','Get-QuietDevWorkflowFlowData','ConvertFrom-QuietDevWorkflowGitStatus','Get-QuietDevWorkflowFact','Get-QuietDevWorkflowStatus','Format-QuietDevWorkflowStatus','Invoke-QuietDevWorkflow','Format-QuietDevWorkflowRun','Get-QuietDevWorkflowView','Invoke-QuietDevWorkflowBoard' -Alias @() -Cmdlet @() -Variable @()

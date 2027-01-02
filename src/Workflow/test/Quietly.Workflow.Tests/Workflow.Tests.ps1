@@ -914,5 +914,338 @@ Flow Inputs -Remote origin {
         if (@($result.Steps[0].Tail | Where-Object { $_ -clike 'NAME=*' }).Count) { throw 'A script previewed with -WhatIf wrote its values.' }
     }
 
+    $cases['an answer is judged by the engine, whatever the console: default, choice, refusal, and a console that cannot ask'] = {
+        $ask = {
+            param($request, $answers, [int]$Attempts = 1)
+            $console = New-QuietWorkflowScriptedConsole -Answer $answers
+            $refused = $null
+            $answer = $null
+            try { $answer = Read-QuietWorkflowAnswer -Console $console -Request (New-QuietWorkflowRequest @request) -Attempts $Attempts } catch { $refused = $_.Exception.Message }
+            @{ Answer = $answer; Refused = $refused; Console = $console }
+        }
+        $select = @{ Kind = 'Select'; Name = 'Pick'; Choice = @('alpha', 'Beta', 'gamma') }
+        $many = @{ Kind = 'SelectMany'; Name = 'Picks'; Choice = @('alpha', 'Beta', 'gamma') }
+        $text = @{ Kind = 'Text'; Name = 'Word' }
+        $confirm = @{ Kind = 'Confirm'; Name = 'Sure' }
+        $table = @(
+            @{ Request = $select; Answer = 'gamma'; Expected = 'True:gamma' }
+            @{ Request = $select; Answer = 'beta'; Expected = 'True:Beta' }
+            @{ Request = $select + @{ Default = 'alpha' }; Answer = $null; Expected = 'True:alpha' }
+            @{ Request = $select + @{ Default = 'alpha' }; Answer = ''; Expected = 'True:alpha' }
+            @{ Request = $select + @{ Optional = $true }; Answer = $null; Expected = 'False:' }
+            @{ Request = $select; Answer = $null; Refused = 'WorkflowAnswerInvalid: Pick: an answer is needed.' }
+            @{ Request = $select; Answer = 'delta'; Refused = 'WorkflowAnswerInvalid: Pick: <delta> is not one of the choices.' }
+            @{ Request = $select; Answer = @('alpha', 'gamma'); Refused = 'WorkflowAnswerInvalid: Pick: one choice is expected.' }
+            @{ Request = $many; Answer = @('gamma', 'ALPHA', 'gamma'); Expected = 'True:gamma|alpha' }
+            @{ Request = $many; Answer = 'Beta'; Expected = 'True:Beta' }
+            @{ Request = $many + @{ Default = @('Beta', 'gamma') }; Answer = $null; Expected = 'True:Beta|gamma' }
+            @{ Request = $many + @{ Optional = $true }; Answer = @(); Expected = 'False:' }
+            @{ Request = $many; Answer = @('alpha', 'nope'); Refused = 'WorkflowAnswerInvalid: Picks: <nope> is not one of the choices.' }
+            @{ Request = $text; Answer = ' kept as typed '; Expected = 'True: kept as typed ' }
+            @{ Request = $text + @{ Default = 'fallback' }; Answer = ''; Expected = 'True:fallback' }
+            @{ Request = $text + @{ Optional = $true }; Answer = ''; Expected = 'False:' }
+            @{ Request = $text; Answer = ''; Refused = 'WorkflowAnswerInvalid: Word: an answer is needed.' }
+            @{ Request = $text; Answer = @('two', 'texts'); Refused = 'WorkflowAnswerInvalid: Word: one text is expected.' }
+            @{ Request = $confirm; Answer = $true; Expected = 'True:True' }
+            @{ Request = $confirm; Answer = $false; Expected = 'True:False' }
+            @{ Request = $confirm; Answer = 'YES'; Expected = 'True:True' }
+            @{ Request = $confirm; Answer = 'n'; Expected = 'True:False' }
+            @{ Request = $confirm; Answer = $null; Expected = 'True:False' }
+            @{ Request = $confirm + @{ Default = $true }; Answer = ''; Expected = 'True:True' }
+            @{ Request = $confirm; Answer = 'maybe'; Refused = 'WorkflowAnswerInvalid: Sure: answer yes or no.' }
+        )
+        $row = 0
+        foreach ($entry in $table) {
+            $got = & $ask $entry.Request @(, $entry.Answer)
+            if ($entry.ContainsKey('Refused')) { Assert-QuietWorkflowEqual $got.Refused $entry.Refused "refusal of row $row" }
+            else {
+                if ($got.Refused) { throw "Row $row was refused: $($got.Refused)" }
+                Assert-QuietWorkflowEqual ([string]$got.Answer.Given + ':' + (@($got.Answer.Value) -join '|')) $entry.Expected "answer of row $row"
+                Assert-QuietWorkflowEqual $got.Answer.Name $entry.Request.Name "name of row $row"
+            }
+            $row++
+        }
+        # An answer that is not accepted is explained and asked again; the attempts are counted.
+        $got = & $ask $select @('nope', 'still', 'gamma') 3
+        Assert-QuietWorkflowEqual ($got.Answer.Value + '|' + $got.Console.State.Requests.Count) 'gamma|3' 'accepted at the third attempt'
+        Assert-QuietWorkflowEqual @($got.Console.State.Notes) @('not accepted: <nope> is not one of the choices.', 'not accepted: <still> is not one of the choices.') 'why an answer was not accepted'
+        $got = & $ask $select @('nope', 'still', 'gamma') 2
+        Assert-QuietWorkflowEqual ($got.Refused + '|' + $got.Console.State.Requests.Count) 'WorkflowAnswerInvalid: Pick: <still> is not one of the choices.|2' 'refused after the last attempt'
+        $got = & $ask $select @()
+        Assert-QuietWorkflowEqual $got.Refused 'WorkflowConsoleAnswerMissing: Select Pick' 'a scripted console without an answer left'
+        # What a request holds: its title falls back to its name, and a choice needs choices.
+        $request = New-QuietWorkflowRequest -Kind Text -Name Word
+        Assert-QuietWorkflowEqual ($request.Title + '|' + $request.Choices.Count + '|' + $request.Optional + '|' + ($null -eq $request.Example) + '|' + ($null -eq $request.Default)) 'Word|0|False|True|True' 'a bare request'
+        foreach ($kind in 'Select', 'SelectMany') {
+            $refused = $null
+            try { $null = New-QuietWorkflowRequest -Kind $kind -Name Empty } catch { $refused = $_.Exception.Message }
+            Assert-QuietWorkflowEqual $refused 'WorkflowRequestInvalid: Empty has no choice.' "$kind without a choice"
+        }
+        # A console that cannot ask is never asked, and shows what it is given only when it has a Note block.
+        $shown = [Collections.Generic.List[string]]::new()
+        $plain = New-QuietWorkflowPlainConsole -Note { param($line) $shown.Add($line) }.GetNewClosure()
+        Assert-QuietWorkflowEqual ($plain.Name + '|' + $plain.Interactive) 'Plain|False' 'the plain console'
+        foreach ($request in $select, $many, $text, $confirm) {
+            $refused = $null
+            try { $null = Read-QuietWorkflowAnswer -Console $plain -Request (New-QuietWorkflowRequest @request) } catch { $refused = $_.Exception.Message }
+            Assert-QuietWorkflowEqual $refused ('WorkflowConsoleNotInteractive: {0} {1}' -f $request.Kind, $request.Name) 'a console that cannot ask'
+        }
+        Write-QuietWorkflowNote -Console $plain -Line 'one', '', 'three'
+        Assert-QuietWorkflowEqual @($shown) @('one', '', 'three') 'lines shown'
+        Write-QuietWorkflowNote -Console (New-QuietWorkflowPlainConsole) -Line 'dropped'
+        # What is not a console is refused by name.
+        $block = { 'x' }
+        foreach ($entry in @(
+                @{ Expected = 'WorkflowConsoleInvalid: no console.'; Console = $null }
+                @{ Expected = 'WorkflowConsoleInvalid: the console has no member Name.'; Console = [pscustomobject]@{ Interactive = $true } }
+                @{ Expected = 'WorkflowConsoleInvalid: the console has no member State.'; Console = [pscustomobject]@{ Name = 'n'; Interactive = $true; Select = $block; SelectMany = $block; Text = $block; Confirm = $block; Note = $null } }
+                @{ Expected = 'WorkflowConsoleInvalid: Interactive is not true or false.'; Console = [pscustomobject]@{ Name = 'n'; Interactive = 'yes'; Select = $block; SelectMany = $block; Text = $block; Confirm = $block; Note = $null; State = @{} } }
+                @{ Expected = 'WorkflowConsoleInvalid: Text is not a block.'; Console = [pscustomobject]@{ Name = 'n'; Interactive = $true; Select = $block; SelectMany = $block; Text = 'x'; Confirm = $block; Note = $null; State = @{} } }
+                @{ Expected = 'WorkflowConsoleInvalid: an interactive console needs Confirm.'; Console = [pscustomobject]@{ Name = 'n'; Interactive = $true; Select = $block; SelectMany = $block; Text = $block; Confirm = $null; Note = $null; State = @{} } }
+            )) {
+            $refused = $null
+            try { $null = Read-QuietWorkflowAnswer -Console $entry.Console -Request (New-QuietWorkflowRequest @text) } catch { $refused = $_.Exception.Message }
+            if ($null -eq $entry.Console) { if ($refused -cnotlike '*Console*') { throw ('No console is refused, got ' + $refused) } }
+            else { Assert-QuietWorkflowEqual $refused $entry.Expected 'what is not a console' }
+        }
+        $refused = $null
+        try { $null = New-QuietWorkflowConsole -Name Mine -Interactive -Select $block -Text $block -Confirm $block } catch { $refused = $_.Exception.Message }
+        Assert-QuietWorkflowEqual $refused 'WorkflowConsoleInvalid: an interactive console needs SelectMany.' 'an interactive console that lacks a block'
+        $own = New-QuietWorkflowConsole -Name Mine -Interactive -Select { 'gamma' } -SelectMany { 'alpha' } -Text { 'typed' } -Confirm { $true } -State @{ Mark = 1 }
+        Assert-QuietWorkflowEqual (Read-QuietWorkflowAnswer -Console $own -Request (New-QuietWorkflowRequest @select)).Value 'gamma' 'a console of one''s own'
+        Assert-QuietWorkflowEqual $own.State['Mark'] 1 'the state of a console of one''s own'
+    }
+
+    $cases['the host console turns typed lines into answers: a number or a name, several of them, an empty line for the default'] = {
+        $session = {
+            param([string[]]$Typed)
+            $state = @{ Typed = [Collections.Generic.Queue[string]]::new(); Shown = [Collections.Generic.List[string]]::new() }
+            foreach ($line in @($Typed)) { $state.Typed.Enqueue($line) }
+            $console = New-QuietWorkflowHostConsole -ReadLine { if ($state.Typed.Count) { $state.Typed.Dequeue() } else { $null } }.GetNewClosure() -WriteLine { param($text) $state.Shown.Add([string]$text) }.GetNewClosure()
+            @{ Console = $console; Shown = $state.Shown; Typed = $state.Typed }
+        }
+        $select = New-QuietWorkflowRequest -Kind Select -Name Pick -Title 'Pick one' -Choice 'a', 'b', 'c' -Default 'b' -Label @{ a = 'the first' }
+        $run = & $session '3'
+        Assert-QuietWorkflowEqual ($run.Console.Name + '|' + $run.Console.Interactive) 'Host|True' 'the host console'
+        Assert-QuietWorkflowEqual (Read-QuietWorkflowAnswer -Console $run.Console -Request $select).Value 'c' 'a choice by its number'
+        Assert-QuietWorkflowEqual @($run.Shown) @('Pick one', '   1 a  the first', '*  2 b', '   3 c', 'number or name; Enter takes b:') 'what a choice shows'
+        foreach ($entry in @{ Typed = ''; Expected = 'b' }, @{ Typed = '  '; Expected = 'b' }, @{ Typed = 'C'; Expected = 'c' }, @{ Typed = ' a '; Expected = 'a' }, @{ Typed = '1'; Expected = 'a' }) {
+            $run = & $session $entry.Typed
+            Assert-QuietWorkflowEqual (Read-QuietWorkflowAnswer -Console $run.Console -Request $select).Value $entry.Expected ('typed <' + $entry.Typed + '>')
+        }
+        foreach ($wrong in '0', '4', '-1', '1.0', 'd') {
+            $run = & $session $wrong, $wrong, $wrong, 'a'
+            $refused = $null
+            try { $null = Read-QuietWorkflowAnswer -Console $run.Console -Request $select } catch { $refused = $_.Exception.Message }
+            Assert-QuietWorkflowEqual $refused ('WorkflowAnswerInvalid: Pick: <{0}> is not one of the choices.' -f $wrong) ('typed <' + $wrong + '> three times')
+            Assert-QuietWorkflowEqual $run.Typed.Count 1 'lines left unread after three attempts'
+            Assert-QuietWorkflowEqual @($run.Shown | Where-Object { $_ -clike 'not accepted: *' }).Count 3 'explanations shown'
+        }
+        $many = New-QuietWorkflowRequest -Kind SelectMany -Name Picks -Title 'Pick some' -Choice 'a', 'b', 'c' -Optional
+        $run = & $session '3, 1 b,,3'
+        Assert-QuietWorkflowEqual @((Read-QuietWorkflowAnswer -Console $run.Console -Request $many).Value) @('c', 'a', 'b') 'several choices, each once, in the order typed'
+        Assert-QuietWorkflowEqual $run.Shown[-1] 'numbers or names, separated by spaces or commas; Enter skips:' 'how to give several choices'
+        Assert-QuietWorkflowEqual (Read-QuietWorkflowAnswer -Console (& $session '').Console -Request $many).Given $false 'no choice among optional ones'
+        $text = New-QuietWorkflowRequest -Kind Text -Name Word -Title 'A word' -Example 'like-this' -Default 'fallback'
+        $run = & $session ' kept as typed '
+        Assert-QuietWorkflowEqual (Read-QuietWorkflowAnswer -Console $run.Console -Request $text).Value ' kept as typed ' 'typed text'
+        Assert-QuietWorkflowEqual @($run.Shown) @('A word; example: like-this; Enter takes fallback:') 'what a text request shows'
+        Assert-QuietWorkflowEqual (Read-QuietWorkflowAnswer -Console (& $session '').Console -Request $text).Value 'fallback' 'an empty line takes the default'
+        # A stream that has ended reads as no answer: a needed answer is then refused, never invented.
+        $run = & $session @()
+        $refused = $null
+        try { $null = Read-QuietWorkflowAnswer -Console $run.Console -Request (New-QuietWorkflowRequest -Kind Text -Name Word) } catch { $refused = $_.Exception.Message }
+        Assert-QuietWorkflowEqual $refused 'WorkflowAnswerInvalid: Word: an answer is needed.' 'an ended stream'
+        $confirm = New-QuietWorkflowRequest -Kind Confirm -Name Sure -Title 'Sure?' -Default $false
+        foreach ($entry in @{ Typed = 'y'; Expected = $true }, @{ Typed = ' Yes '; Expected = $true }, @{ Typed = 'N'; Expected = $false }, @{ Typed = ''; Expected = $false }) {
+            $run = & $session $entry.Typed
+            Assert-QuietWorkflowEqual (Read-QuietWorkflowAnswer -Console $run.Console -Request $confirm).Value $entry.Expected ('confirmation typed <' + $entry.Typed + '>')
+            Assert-QuietWorkflowEqual @($run.Shown) @('Sure? [y/N]:') 'what a confirmation shows'
+        }
+        $run = & $session ''
+        Assert-QuietWorkflowEqual (Read-QuietWorkflowAnswer -Console $run.Console -Request (New-QuietWorkflowRequest -Kind Confirm -Name Sure -Title 'Sure?' -Default $true)).Value $true 'a confirmation whose default is yes'
+        Assert-QuietWorkflowEqual @($run.Shown) @('Sure? [Y/n]:') 'a default of yes is shown'
+        $run = & $session 'true', 'ok', '1'
+        $refused = $null
+        try { $null = Read-QuietWorkflowAnswer -Console $run.Console -Request $confirm } catch { $refused = $_.Exception.Message }
+        Assert-QuietWorkflowEqual $refused 'WorkflowAnswerInvalid: Sure: answer yes or no.' 'anything but yes or no'
+        Write-QuietWorkflowNote -Console $run.Console -Line 'a note'
+        Assert-QuietWorkflowEqual $run.Shown[-1] 'a note' 'a note goes to the host'
+    }
+
+    $cases['a task asks what it declares, in order, offers its defaults, and skips what the caller gave'] = {
+        $definition = New-QuietWorkflowTestDefinition -RootDirectory $RootDirectory
+        $text = @'
+Flow Asking -Remote origin {
+    Task t {
+        param([Parameter(Mandatory)][string]$Target, [string]$Folder, [string[]]$List, [string]$Doc, [string]$Kind)
+        Ask Kind -Choose { $Flow.Kinds } -Title 'Kind of thing'
+        Ask Where -Choose { 'x', 'y' } -Default { $Route.Variant }
+        Ask Target -Text 'Target name' -Example 'tgt' -Default { $Flow.Extra }
+        Ask List -ChooseMany { $Fact.B }
+        Ask Doc -File 'docs/*.md' -Optional
+        In y {
+            Ask Folder -Text 'Folder' -Default { "$($Flow.Remote)/$Target" }
+            Exec mk $Folder
+        }
+        In x { Exec never }
+        Exec tool $Kind $Target $List $Doc
+    }
+    Line l t
+    Route -When { $true } -Line l -Set @{ Variant = 'y' }
+}
+'@
+        $flow = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text $text) @definition
+        $fact = [pscustomobject]@{ A = $true; B = @('b1', 'b2', 'b3') }
+        $route = Resolve-QuietWorkflowRoute -Flow $flow -Fact $fact
+        $work = [IO.Path]::Combine($RootDirectory, 'asking-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($work, 'docs'))
+        foreach ($name in 'b.md', 'a.md', 'c.txt') { [IO.File]::WriteAllText([IO.Path]::Combine($work, 'docs', $name), 'x') }
+        $data = @{ Kinds = @('k1', 'k2'); Extra = 'tgt' }
+        $common = @{ Flow = $flow; Task = 't'; Fact = $fact; Route = $route }
+        $shape = { param($console) @($console.State.Requests | ForEach-Object { '{0}:{1}:{2}:{3}:{4}:{5}:{6}' -f $_.Kind, $_.Name, $_.Title, ($_.Choices -join ','), (@($_.Default) -join ','), $_.Example, $_.Optional }) }
+        $steps = { param($plan) @($plan.Steps | ForEach-Object { $_.Keyword + ' ' + $_.Target + ' [' + (($_.Arguments | ForEach-Object { [string]$_ }) -join '|') + ']' }) }
+
+        # Nothing given: every declaration is asked, the variant's own once the variant is known.
+        $console = New-QuietWorkflowScriptedConsole -Answer 'k2', $null, 'named', @('b3', 'b1'), 'docs/b.md', ''
+        $asked = Request-QuietWorkflowTaskInput -Console $console @common -FlowData $data -WorkingDirectory $work
+        Assert-QuietWorkflowEqual (& $shape $console) @(
+            'Select:Kind:Kind of thing:k1,k2:::False'
+            'Select:Where:Where:x,y:y::False'
+            'Text:Target:Target name::tgt:tgt:False'
+            'SelectMany:List:List:b1,b2,b3:::False'
+            'Select:Doc:Doc:docs/a.md,docs/b.md:::True'
+            'Text:Folder:Folder::origin/named::False'
+        ) 'requests, in the order declared'
+        Assert-QuietWorkflowEqual @($asked.Values.Keys) @('Target', 'Folder', 'List', 'Doc', 'Kind') 'parameters, in the order declared'
+        Assert-QuietWorkflowEqual @($asked.Values.Values | ForEach-Object { @($_) -join '+' }) @('named', 'origin/named', 'b3+b1', 'docs/b.md', 'k2') 'values'
+        Assert-QuietWorkflowEqual ($asked.Task + '|' + $asked.Variant + '|' + ($asked.Asked -join ',') + '|' + $asked.Missing.Count) 't|y|Kind,Where,Target,List,Doc,Folder|0' 'what was asked'
+        $plan = Resolve-QuietWorkflowTask @common -FlowData $data -Parameter $asked.Values -Variant $asked.Variant
+        Assert-QuietWorkflowEqual (& $steps $plan) @('Exec mk [origin/named]', 'Exec tool [k2|named|b3 b1|docs/b.md]') 'steps built on the answers'
+
+        # What the caller gave is not asked; another variant has other declarations.
+        $console = New-QuietWorkflowScriptedConsole -Answer 'b2', $null
+        $asked = Request-QuietWorkflowTaskInput -Console $console @common -FlowData $data -WorkingDirectory $work -Parameter @{ target = 'given'; Kind = 'k1'; Folder = '' } -Variant x
+        Assert-QuietWorkflowEqual ($asked.Asked -join ',') 'List,Doc' 'asked when the rest is given'
+        Assert-QuietWorkflowEqual (@($asked.Values.Keys) -join ',') 'Target,List,Kind' 'an optional answer left empty gives no value'
+        Assert-QuietWorkflowEqual ($asked.Variant + '|' + $asked.Values['Target'] + '|' + @($asked.Values['List']).Count) 'x|given|1' 'given values are kept'
+        $console = New-QuietWorkflowScriptedConsole -Answer 'k1', 'x', '', 'b1', $null
+        $asked = Request-QuietWorkflowTaskInput -Console $console @common -FlowData $data -WorkingDirectory $work
+        Assert-QuietWorkflowEqual ($asked.Variant + '|' + ($asked.Asked -join ',') + '|' + $asked.Values['Target']) 'x|Kind,Where,Target,List,Doc|tgt' 'a variant chosen at the console drops the declarations of the other'
+
+        # Nothing to offer: the value is typed. Several values typed as text become a list.
+        $console = New-QuietWorkflowScriptedConsole -Answer 'typed-kind', 'y', 'named', 'p, q  r', 'other/file.md', 'here'
+        $asked = Request-QuietWorkflowTaskInput -Console $console -Flow $flow -Task t -Route $route -Fact ([pscustomobject]@{ A = $true; B = $null }) -FlowData @{ Kinds = @(); Extra = '' } -WorkingDirectory $RootDirectory
+        Assert-QuietWorkflowEqual (& $shape $console) @(
+            'Text:Kind:Kind of thing::::False'
+            'Select:Where:Where:x,y:y::False'
+            'Text:Target:Target name:::tgt:False'
+            'Text:List:List::::False'
+            'Text:Doc:Doc:::docs/*.md:True'
+            'Text:Folder:Folder::origin/named::False'
+        ) 'requests when nothing can be offered'
+        Assert-QuietWorkflowEqual @($asked.Values.Values | ForEach-Object { @($_) -join '+' }) @('named', 'here', 'p+q+r', 'other/file.md', 'typed-kind') 'typed values'
+        # Without a working directory no file is looked up.
+        $console = New-QuietWorkflowScriptedConsole -Answer 'k1', 'x', 'named', 'b1', $null
+        $null = Request-QuietWorkflowTaskInput -Console $console @common -FlowData $data
+        Assert-QuietWorkflowEqual (& $shape $console)[4] 'Text:Doc:Doc:::docs/*.md:True' 'a file asked without a working directory'
+
+        # Refusals: a console that cannot ask, an answer outside the choices, a variant that does not exist.
+        foreach ($entry in @(
+                @{ Console = (New-QuietWorkflowPlainConsole); Expected = 'WorkflowConsoleNotInteractive: Select Kind' }
+                @{ Console = (New-QuietWorkflowScriptedConsole -Answer 'k9', 'k9', 'k9'); Expected = 'WorkflowAnswerInvalid: Kind: <k9> is not one of the choices.' }
+                @{ Console = (New-QuietWorkflowScriptedConsole -Answer 'k1'); Expected = 'WorkflowConsoleAnswerMissing: Select Where' }
+                @{ Console = $null; Expected = 'WorkflowConsoleInvalid: no console.' }
+            )) {
+            $refused = $null
+            try { $null = Request-QuietWorkflowTaskInput -Console $entry.Console @common -FlowData $data -WorkingDirectory $work } catch { $refused = $_.Exception.Message }
+            if ($null -eq $entry.Console) { if (!$refused) { throw 'No console is refused.' } } else { Assert-QuietWorkflowEqual $refused $entry.Expected 'refusal while asking' }
+        }
+        foreach ($entry in @{ Arguments = @{ Task = 'nope' }; Expected = 'WorkflowTaskUnknown: nope' }, @{ Arguments = @{ Task = 't'; Parameter = @{ Nope = 1 } }; Expected = 'WorkflowParameterUnknown: t has no parameter Nope' },
+            @{ Arguments = @{ Task = 't'; Variant = 'z' }; Expected = 'WorkflowVariantUnknown: z' }) {
+            $console = New-QuietWorkflowScriptedConsole -Answer 'k1', 'x', 'named', 'b1', $null
+            $refused = $null
+            $arguments = $entry.Arguments
+            try { $null = Request-QuietWorkflowTaskInput -Console $console -Flow $flow -Fact $fact -Route $route -FlowData $data @arguments } catch { $refused = $_.Exception.Message }
+            Assert-QuietWorkflowEqual $refused $entry.Expected 'refusal before asking'
+            Assert-QuietWorkflowEqual $console.State.Requests.Count 0 'requests made before a refusal'
+        }
+        # A task that declares nothing asks nothing.
+        $plain = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text (Get-QuietWorkflowTestDescription)) @definition
+        $console = New-QuietWorkflowScriptedConsole
+        $asked = Request-QuietWorkflowTaskInput -Console $console -Flow $plain -Task clean -Fact $fact -Route (Resolve-QuietWorkflowRoute -Flow $plain -Fact $fact)
+        Assert-QuietWorkflowEqual ($asked.Asked.Count.ToString() + '|' + $asked.Values.Count + '|' + $console.State.Requests.Count + '|' + ($null -eq $asked.Variant)) '0|0|0|True' 'a task without declarations'
+    }
+
+    $cases['a missing authorization is asked at the console once the plan is checked, and a refusal starts nothing'] = {
+        $definition = New-QuietWorkflowTestDefinition -RootDirectory $RootDirectory
+        $step = { param($keyword, $target, $arguments) [pscustomobject]@{ Keyword = $keyword; Target = $target; Arguments = @($arguments); Parameters = @() } }
+        $steps = @((& $step 'Run' 'Do-Thing.ps1' @()), (& $step 'Exec' 'tool' @('a b', 2)))
+        $typed = [pscustomobject]@{ Task = 'two'; Authorize = 'Push'; Typed = 'go 7'; Steps = $steps }
+        $simple = [pscustomobject]@{ Task = 'two'; Authorize = 'Push'; Typed = $null; Steps = $steps }
+        $free = [pscustomobject]@{ Task = 'two'; Authorize = $null; Typed = $null; Steps = $steps }
+        $run = {
+            param($plan, $answers, [hashtable]$Extra = @{})
+            $calls = @{ Count = 0 }
+            $runtime = New-QuietWorkflowRuntime -Quiet { $calls.Count++; [pscustomobject]@{ Outcome = 'Success'; Completeness = @{ Source = $true; Analysis = $true }; Error = @() } }.GetNewClosure()
+            $console = New-QuietWorkflowScriptedConsole -Answer $answers
+            $events = [Collections.Generic.List[string]]::new()
+            $refused = $null
+            $result = $null
+            try { $result = Invoke-QuietWorkflowPlan -Plan $plan -Runtime $runtime -WorkingDirectory $RootDirectory -ScriptRoot $definition['ScriptRoot'] -Console $console @Extra -OnStep { param($report) $events.Add($report.Index.ToString() + $report.State) }.GetNewClosure() }
+            catch { $refused = $_.Exception.Message }
+            @{ Result = $result; Refused = $refused; Console = $console; Started = $calls.Count; Events = $events.ToArray() }
+        }
+        $states = { param($got) if ($got.Refused) { $got.Refused } else { $got.Result.State + '>' + (($got.Result.Steps | ForEach-Object { $_.State }) -join ',') + '>' + $got.Started } }
+        $asked = { param($got) @($got.Console.State.Requests | ForEach-Object { $_.Kind + ':' + $_.Name + ':' + $_.Title + ':' + $_.Optional + ':' + $_.Default }) }
+
+        # A typed target: only the target, in full and with its case, authorizes.
+        $got = & $run $typed @(, 'go 7')
+        Assert-QuietWorkflowEqual (& $states $got) 'Succeeded>Succeeded,Succeeded>2' 'the target typed in full'
+        Assert-QuietWorkflowEqual (& $asked $got) @('Text:Typed:Type go 7 in full to authorize Push:True:') 'the question of a typed target'
+        Assert-QuietWorkflowEqual @($got.Console.State.Notes) @(('task two would run in ' + $RootDirectory + ':'), '  1 Do-Thing.ps1', '  2 tool a b 2') 'the steps are shown before the question'
+        foreach ($answer in 'Go 7', 'go', 'go 7 ', 'yes') {
+            $got = & $run $typed @(, $answer)
+            Assert-QuietWorkflowEqual (& $states $got) 'Declined>Declined,Declined>0' ('typed <' + $answer + '>')
+            Assert-QuietWorkflowEqual $got.Console.State.Notes[-1] ('declined: <{0}> is not <go 7>.' -f $answer) 'why it was declined'
+            Assert-QuietWorkflowEqual $got.Events @('1Declined', '2Declined') 'events of a declined plan'
+            Assert-QuietWorkflowEqual $got.Console.State.Requests.Count 1 'a wrong target is not asked again'
+        }
+        foreach ($answer in $null, '') { Assert-QuietWorkflowEqual (& $states (& $run $typed @(, $answer))) 'Declined>Declined,Declined>0' 'nothing typed' }
+        # The action given by the caller does not replace the typing, and the typing given by the caller is not asked again.
+        $got = & $run $typed @(, 'go 7') @{ Authorize = 'Push' }
+        Assert-QuietWorkflowEqual ((& $states $got) + '|' + $got.Console.State.Requests.Count) 'Succeeded>Succeeded,Succeeded>2|1' 'action given, target asked'
+        $got = & $run $typed @() @{ Authorize = 'Push'; Typed = 'go 7' }
+        Assert-QuietWorkflowEqual ((& $states $got) + '|' + $got.Console.State.Requests.Count) 'Succeeded>Succeeded,Succeeded>2|0' 'everything given, nothing asked'
+
+        # Yes or no: only yes authorizes, and no answer is no.
+        $got = & $run $simple @(, $true)
+        Assert-QuietWorkflowEqual (& $states $got) 'Succeeded>Succeeded,Succeeded>2' 'yes'
+        Assert-QuietWorkflowEqual (& $asked $got) @('Confirm:Push:Authorize Push for task two?:False:False') 'the question of an action'
+        foreach ($answer in $false, 'no', $null, '') { Assert-QuietWorkflowEqual (& $states (& $run $simple @(, $answer))) 'Declined>Declined,Declined>0' ('answered <' + $answer + '>') }
+        Assert-QuietWorkflowEqual (& $states (& $run $simple @('maybe', 'perhaps', 'ok'))) 'WorkflowAnswerInvalid: Push: answer yes or no.' 'neither yes nor no'
+        $got = & $run $simple @() @{ Authorize = 'Tag', 'Push' }
+        Assert-QuietWorkflowEqual ((& $states $got) + '|' + $got.Console.State.Requests.Count) 'Succeeded>Succeeded,Succeeded>2|0' 'an action the caller gave is not asked'
+        $got = & $run $free @()
+        Assert-QuietWorkflowEqual ((& $states $got) + '|' + $got.Console.State.Requests.Count + '|' + $got.Console.State.Notes.Count) 'Succeeded>Succeeded,Succeeded>2|0|0' 'a plan that needs nothing'
+
+        # The plan is checked first: a person is never asked to authorize what cannot run.
+        $broken = [pscustomobject]@{ Task = 'two'; Authorize = 'Push'; Typed = $null; Steps = @($steps[0], (& $step 'Run' 'Absent.ps1' @())) }
+        $got = & $run $broken @(, $true)
+        Assert-QuietWorkflowEqual ((& $states $got) + '|' + $got.Console.State.Requests.Count + '|' + $got.Started) 'WorkflowScriptMissing: Absent.ps1|0|0' 'a plan that cannot run'
+        # A preview asks nothing; a console that cannot ask changes nothing to the refusals.
+        $got = & $run $typed @() @{ WhatIf = $true }
+        Assert-QuietWorkflowEqual ((& $states $got) + '|' + $got.Console.State.Requests.Count) 'Planned>Planned,Planned>0|0' 'a preview'
+        $runtime = New-QuietWorkflowRuntime -Quiet { throw 'a refused plan starts nothing' }
+        foreach ($entry in @{ Plan = $simple; Extra = @{}; Expected = 'WorkflowAuthorizationRequired: two needs Push' }, @{ Plan = $typed; Extra = @{ Authorize = 'Push' }; Expected = 'WorkflowTypedMismatch: two runs once <go 7> is typed in full.' }) {
+            foreach ($console in (New-QuietWorkflowPlainConsole), $null) {
+                $refused = $null
+                $extra = $entry.Extra
+                try { $null = Invoke-QuietWorkflowPlan -Plan $entry.Plan -Runtime $runtime -WorkingDirectory $RootDirectory -ScriptRoot $definition['ScriptRoot'] -Console $console @extra } catch { $refused = $_.Exception.Message }
+                Assert-QuietWorkflowEqual $refused $entry.Expected 'refusal without a person to ask'
+            }
+        }
+    }
+
     $cases
 }
