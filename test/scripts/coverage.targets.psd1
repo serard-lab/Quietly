@@ -68,6 +68,7 @@
         'lib/New-CorePerformanceReport.psm1'
         'lib/New-QuietCompanion.psm1'
         'lib/New-QuietPreviewTag.psm1'
+        'lib/NextVersion.psm1'
         'lib/PerformanceCharts.psm1'
         'lib/PerformanceStatistics.psm1'
         'lib/PerformanceWorkloads.psm1'
