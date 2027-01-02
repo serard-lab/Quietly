@@ -147,7 +147,7 @@ Every task, line and route, as the description declares them: [the generated doc
 | `prepare` | | `Initialize-Workspace.ps1 -Restore`, `Initialize-TestTools.ps1`, `Build-Workspace.ps1` |
 | `check` | | `Invoke-WorkspaceChecks.ps1` |
 | `commit` | | `Commit-Workspace.ps1` |
-| `plan` | | `New-CiImpactPlan.ps1` |
+| `plan` | | `New-CiImpactPlan.ps1`, which writes `artifacts/ci-plan/impact.md` |
 | `push` | `Push` | `Push-Workspace.ps1` |
 | `open` | `OpenPullRequest` | `New-PullRequest.ps1` |
 | `watch` | `FollowCi` | `Watch-GitHubRun.ps1` |

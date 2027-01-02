@@ -42,6 +42,7 @@ function Invoke-QuietDevWorkflowTests {
         'each branch kind reaches one line and one workspace, release is owned, anything else reaches none' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'a malformed Ref is refused by its code, and a well-formed one becomes one route' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'the tasks of the flow resolve into the expected script and git calls' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'the real planner accepts the call of the plan task, and refuses it without a destination' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'NativeProcess', 'EngineState')}
         'a git status is read into the branch, its head and what is pending, and an unknown line is refused' = @{TestKind='Unit'; Dependencies=@()}
         'the facts come from read-only git answers, and what cannot be observed is listed, never guessed' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'the status of a real repository follows its branch, its tree, its tag and its worktree' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'NativeProcess', 'GitProcess', 'EngineState')}

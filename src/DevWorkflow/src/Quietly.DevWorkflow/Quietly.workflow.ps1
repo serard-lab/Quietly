@@ -36,7 +36,7 @@ Flow Quietly -Remote origin -Delivery develop -WorktreeRoot '../QuietCli.PoSh.wo
     }
 
     Task plan -When { $Fact.Ahead } -Help 'Write the CI plan of the commits ahead.' {
-        Run New-CiImpactPlan.ps1 -Base $Fact.Base -Revision $Fact.Head
+        Run New-CiImpactPlan.ps1 -Base $Fact.Base -Revision $Fact.Head -MarkdownPath 'artifacts/ci-plan/impact.md'
     }
 
     Task push -When { $Fact.Ahead } -Authorize Push -Help 'Push the branch, with an optional pull request comment.' {

@@ -9,6 +9,7 @@ Run the suite from the Quietly checkout with `./scripts/Invoke-WorkspaceCi.ps1 -
 | tasks, lines and authorizations; nothing listed under "Ask first" runs unauthorized; the delivery and observe lines hold no editing task | examples and invariants |
 | each kind of `Get-QuietWorkBranchKinds` reaches one line and one workspace; at most one route claims any situation | examples, then a property over 200 generated situations, fixed seed |
 | every task resolves into the expected script and `git` calls for a sample branch; missing input is reported, not guessed | table of 17 resolutions |
+| the real `New-CiImpactPlan.ps1` accepts the call of `plan` and refuses it without a destination | preview of the real script, `-WhatIf` |
 | a git status reads into the branch, its head and what is pending; an unknown line is refused | tables, then a property over 200 generated statuses and as many damaged ones, fixed seed |
 | facts from git answers: upstream or delivery counts, unfetched delivery branch, unrelated histories, first commit, tags, linked worktree, operations, `Prepared`; failed, incomplete and truncated queries are refused; only known read queries are asked | examples with a scripted git in place of `quiet` |
 | status of a real repository: delivery branch, dirty and committed work branch, linked worktree, module tag, unknown kind, release branch, stopped merge | one fixture repository, cloned from a seed, through the session's `quiet` |

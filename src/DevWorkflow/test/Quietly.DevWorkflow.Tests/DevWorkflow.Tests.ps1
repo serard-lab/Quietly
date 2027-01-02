@@ -326,7 +326,7 @@ function Get-QuietDevWorkflowCases {
             @{ Task = 'check'; Steps = @('Run Invoke-WorkspaceChecks.ps1 []') }
             @{ Task = 'commit'; Parameter = @{ Message = 'Read duplicate keys' }; Steps = @('Run Commit-Workspace.ps1 [-Message|Read duplicate keys]'); Shows = 'Pending' }
             @{ Task = 'commit'; Parameter = @{ Message = 'm'; CoAuthoredBy = 'Someone <s@example.invalid>' }; Steps = @('Run Commit-Workspace.ps1 [-Message|m|-CoAuthoredBy|Someone <s@example.invalid>]'); Shows = 'Pending' }
-            @{ Task = 'plan'; Steps = @('Run New-CiImpactPlan.ps1 [-Base|' + ('b' * 40) + '|-Revision|' + ('a' * 40) + ']') }
+            @{ Task = 'plan'; Steps = @('Run New-CiImpactPlan.ps1 [-Base|' + ('b' * 40) + '|-Revision|' + ('a' * 40) + '|-MarkdownPath|artifacts/ci-plan/impact.md]') }
             @{ Task = 'push'; Steps = @('Run Push-Workspace.ps1 [-Branch|fix/dotenv]'); Shows = 'Commits'; Authorize = 'Push' }
             @{ Task = 'push'; Parameter = @{ CommentFile = 'artifacts/note.md' }; Steps = @('Run Push-Workspace.ps1 [-Branch|fix/dotenv|-PrCommentBodyFile|artifacts/note.md]'); Shows = 'Commits'; Authorize = 'Push' }
             @{ Task = 'open'; Parameter = @{ Title = 'Read duplicate keys'; BodyFile = 'artifacts/pr.md' }; Steps = @('Run New-PullRequest.ps1 [-Title|Read duplicate keys|-BodyFile|artifacts/pr.md]'); Authorize = 'OpenPullRequest' }
@@ -361,6 +361,30 @@ function Get-QuietDevWorkflowCases {
         $state = Get-QuietWorkflowState -Flow $flow -Fact $fact -Place 'worktree' -FlowData $data
         Assert-QuietDevWorkflowEqual @($state.Tasks | ForEach-Object { $_.Name + '=' + $_.State }) @('start=NeedsAuthorization', 'prepare=NotApplicable', 'check=Ready', 'commit=Ready', 'plan=Ready', 'push=NeedsAuthorization', 'open=NotApplicable', 'watch=NotApplicable', 'merge=Blocked', 'finish=Blocked') 'states of the sample branch'
         Assert-QuietDevWorkflowEqual $state.Next 'check' 'next task of the sample branch'
+    }
+
+    $cases['the real planner accepts the call of the plan task, and refuses it without a destination'] = {
+        # The planner checks its destination in its body, before its preview guard: neither the description check nor
+        # a stand-in sees that rule, and a preview of the real script does, without writing anything.
+        $flow = Get-QuietDevWorkflow -WorkspaceRoot $WorkspaceRoot
+        $fact = [pscustomobject]@{ Base = ('b' * 40); Head = ('a' * 40); Ahead = 1; Branch = 'fix/dotenv'; Kind = 'fix'; Tag = $null }
+        $data = Get-QuietDevWorkflowFlowData -Flow $flow
+        $route = Resolve-QuietWorkflowRoute -Flow $flow -Fact $fact -FlowData $data
+        $step = @((Resolve-QuietWorkflowTask -Flow $flow -Task plan -Fact $fact -Route $route -FlowData $data -Parameter @{}).Steps)
+        Assert-QuietDevWorkflowEqual $step.Count 1 'steps of plan'
+        $runtime = New-QuietWorkflowRuntime
+        $preview = {
+            param([string[]]$Arguments)
+            $script = [IO.Path]::Combine([IO.Path]::GetFullPath($WorkspaceRoot), 'scripts', $step[0].Target)
+            Invoke-QuietWorkflowNative -Runtime $runtime -FilePath ([Environment]::ProcessPath) -ArgumentList (@('-NoProfile', '-NonInteractive', '-File', $script) + $Arguments + @('-WhatIf')) -WorkingDirectory $RootDirectory
+        }
+        $given = @($step[0].Arguments | ForEach-Object { [string]$_ })
+        $accepted = & $preview $given
+        if (!$accepted.Succeeded) { throw ('The planner refuses the call of the plan task: ' + (($accepted.Lines | ForEach-Object { $_.Text }) -join ' / ')) }
+        $at = [array]::IndexOf($given, '-MarkdownPath')
+        if ($at -lt 0) { throw 'The plan task gives no Markdown destination.' }
+        $refused = & $preview @(for ($index = 0; $index -lt $given.Count; $index++) { if ($index -notin $at, ($at + 1)) { $given[$index] } })
+        if ($refused.Succeeded -or (($refused.Lines | ForEach-Object { $_.Text }) -join ' ') -cnotlike '*CiImpactOutputPathRequired*') { throw 'Without a destination, the planner must refuse the call.' }
     }
 
     $cases['a git status is read into the branch, its head and what is pending, and an unknown line is refused'] = {
