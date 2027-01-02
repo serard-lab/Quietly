@@ -37,6 +37,15 @@ pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1
 
 7. Commit the checkpoint: see [git](git.md).
 
+To see where the branch stands in these steps, or to run one of them as a task of the flow:
+
+```powershell
+pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 # status: tasks of the branch, which one is next
+pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 next -WhatIf # what the next task would run
+```
+
+`-Authorize` states a permission that a person gave; it never replaces one: see [conduct](conduct.md).
+
 ## Local runs
 
 - Run one suite at a time on a workstation, every worktree included: `Exclusive` cases measure time and require no competing campaign. If another one runs, wait; never stop it.

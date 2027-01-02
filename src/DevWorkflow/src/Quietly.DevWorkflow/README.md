@@ -13,9 +13,10 @@ It teaches Core no native tool and registers no handler. It requires `Quietly`, 
 | local facts read from the repository, `Get-QuietDevWorkflowStatus` | available, read-only |
 | facts that need the network or the release tooling: `PullRequest`, `Checks`, `RunId`, `Modules`, `NextVersion` | not yet: reported as not observed |
 | running a task, `next`, a preview with `-WhatIf`: `Invoke-QuietDevWorkflow` | available |
-| the console board (`Ask`, `Show`, live output), `scripts/Invoke-DevWorkflow.ps1` | not yet |
+| the entry point of this repository, [`scripts/Invoke-DevWorkflow.ps1`](../../../../docs/scripts/Invoke-DevWorkflow.md) | available: parameters and authorizations come from its arguments |
+| the console board (`Ask`, `Show`, live output) | not yet |
 
-Until then the flow is run by hand with the scripts that the description names: [development loop](../../../../.agents/how-to-develop.md).
+The scripts that the description names can still be run by hand: [development loop](../../../../.agents/how-to-develop.md).
 
 ## Use
 
@@ -55,7 +56,7 @@ not observed: PullRequest, Checks, RunId, Modules, NextVersion
 build: Quietly 0.2.0 (Checkout)
 ```
 
-The observation changes nothing and needs no network. It asks git, through the `quiet` of the runtime object, only these: `rev-parse` (repository paths, the fetched delivery branch), `status --porcelain=v2 --branch`, `tag --points-at HEAD` on a detached head, `merge-base` and `rev-list --count`. `Get-QuietDevWorkflowFact` returns the same facts without the flow: `Fact`, `Unobserved`, `Place`, `Pending`, `Upstream`, `WorkspaceRoot`.
+The observation changes nothing and needs no network. It asks git, through the `quiet` of the runtime object, only these: `rev-parse` (repository paths, the fetched delivery branch), `--no-optional-locks status --porcelain=v2 --branch` (which leaves the index file alone), `tag --points-at HEAD` on a detached head, `merge-base` and `rev-list --count`. `Get-QuietDevWorkflowFact` returns the same facts without the flow: `Fact`, `Unobserved`, `Place`, `Pending`, `Upstream`, `WorkspaceRoot`.
 
 | Fact | Observed as |
 | --- | --- |

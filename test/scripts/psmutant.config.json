@@ -145,7 +145,8 @@
     "scripts/lib/ScriptsTestLocation.psm1",
     "scripts/lib/ScriptsTestWorkers.psm1",
     "scripts/lib/AgentTokens.psm1",
-    "scripts/lib/NextVersion.psm1"
+    "scripts/lib/NextVersion.psm1",
+    "scripts/lib/DevWorkflow.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
@@ -589,6 +590,9 @@
       "test/scripts/unit/lib/ScriptsTestWorkers.Processes.Tests.ps1",
       "test/scripts/unit/lib/ScriptsTestWorkers.ParallelProcess.Tests.ps1",
       "test/scripts/unit/lib/ScriptsTestWorkers.ParallelCoverage.Tests.ps1"
+    ],
+    "scripts/lib/DevWorkflow.psm1": [
+      "test/scripts/unit/lib/DevWorkflow.Tests.ps1"
     ]
   },
   "operators": [

@@ -28,6 +28,7 @@
         'lib/CompanionWorkflows.psm1'
         'lib/ContainerInputs.psm1'
         'lib/DevelopmentWorkstation.psm1'
+        'lib/DevWorkflow.psm1'
         'lib/DotNetLocks.psm1'
         'lib/DotNetProvisioning.psm1'
         'lib/DotNetReadiness.psm1'

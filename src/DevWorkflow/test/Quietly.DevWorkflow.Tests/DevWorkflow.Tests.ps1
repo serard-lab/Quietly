@@ -394,7 +394,7 @@ function Get-QuietDevWorkflowCases {
         $gitLinked = [IO.Path]::Combine($gitMain, 'worktrees', 'linked')
         foreach ($directory in $gitMain, $linked, $gitLinked) { [void][IO.Directory]::CreateDirectory($directory) }
         $where = 'rev-parse --path-format=absolute --git-dir --git-common-dir --show-toplevel'
-        $statusQuery = 'status --porcelain=v2 --branch'
+        $statusQuery = '--no-optional-locks status --porcelain=v2 --branch'
         $verify = 'rev-parse --verify --quiet refs/remotes/origin/develop^{commit}'
         $mergeBase = 'merge-base HEAD refs/remotes/origin/develop'
         $counts = 'rev-list --left-right --count refs/remotes/origin/develop...HEAD'
@@ -527,7 +527,7 @@ function Get-QuietDevWorkflowCases {
             Assert-QuietDevWorkflowEqual ($refused + '|' + $seen.Count) ('DevWorkflowWorkspaceMissing: <' + $missing + '>|0') 'missing workspace'
         }
         # Everything asked of git over all these observations reads, and nothing else.
-        $allowed = '\A(?:rev-parse --path-format=absolute --git-dir --git-common-dir --show-toplevel|status --porcelain=v2 --branch|rev-parse --verify --quiet refs/remotes/\S+\^\{commit\}|merge-base HEAD refs/remotes/\S+|rev-list --left-right --count refs/remotes/\S+\.\.\.HEAD|tag --points-at HEAD)\z'
+        $allowed = '\A(?:rev-parse --path-format=absolute --git-dir --git-common-dir --show-toplevel|--no-optional-locks status --porcelain=v2 --branch|rev-parse --verify --quiet refs/remotes/\S+\^\{commit\}|merge-base HEAD refs/remotes/\S+|rev-list --left-right --count refs/remotes/\S+\.\.\.HEAD|tag --points-at HEAD)\z'
         $seen = [Collections.Generic.List[string]]::new()
         $runtime = New-QuietDevWorkflowTestRuntime -Answer @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head (detached)'); $tags = @('core/v1'); $verify = @($base); $mergeBase = @($base); $counts = @('0 0') } -Seen $seen
         $null = Get-QuietDevWorkflowFact -Runtime $runtime -WorkspaceRoot $main

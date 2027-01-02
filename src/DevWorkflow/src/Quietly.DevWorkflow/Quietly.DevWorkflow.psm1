@@ -256,7 +256,8 @@ function Get-QuietDevWorkflowFact {
     $inWorktree = $gitDirectory -cne $commonDirectory
     # The main checkout holds the common git directory; a bare repository has no main checkout.
     $mainRoot = if (!$inWorktree) { $topLevel } elseif ([IO.Path]::GetFileName($commonDirectory) -ceq '.git') { [IO.Path]::GetDirectoryName($commonDirectory) } else { $null }
-    $status = ConvertFrom-QuietDevWorkflowGitStatus -Line (Invoke-QuietDevWorkflowGit @query -ArgumentList 'status', '--porcelain=v2', '--branch').Lines
+    # Without optional locks a status does not refresh the index file: the observation writes nothing.
+    $status = ConvertFrom-QuietDevWorkflowGitStatus -Line (Invoke-QuietDevWorkflowGit @query -ArgumentList '--no-optional-locks', 'status', '--porcelain=v2', '--branch').Lines
     $unobserved = [Collections.Generic.List[string]]::new()
 
     $kind = $null
