@@ -19,7 +19,7 @@ From the Quietly repository, supply the native tool's reviewed license reference
 ./scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md
 ~~~
 
-The script creates `companion/packer` from updated `develop`. Add `-WithCSharp` for a parser project targeting .NET 11. Use `-GitBranch packer-parser` to select a name or `-NoGitBranch` when already on a companion branch. The initial suite checks module loading and the package starts with publication disabled. See the [generator reference](scripts/New-QuietCompanion.md).
+The script creates `companion/packer` from updated `develop`. Add `-WithCSharp` for a parser project targeting .NET 11. Use `-GitBranch packer-parser` to select a name or `-NoGitBranch` when already on a work branch. A module that teaches Core no native tool takes `-NoExecutable`. The initial suite checks module loading and the package starts with publication disabled. See the [generator reference](scripts/New-QuietCompanion.md).
 
 ## 1. Define the business boundary
 

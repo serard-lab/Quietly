@@ -79,7 +79,7 @@ Describe 'Commit-Workspace.ps1 on a real repository' {
         $run.Error|Should -BeNullOrEmpty -Because $run.Text
         $states=@($run.Results|Where-Object {$_.PSObject.Properties['Check'] -and $_.PSObject.Properties['State']}|ForEach-Object {$_.Check+'='+$_.State})
         # ScriptAnalyzer, ScriptsInventory and AgentInstructions return before any read under -WhatIf: they checked nothing.
-        ($states -join ' ')|Should -BeExactly 'WorkspaceSolutions=Success CompanionWorkflows=Success ScriptLayout=Success PowerShellSources=Success PowerShellStrictness=Success TestCaseMetadata=Success ScriptsReadme=Success GitHubWorkflowDocs=Success ScriptShouldProcess=Success ScriptAnalyzer=Preview ScriptsInventory=Preview Resources=Success ScriptContracts=Success AgentInstructions=Preview DocsCredits=Success Credits=Success'
+        ($states -join ' ')|Should -BeExactly 'WorkspaceSolutions=Success CompanionWorkflows=Success ScriptLayout=Success PowerShellSources=Success PowerShellStrictness=Success TestCaseMetadata=Success ScriptsReadme=Success GitHubWorkflowDocs=Success ScriptShouldProcess=Success ScriptAnalyzer=Preview ScriptsInventory=Preview Resources=Success ScriptContracts=Success AgentInstructions=Preview DevWorkflowDocs=Success DocsCredits=Success Credits=Success'
     }
 
     It 'previews a commit that pwsh -File starts, with exit 0, the held back checks as Preview and no effect' {

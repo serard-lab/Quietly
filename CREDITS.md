@@ -13,8 +13,10 @@ at the links below; this file does not relicense or supersede them.
 ## Table of contents
 
 - [Microsoft (.NET and PowerShell)](#microsoft-net-and-powershell)
+- [DevWorkflow](#devworkflow)
 - [Git](#git)
 - [Vagrant](#vagrant)
+- [Workflow](#workflow)
 
 <!-- module-credits:Core:begin -->
 ## Microsoft (.NET and PowerShell)
@@ -26,6 +28,17 @@ hosts its engine on both and is the project this credit belongs to.
 - PowerShell license text: https://github.com/PowerShell/PowerShell/blob/master/LICENSE.txt
 - Projects: https://dotnet.microsoft.com/ , https://github.com/PowerShell/PowerShell
 <!-- module-credits:Core:end -->
+
+<!-- module-credits:DevWorkflow:begin -->
+## DevWorkflow
+
+This module ships no third-party code. It invokes the native executables of the Git project and of the GitHub CLI
+project. Refer to the upstream license file for the installed release.
+
+- [Git](https://github.com/git/git/blob/master/COPYING) uses the GNU General Public License version 2.
+- [GitHub CLI](https://github.com/cli/cli/blob/trunk/LICENSE) uses the MIT license.
+- [Git project](https://git-scm.com/) and [GitHub CLI project](https://cli.github.com/).
+<!-- module-credits:DevWorkflow:end -->
 
 <!-- module-credits:Git:begin -->
 ## Git
@@ -47,3 +60,13 @@ the upstream license file for the installed release.
 - [Vagrant 2.4.0](https://github.com/hashicorp/vagrant/blob/v2.4.0/LICENSE) and [Vagrant 2.4.9](https://github.com/hashicorp/vagrant/blob/v2.4.9/LICENSE) use the Business Source License 1.1 with MPL 2.0 as the Change License.
 - [Vagrant project](https://github.com/hashicorp/vagrant).
 <!-- module-credits:Vagrant:end -->
+
+<!-- module-credits:Workflow:begin -->
+## Workflow
+
+This module ships no third-party code and invokes no native tool of its own. Its console board draws with the
+Spectre.Console assembly that the Quietly Core engine ships.
+
+- [Spectre.Console](https://github.com/spectreconsole/spectre.console/blob/main/LICENSE.md) uses the MIT license.
+- [Spectre.Console project](https://github.com/spectreconsole/spectre.console).
+<!-- module-credits:Workflow:end -->

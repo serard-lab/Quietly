@@ -93,7 +93,7 @@ $arguments = @{
     NoScriptDocDriftWarning = $true
     SkipCheck = @('WorkspaceSolutions','CompanionWorkflows','ScriptLayout','PowerShellSources','PowerShellStrictness','TestCaseMetadata',
         'ScriptsReadme','GitHubWorkflowDocs','ScriptShouldProcess','ScriptAnalyzer','ScriptsInventory',
-        'Resources','ScriptContracts','AgentInstructions','DocsCredits','Credits')
+        'Resources','ScriptContracts','AgentInstructions','DevWorkflowDocs','DocsCredits','Credits')
 }
 if ($WorkflowDocs) { $arguments.SkipCheck = @($arguments.SkipCheck | Where-Object { $_ -cne 'GitHubWorkflowDocs' }) }
 if ($PlanPath) { $arguments.CiPlanPath = $PlanPath }

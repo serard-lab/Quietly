@@ -32,7 +32,7 @@ Omitted switches preserve any boxes already present in `-Body`. Use `-Preview:$f
 
 The command validates and commits all changes on the active work branch, verifies the local CI plan for the new SHA and pushes that SHA to `origin`. It updates an existing PR description before push so the new SHA's CI reads the requested options. It creates a missing PR after push. After verifying the published head and description, it switches the clean checkout to local `develop` and follows the associated Companions workflow. A successful run, required check and matching CI receipt allow a fast-forward-only pull from `origin/develop`. The PR stays open for review and merge.
 
-`-WhatIf` returns before Git, GitHub or filesystem effects. If a step fails, the error identifies the step and any known branch, SHA, PR and run. Completed operations remain in place for human follow-up. Once switched, the checkout stays on `develop` and a CI failure stops before the pull.
+The script asks for a confirmation first. Where no console can ask, it stops with `WorkspacePullRequestConfirmationUnavailable` before any effect: pass `-Confirm:$false` once a person has authorized the publication. `-WhatIf` returns before Git, GitHub or filesystem effects. If a step fails, the error identifies the step and any known branch, SHA, PR and run. Completed operations remain in place for human follow-up. Once switched, the checkout stays on `develop` and a CI failure stops before the pull.
 
 <!-- script-contract:begin -->
 ## Execution contract

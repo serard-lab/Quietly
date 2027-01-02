@@ -40,7 +40,7 @@ The versions are read there, never copied here:
 | --- | --- | --- |
 | `System.Management.Automation` | `Core/engine`, `Git/engine` | compile-only: `PrivateAssets="all" ExcludeAssets="runtime"`; the host supplies it |
 | `System.Management.Automation` | `Core.Tests/engine-tests` | loaded normally; the tests run against it |
-| `Spectre.Console` | `Core/engine` only | copied to the module output; renders the `-UI` and `-MaxLines` live frame (`QuietUiRenderer`) |
+| `Spectre.Console` | `Core/engine` only | copied to the module output; renders the `-UI` and `-MaxLines` live frame (`QuietUiRenderer`). `Quietly.Workflow` loads that copy for its `Spectre` console, from `lib/engine/Spectre.Console.dll`: moving or trimming the file breaks it |
 | `MSTest.TestFramework`, `MSTest.TestAdapter` | `Core.Tests/engine-case-tests` only | test-only: the adapter that Stryker.NET drives |
 | `Microsoft.NET.Test.Sdk` | `Core.Tests/engine-case-tests` only | test-only: VSTest host of that adapter |
 

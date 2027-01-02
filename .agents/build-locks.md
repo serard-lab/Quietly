@@ -49,6 +49,8 @@ pwsh -NoProfile -File scripts/Update-PowerShellCiLock.ps1 -WhatIf
 
 `script-shouldprocess.json` lists the entry points allowed to skip `SupportsShouldProcess` (RAC-PS-001). Each entry has a path, a reason and the SHA-256 of the reviewed script: any edit of the script invalidates its entry.
 
+- `src/DevWorkflow/src/Quietly.DevWorkflow/Quietly.workflow.ps1`, the description of the development flow, has one: after an edit, review it, update its hash, then run `Sync-DevWorkflowDocs.ps1 -Apply`.
+
 - Prefer adding the preview guard to adding an exception.
 - An exception needs a reason that a reviewer can check: read-only, no apply, no publication.
 

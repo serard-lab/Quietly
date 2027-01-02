@@ -13,7 +13,15 @@ Source file: [`New-QuietCompanion.ps1`](../../scripts/New-QuietCompanion.ps1)
 
 Provide a UTF-8 Markdown file with a level-two heading and links to the native tool's licenses. The executable defaults to the lowercase name. Set `-Executable` to override it, or set `-WorkspaceRoot` to select a different Quietly checkout.
 
-The script creates `companion/packer` from updated `origin/develop` via [Start-QuietWorkBranch](Start-QuietWorkBranch.md). Use `-GitBranch packer-parser` or `-GitBranch companion/packer-parser` to choose a different branch. For an active `companion/*` branch, use `-NoGitBranch` to skip branch creation. The two options belong to separate parameter sets.
+The script creates `companion/packer` from updated `origin/develop` via [Start-QuietWorkBranch](Start-QuietWorkBranch.md). Use `-GitBranch packer-parser` or `-GitBranch companion/packer-parser` to choose a different branch. On an active work branch of any kind (`feature/*`, `fix/*`, `chore/*`, `companion/*`, `doc/*`), use `-NoGitBranch` to skip branch creation; `develop`, a `release/*` branch or a detached checkout fails with `CompanionActiveBranchRequired`. The two options belong to separate parameter sets.
+
+## Create a module without a native tool
+
+~~~powershell
+./scripts/New-QuietCompanion.ps1 -Name Workflow -NoExecutable -NoGitBranch -LicenseCreditsPath ./workflow-credits.md -WhatIf
+~~~
+
+`-NoExecutable` generates a business module that teaches Core no native tool: its manifest declares no `Binary`, and its description and READMEs name no executable. `-Executable` with it fails with `CompanionExecutableOptionsConflict`. The credits file stays mandatory, as for every business module: it lists the third-party licenses the module relies on. Everything else is the same group, test companion, catalogue registration and solutions.
 
 Use `-WithCSharp` to declare a parser project for both supported .NET targets. The generated suite checks local module loading. The generated README records that scope. See the [companion guide](../README-add-companion.md) for adding handlers and tests.
 

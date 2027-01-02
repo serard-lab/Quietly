@@ -39,6 +39,11 @@ Export-ModuleMember Invoke-QuietPublishPullRequest
         $actual.Options.readytorun|Should -BeTrue
         $actual.Options.preview|Should -BeFalse
         $actual.DiscoverySeconds|Should -Be 120
+        # No console can ask for the confirmation: the publication is not called, and the message says what to do.
+        $unasked=Invoke-QuietTestScript -ScriptPath $copy -ArgumentList @('-Message','Commit message','-Body','Unasked') -TimeoutSeconds 30
+        $unasked.ExitCode|Should -Be 1 -Because ($unasked.Output+$unasked.Error)
+        $unasked.Output|Should -Not -Match '"Body"'
+        (($unasked.Output+$unasked.Error) -creplace '\x1b\[[0-9;]*m','' -creplace '[\s|]','')|Should -Match 'WorkspacePullRequestConfirmationUnavailable:.*pass-Confirm:\$false'
     }
 
     It 'maps several discovered companions to separate mutation and profiling options' {

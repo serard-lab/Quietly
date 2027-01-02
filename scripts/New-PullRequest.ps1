@@ -34,8 +34,13 @@ param(
     [Parameter(ParameterSetName='Create')][string]$Base='develop'
 )
 Set-StrictMode -Version Latest
-if(!$PreviewBody -and !$PSCmdlet.ShouldProcess("$Remote -> $Base",'Create the GitHub pull request')){return}
 $ErrorActionPreference='Stop'
+if(!$PreviewBody){
+    # A process without a console cannot show the confirmation and ShouldProcess throws: that is not a yes.
+    try{$create=$PSCmdlet.ShouldProcess("$Remote -> $Base",'Create the GitHub pull request')}
+    catch{throw 'PullRequestConfirmationUnavailable: no console can ask for the confirmation; pass -Confirm:$false once a person has authorized the pull request.'}
+    if(!$create){return}
+}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/PullRequestChecklist.psm1')) -DisableNameChecking -ErrorAction Stop
 $encoding=[Text.UTF8Encoding]::new($false,$true)
 $sourceRoot=Split-Path $PSScriptRoot -Parent

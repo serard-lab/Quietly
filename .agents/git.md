@@ -22,6 +22,8 @@ pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 ```
 
+The same steps as tasks, per kind of branch: [development flow](../docs/README-dev-workflow.md). These rules stay the authority.
+
 ## Branch
 
 - Follow [the branch approval rule](../AGENTS.md#always). On `develop`, wait for approval to switch to a work branch before editing.
@@ -55,7 +57,7 @@ pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 - Read the existing PR context first. Use GitHub CLI and a UTF-8 Markdown body file.
 - `Push-Workspace.ps1` automates this for the selected GitHub remote and one existing open PR. Without `-PrCommentBodyFile` it lists the current PR commits without claiming qualification.
 - Always pass `-Branch <work branch>`: the default, `main`, does not exist here.
-- Open a pull request only on request, with `New-PullRequest.ps1 -Title <title> -BodyFile <file>`; `-PreviewBody` shows the description and creates nothing.
+- Open a pull request only on request, with `New-PullRequest.ps1 -Title <title> -BodyFile <file>`; `-PreviewBody` shows the description and creates nothing. Without a console, add `-Confirm:$false` once authorized.
 - Never duplicate a checkpoint comment, edit another comment, or run the full companion suite merely to push.
 - `-WhatIf` sends neither push nor comment. Report a comment failure separately from a completed push.
 

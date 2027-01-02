@@ -40,6 +40,11 @@
       "Path": "scripts/Test-PowerShellSources.ps1",
       "Reason": "Read-only AST and synopsis validation of inert project sources; no inspected code is executed and no files, processes, modules under inspection or measurements are created, including commit preview.",
       "SHA256": "6D9FFDC8CC7D07972863469AC1EA551105D2E97D3C3311036C2D973580D7DE0A"
+    },
+    {
+      "Path": "src/DevWorkflow/src/Quietly.DevWorkflow/Quietly.workflow.ps1",
+      "Reason": "Declarative workflow description, not an entry point: one Flow declaration that Test-QuietWorkflow checks on its syntax tree; it calls no command, starts no process and writes nothing, and its keywords exist only while Import-QuietWorkflow loads it.",
+      "SHA256": "3904ACCE2F6E2004E0B10625CAB3E2F1B9EDDBE3830EB387ACA614654BECB1A2"
     }
   ],
   "LegacyPaths": [

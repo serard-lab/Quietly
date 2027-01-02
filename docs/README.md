@@ -90,6 +90,7 @@ Repository development follows the root [AGENTS.md](../AGENTS.md), which routes 
 - [Internal sources and external dependency locks](README-source-identity.md): Git identity, dirty-content evidence, external pins and separate commit/test commands.
 - [Local scriptblock launcher](scripts/Invoke-Quiet.md): load checkout Core and run `-Code { param($runtime) ... }` in the current process.
 - [Resources](README-resources.md): pinned payload preparation, optional archive caches and the [generated inventory and code dependencies](resources/README.md).
+- [Development flow](README-dev-workflow.md): the tasks, lines and routes of the flow, generated from its description; run it with [Invoke-DevWorkflow.ps1](scripts/Invoke-DevWorkflow.md).
 - [Automation requirements as code](README-automation-contracts.md): workflow receipts, shared commit checks, script logging policy and the [complete preview review](scripts/preview-support.md).
 - [Projects, suites and package eligibility](README-workspace-projects.md): reusable manifest discovery, dynamic suite parameters and explicit public-package policy.
 - [Development workstation](README-development-workstation.md): platform-specific installations and the host-aware prerequisite installer, including VS Code Stable/Insiders.

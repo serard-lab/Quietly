@@ -67,6 +67,12 @@ Export-ModuleMember Invoke-QuietPullRequestTool
         $description | Should -Match ([regex]::Escape("$guide#repository-script-mutation"))
         $description | Should -Match ([regex]::Escape("- [ ] [Renew images caches]($guide#renew-images-caches) <!-- ci:renew-images-caches -->"))
         [IO.File]::Delete($captured)
+        # No console can ask for the confirmation: nothing is created, and the message says what to do.
+        $unasked=Invoke-QuietTestScript -ScriptPath $path -ArgumentList @($arguments|Where-Object {$_ -cne '-Confirm:$false'}) -Environment @{FIXTURE_EXISTING='no';FIXTURE_PR_BODY=$captured;FIXTURE_HEAD=$head} -TimeoutSeconds 30
+        $unasked.ExitCode | Should -Be 1 -Because ($unasked.Output+$unasked.Error)
+        $unasked.Output | Should -Not -Match '/pull/'
+        (($unasked.Output+$unasked.Error) -creplace '\x1b\[[0-9;]*m','' -creplace '[\s|]','') | Should -Match 'PullRequestConfirmationUnavailable:.*pass-Confirm:\$false'
+        Test-Path -LiteralPath $captured | Should -BeFalse
         $existing=Invoke-QuietTestScript -ScriptPath $path -ArgumentList $arguments -Environment @{FIXTURE_EXISTING='yes';FIXTURE_PR_BODY=$captured;FIXTURE_HEAD=$head} -TimeoutSeconds 30
         $existing.ExitCode | Should -Be 0 -Because ($existing.Output+$existing.Error)
         $existing.Output | Should -Match '/pull/8'
