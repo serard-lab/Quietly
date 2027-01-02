@@ -7,7 +7,7 @@
     CompatiblePSEditions = @('Core')
     RequiredModules = @(@{ModuleName='Quietly'; ModuleVersion='0.2.0'})
     Description = 'Workflow as code for Quietly: a PowerShell description of tasks, lines and routes, its static validation, task states and a step runner that calls quiet.'
-    FunctionsToExport = @()
+    FunctionsToExport = @('New-QuietWorkflowRuntime','Invoke-QuietWorkflowNative','Test-QuietWorkflow','Import-QuietWorkflow')
     AliasesToExport = @()
     CmdletsToExport = @()
     VariablesToExport = @()

@@ -3,15 +3,23 @@ Set-StrictMode -Version Latest
 function Invoke-QuietDevWorkflowTests {
     <#
     .SYNOPSIS
-    Checks that the selected checkout loaded the companion and its Core dependency.
+    Runs the Quietly development flow suite: module loading, the description against the checkout's scripts, routes and the Ref keyword.
     .PARAMETER WorkspaceRoot
     Quietly checkout providing the imported modules.
     .PARAMETER OnProgress
     Optional progress callback receiving the case, state, passed and failed counts, then the message of a failed case.
+    .PARAMETER RunDirectory
+    Directory owned by the run, for the descriptions that the cases write. Defaults to a new one under the report root.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot, [scriptblock]$OnProgress)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot, [scriptblock]$OnProgress, [string]$RunDirectory)
+    Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/ReportPaths.psm1')) -DisableNameChecking -ErrorAction Stop
+    if (!$RunDirectory) { $RunDirectory = [IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'tests'),[guid]::NewGuid().ToString('N')) }
+    $RootDirectory = [IO.Path]::Combine($RunDirectory,'devworkflow-fixtures')
+    [void][IO.Directory]::CreateDirectory($RootDirectory)
 
+    # The cases are functions of this run: they read its directories.
+    . ([IO.Path]::Combine($PSScriptRoot,'DevWorkflow.Tests.ps1'))
     $cases = [ordered]@{}
     $cases['loads the companion and Core from the selected checkout'] = {
         foreach ($entry in @{
@@ -26,14 +34,21 @@ function Invoke-QuietDevWorkflowTests {
             }
         }
     }
+    $flowCases = Get-QuietDevWorkflowCases -RootDirectory $RootDirectory -WorkspaceRoot $WorkspaceRoot
+    foreach ($entry in $flowCases.GetEnumerator()) { $cases[$entry.Key] = $entry.Value }
     $caseMetadata = @{
+        'the Quietly description is valid against the scripts of the checkout' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'the flow declares its tasks, lines and authorizations' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'each branch kind reaches one line and one workspace, release is owned, anything else reaches none' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'a malformed Ref is refused by its code, and a well-formed one becomes one route' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'the Git keyword expands to a git call' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'loads the companion and Core from the selected checkout' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'EngineState')}
     }
     $passed = 0
     $failed = 0
     $results = foreach ($caseName in $cases.Keys) {
         if ($env:QUIETLY_TEST_CASE -and $caseName -notlike $env:QUIETLY_TEST_CASE) { continue }
-        $label = "[Integration] $caseName"
+        $label = '[' + $caseMetadata[$caseName].TestKind + '] ' + $caseName
         if ($OnProgress) { $null = & $OnProgress $label 'Running' $passed $failed }
         $errorText = $null
         try {

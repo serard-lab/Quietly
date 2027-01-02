@@ -4,10 +4,12 @@
     <File Path="src/Quietly.DevWorkflow/LICENSE_CREDITS.md" />
     <File Path="src/Quietly.DevWorkflow/Quietly.DevWorkflow.psd1" />
     <File Path="src/Quietly.DevWorkflow/Quietly.DevWorkflow.psm1" />
+    <File Path="src/Quietly.DevWorkflow/Quietly.workflow.ps1" />
     <File Path="src/Quietly.DevWorkflow/README.md" />
   </Folder>
   <Folder Name="/test/" />
   <Folder Name="/test/Quietly.DevWorkflow.Tests/">
+    <File Path="test/Quietly.DevWorkflow.Tests/DevWorkflow.Tests.ps1" />
     <File Path="test/Quietly.DevWorkflow.Tests/Quietly.DevWorkflow.Tests.psd1" />
     <File Path="test/Quietly.DevWorkflow.Tests/Quietly.DevWorkflow.Tests.psm1" />
     <File Path="test/Quietly.DevWorkflow.Tests/README.md" />

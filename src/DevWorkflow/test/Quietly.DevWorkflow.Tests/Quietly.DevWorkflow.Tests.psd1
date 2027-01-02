@@ -12,11 +12,11 @@
     VariablesToExport = @()
     PrivateData = @{Quietly=@{
         SolutionGroup = 'DevWorkflow'
-        TestCatalogue = @{Runner='Invoke-QuietDevWorkflowTests'; Sources=@()}
+        TestCatalogue = @{Runner='Invoke-QuietDevWorkflowTests'; Sources=@('DevWorkflow.Tests.ps1')}
         TestExecution = @{
             SchemaVersion = 1
             DefaultMode = 'Ordered'
-            DefaultReason = 'Inspect the local modules loaded in the test worker.'
+            DefaultReason = 'The cases share the module state of the test worker and one fixture directory.'
             MaxParallelCases = 1
             Cases = @{}
         }

@@ -54,12 +54,28 @@ Out-QuietResult $result -AsYaml -MaxItems 5 -MaxOutputBytes 4096
 - `Code` is mandatory and runs once as `& $Code $Runtime`. Use `param($runtime)` at
   the start of the block. PowerShell comments use `#`, not `//`.
 - `Runtime` optionally supplies a non-null caller-owned object. By default every
-  invocation creates a context containing fresh `Data` and `State` hashtables.
+  invocation creates a context containing fresh `Data` and `State` hashtables and a `Bootstrap` member.
+- `Bootstrap` describes the build that was imported, so a module can use that build and no other. It is
+  filled after the imports and before `Code`. A supplied `Runtime` receives it only when it declares a
+  settable `Bootstrap` property; any other object is passed untouched.
+
+  | Member | Value |
+  | --- | --- |
+  | `WorkspaceRoot` | full path of the checkout |
+  | `Script` | full path of this launcher |
+  | `Companion` | the selected companion names, in order; empty for Core alone |
+  | `Modules` | one `Name`, `Version`, `Path`, `ManifestPath` per imported module, Core first |
+  | `Quiet` | the `Invoke-Quietly` command of the imported Core: `& $runtime.Bootstrap.Quiet -AsObject ...` |
+  | `ConsoleAssembly` | full path of the `Spectre.Console.dll` that this Core ships, `$null` when it is not built |
+  | `Source` | `Checkout` |
+
 - `Companion` accepts one or more discovered local companion names, such as `Git` and `Vagrant`. Core
   is always imported first; selected companions are deduplicated and imported from
   their exact local manifests before `Code` runs. Use `-Companion @()` for Core alone.
   With redirected input or output, select the required companions explicitly. For companion dependency resolution,
-  Core is temporarily exposed in the process-global scope. Modules newly introduced by
+  Core is temporarily exposed in the process-global scope, and so is a selected companion that another selected one
+  requires: `-Companion Git,Workflow,DevWorkflow` exposes `Quietly.Git` and `Quietly.Workflow` to `Quietly.DevWorkflow`.
+  Name a required companion before the one that requires it. Modules newly introduced by
   this invocation are removed in reverse order after `Code`; matching modules that were
   already loaded by the caller are retained.
 - `WhatIf` skips import and execution entirely; `Confirm` uses the standard
@@ -123,7 +139,7 @@ launcher beyond ordinary PowerShell pipeline semantics. Retain `-AsObject` resul
 locally and explicitly deliver a bounded view. Child native failures remain ordinary
 Quietly result envelopes and must be checked by Code or its caller.
 
-Imports use `-DisableNameChecking` to suppress unapproved-verb naming warnings while preserving other warnings and terminating import errors. This launcher imports production modules only; test-companion imports belong to `Invoke-TestWorker.ps1`. `test/scripts/integration/entrypoints/Invoke-Quiet.Tests.ps1` loads Git and Vagrant in a fresh pwsh, checks their handlers and that the introduced modules are removed afterwards, and refuses an unknown companion.
+Imports use `-DisableNameChecking` to suppress unapproved-verb naming warnings while preserving other warnings and terminating import errors. This launcher imports production modules only; test-companion imports belong to `Invoke-TestWorker.ps1`. `test/scripts/integration/entrypoints/Invoke-Quiet.Tests.ps1` loads Git and Vagrant in a fresh pwsh, checks their handlers and that the introduced modules are removed afterwards, and refuses an unknown companion. It also checks `Bootstrap` on the default context, on a caller context that declares it and on one that does not, runs a native call through `Bootstrap.Quiet`, and loads a companion that requires another selected companion.
 
 ## Findings
 

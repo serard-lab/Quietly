@@ -3,15 +3,23 @@ Set-StrictMode -Version Latest
 function Invoke-QuietWorkflowTests {
     <#
     .SYNOPSIS
-    Checks that the selected checkout loaded the companion and its Core dependency.
+    Runs the workflow engine suite: module loading, description loading and static validation, runtime and native calls.
     .PARAMETER WorkspaceRoot
     Quietly checkout providing the imported modules.
     .PARAMETER OnProgress
     Optional progress callback receiving the case, state, passed and failed counts, then the message of a failed case.
+    .PARAMETER RunDirectory
+    Directory owned by the run, for the descriptions that the cases write. Defaults to a new one under the report root.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot, [scriptblock]$OnProgress)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot, [scriptblock]$OnProgress, [string]$RunDirectory)
+    Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/ReportPaths.psm1')) -DisableNameChecking -ErrorAction Stop
+    if (!$RunDirectory) { $RunDirectory = [IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'tests'),[guid]::NewGuid().ToString('N')) }
+    $RootDirectory = [IO.Path]::Combine($RunDirectory,'workflow-fixtures')
+    [void][IO.Directory]::CreateDirectory($RootDirectory)
 
+    # The cases are functions of this run: they read its directories.
+    . ([IO.Path]::Combine($PSScriptRoot,'Workflow.Tests.ps1'))
     $cases = [ordered]@{}
     $cases['loads the companion and Core from the selected checkout'] = {
         foreach ($entry in @{
@@ -26,14 +34,26 @@ function Invoke-QuietWorkflowTests {
             }
         }
     }
+    $engineCases = Get-QuietWorkflowCases -RootDirectory $RootDirectory -WorkspaceRoot $WorkspaceRoot
+    foreach ($entry in $engineCases.GetEnumerator()) { $cases[$entry.Key] = $entry.Value }
     $caseMetadata = @{
+        'a valid description loads into tasks, lines and routes in declaration order' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'every violation of a description carries its exact code and line' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'what the consumer does not declare is not checked, and what it declares is' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'an invalid description is refused before any of it is evaluated, and a load leaves no keyword behind' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'generated valid descriptions load exactly what they declare (seeded property)' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'damaged descriptions yield coded violations or a coded refusal, never anything else (seeded fuzz)' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'a runtime without a quiet command is refused before anything runs' = @{TestKind='Unit'; Dependencies=@()}
+        'a native call reaches quiet only through the runtime object and keeps a bounded tail' = @{TestKind='Unit'; Dependencies=@()}
+        'the verdict of a native call needs success, a complete source and analysis, and no error' = @{TestKind='Unit'; Dependencies=@()}
+        'the session runtime names the loaded Core, and a real native call returns its lines' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'NativeProcess', 'EngineState')}
         'loads the companion and Core from the selected checkout' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'EngineState')}
     }
     $passed = 0
     $failed = 0
     $results = foreach ($caseName in $cases.Keys) {
         if ($env:QUIETLY_TEST_CASE -and $caseName -notlike $env:QUIETLY_TEST_CASE) { continue }
-        $label = "[Integration] $caseName"
+        $label = '[' + $caseMetadata[$caseName].TestKind + '] ' + $caseName
         if ($OnProgress) { $null = & $OnProgress $label 'Running' $passed $failed }
         $errorText = $null
         try {

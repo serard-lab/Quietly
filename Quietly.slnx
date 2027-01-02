@@ -103,10 +103,12 @@
     <File Path="src/DevWorkflow/src/Quietly.DevWorkflow/LICENSE_CREDITS.md" />
     <File Path="src/DevWorkflow/src/Quietly.DevWorkflow/Quietly.DevWorkflow.psd1" />
     <File Path="src/DevWorkflow/src/Quietly.DevWorkflow/Quietly.DevWorkflow.psm1" />
+    <File Path="src/DevWorkflow/src/Quietly.DevWorkflow/Quietly.workflow.ps1" />
     <File Path="src/DevWorkflow/src/Quietly.DevWorkflow/README.md" />
   </Folder>
   <Folder Name="/DevWorkflow/test/" />
   <Folder Name="/DevWorkflow/test/Quietly.DevWorkflow.Tests/">
+    <File Path="src/DevWorkflow/test/Quietly.DevWorkflow.Tests/DevWorkflow.Tests.ps1" />
     <File Path="src/DevWorkflow/test/Quietly.DevWorkflow.Tests/Quietly.DevWorkflow.Tests.psd1" />
     <File Path="src/DevWorkflow/test/Quietly.DevWorkflow.Tests/Quietly.DevWorkflow.Tests.psm1" />
     <File Path="src/DevWorkflow/test/Quietly.DevWorkflow.Tests/README.md" />
@@ -187,6 +189,9 @@
   <Folder Name="/Workflow/src/" />
   <Folder Name="/Workflow/src/Quietly.Workflow/">
     <File Path="src/Workflow/src/Quietly.Workflow/LICENSE_CREDITS.md" />
+    <File Path="src/Workflow/src/Quietly.Workflow/Quietly.Workflow.Dsl.psm1" />
+    <File Path="src/Workflow/src/Quietly.Workflow/Quietly.Workflow.Runtime.psm1" />
+    <File Path="src/Workflow/src/Quietly.Workflow/Quietly.Workflow.Validation.psm1" />
     <File Path="src/Workflow/src/Quietly.Workflow/Quietly.Workflow.psd1" />
     <File Path="src/Workflow/src/Quietly.Workflow/Quietly.Workflow.psm1" />
     <File Path="src/Workflow/src/Quietly.Workflow/README.md" />
@@ -196,5 +201,6 @@
     <File Path="src/Workflow/test/Quietly.Workflow.Tests/Quietly.Workflow.Tests.psd1" />
     <File Path="src/Workflow/test/Quietly.Workflow.Tests/Quietly.Workflow.Tests.psm1" />
     <File Path="src/Workflow/test/Quietly.Workflow.Tests/README.md" />
+    <File Path="src/Workflow/test/Quietly.Workflow.Tests/Workflow.Tests.ps1" />
   </Folder>
 </Solution>

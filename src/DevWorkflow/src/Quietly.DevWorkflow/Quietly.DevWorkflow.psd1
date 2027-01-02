@@ -7,7 +7,7 @@
     CompatiblePSEditions = @('Core')
     RequiredModules = @(@{ModuleName='Quietly'; ModuleVersion='0.2.0'}, @{ModuleName='Quietly.Git'; ModuleVersion='0.2.0'}, @{ModuleName='Quietly.Workflow'; ModuleVersion='0.1.0'})
     Description = 'The Quietly development flow as an executable description: tasks, their order per branch kind, and where each kind is worked on.'
-    FunctionsToExport = @()
+    FunctionsToExport = @('Get-QuietDevWorkflowDefinition','Get-QuietDevWorkflow')
     AliasesToExport = @()
     CmdletsToExport = @()
     VariablesToExport = @()

@@ -1,3 +1,14 @@
 # Workflow tests
 
-Run this module's loading test from the Quietly checkout with `./scripts/Invoke-WorkspaceCi.ps1 -Suite Workflow`. The suite requires the local Core build.
+Run the suite from the Quietly checkout with `./scripts/Invoke-WorkspaceCi.ps1 -Suite Workflow`. It requires the local Core build.
+
+| Cases | Technique |
+| --- | --- |
+| module loading from the selected checkout | example |
+| a valid description loads into its model; an invalid one is refused before evaluation; a load leaves no keyword in the session | examples |
+| every violation code, with its line, and the matching `WorkflowInvalid` refusal | table of 71 faulty descriptions over the 28 codes |
+| generated valid descriptions load exactly what they declare | property, 60 descriptions, fixed seed |
+| damaged descriptions yield coded violations or a coded refusal only | fuzz, 300 descriptions, fixed seed |
+| runtime object, refusals, the native call and its verdict | examples with a double in place of `quiet`, then one real call |
+
+The cases write their descriptions under the run directory. No mutation campaign covers this module yet.
