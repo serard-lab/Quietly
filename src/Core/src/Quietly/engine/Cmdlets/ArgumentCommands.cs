@@ -98,13 +98,15 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         bool interactivePrompt = false, bool interactiveConsole = false)
     {
         var request = new Hashtable(StringComparer.OrdinalIgnoreCase);
-        int index = 0;
-        while (index < args.Length)
+        // A queue, not an index: each turn of a loop takes an argument or throws on an empty queue, so no mutant can make the
+        // loop endless. A bounded test fails on an endless loop but cannot stop it, and it goes on filling the test host.
+        var remaining = new Queue<object?>(args);
+        while (remaining.Count > 0)
         {
             // Read before the test, so a mutated condition never leaves the argument unassigned.
-            var argument = QuietRuntime.Unwrap(args[index]) as string;
+            var argument = QuietRuntime.Unwrap(remaining.Peek()) as string;
             if (argument is null || !argument.StartsWith('-') || argument == "--") break;
-            string name = argument.TrimStart('-');
+            string name = Text(remaining.Dequeue()).TrimStart('-');
             bool switchValue = true;
             Match match = Colon.Match(name);
             if (match.Success)
@@ -118,17 +120,15 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
                 {
                     string suffix = match.Groups[2].Value;
                     if (suffix.Length > 0) switchValue = bool.Parse(suffix);
-                    else if (index + 1 < args.Length) { index++; switchValue = LanguagePrimitives.IsTrue(args[index]); }
+                    else if (remaining.Count > 0) switchValue = LanguagePrimitives.IsTrue(remaining.Dequeue());
                 }
-                request[flag] = switchValue; index++; continue;
+                request[flag] = switchValue; continue;
             }
             if (Canonical(Values, name) is not { } option) throw new InvalidOperationException("UnknownQuietOption: " + argument);
-            index++;
-            if (index >= args.Length) throw new InvalidOperationException("MissingQuietOptionValue: " + option);
-            request[option] = args[index];
-            index++;
+            if (remaining.Count == 0) throw new InvalidOperationException("MissingQuietOptionValue: " + option);
+            request[option] = remaining.Dequeue();
         }
-        if (index < args.Length && QuietRuntime.Unwrap(args[index]) is string separator && separator == "--") index++;
+        if (remaining.Count > 0 && QuietRuntime.Unwrap(remaining.Peek()) is string separator && separator == "--") remaining.Dequeue();
         foreach (string callback in Handlers)
         {
             if (!request.ContainsKey(callback)) continue;
@@ -140,7 +140,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
                 throw new InvalidOperationException("CallbackMustBeScriptBlock: " + callback);
         if (request.ContainsKey("RecallId"))
         {
-            if (index != args.Length || request.Keys.Cast<string>().Any(key => Canonical(ReplayAllowed, key) is null)) throw new InvalidOperationException("RecallReplayCannotExecute");
+            if (remaining.Count > 0 || request.Keys.Cast<string>().Any(key => Canonical(ReplayAllowed, key) is null)) throw new InvalidOperationException("RecallReplayCannotExecute");
             if (!QuietRuntime.HasAnalysisCallback(request)) throw new InvalidOperationException("RecallAnalysisCallbackRequired");
             var replay = new Hashtable(StringComparer.OrdinalIgnoreCase);
             foreach (string key in ReplayForwarded) if (request.ContainsKey(key)) replay[key] = request[key];
@@ -148,14 +148,13 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         }
         else if (!request.ContainsKey("FilePath"))
         {
-            if (index >= args.Length) throw new InvalidOperationException("MissingExecutable");
-            request["FilePath"] = Text(args[index]);
-            index++;
+            if (remaining.Count == 0) throw new InvalidOperationException("MissingExecutable");
+            request["FilePath"] = Text(remaining.Dequeue());
         }
-        if (!request.ContainsKey("ArgumentList")) request["ArgumentList"] = ReadNativeArguments(args, ref index);
+        if (!request.ContainsKey("ArgumentList")) request["ArgumentList"] = ReadNativeArguments(remaining);
         else
         {
-            if (index != args.Length) throw new InvalidOperationException("UnexpectedArgumentsAfterArgumentList");
+            if (remaining.Count > 0) throw new InvalidOperationException("UnexpectedArgumentsAfterArgumentList");
             request["ArgumentList"] = NativeCommandLine.Arguments(request["ArgumentList"]);
         }
         foreach (string name in new[] { "Data", "State" })
@@ -262,21 +261,18 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     }
 
     /// <summary>Collects the verbatim native argument vector that follows the executable.</summary>
-    /// <param name="args">Original arguments.</param>
-    /// <param name="index">Position of the first native argument; advanced to the end.</param>
-    private static string[] ReadNativeArguments(object?[] args, ref int index)
+    /// <param name="remaining">Arguments not read yet, the first native one in front; emptied.</param>
+    private static string[] ReadNativeArguments(Queue<object?> remaining)
     {
         var native = new List<string>();
-        while (index < args.Length)
+        while (remaining.Count > 0)
         {
-            object? raw = args[index];
+            object? raw = remaining.Dequeue();
             object? argument = QuietRuntime.Unwrap(raw);
-            index++;
             if (argument is ScriptBlock or IDictionary) throw new InvalidOperationException("QuietOptionsMustPrecedeExecutable");
-            if (argument is string text && text.EndsWith(':') && raw is PSObject wrapped && wrapped.Properties["<CommandParameterName>"] is not null && index < args.Length)
+            if (argument is string text && text.EndsWith(':') && raw is PSObject wrapped && wrapped.Properties["<CommandParameterName>"] is not null && remaining.Count > 0)
             {
-                native.Add(text + Text(args[index]));
-                index++;
+                native.Add(text + Text(remaining.Dequeue()));
                 continue;
             }
             if (argument is IEnumerable sequence && argument is not string)
