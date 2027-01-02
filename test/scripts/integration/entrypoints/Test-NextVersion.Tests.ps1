@@ -24,7 +24,7 @@ Describe 'Test-NextVersion.ps1' {
     It 'fails for a minimum above the version, and leaves no repository registered' {
         $run = Invoke-QuietTestEntryPoint -ScriptPath $entryPoint -Arguments @{Version='0.0.1-preview';Minimum='0.0.2';WorkspaceRoot=$root;OutputDirectory=[IO.Path]::Combine($TestDrive,'refused')} -Directory $TestDrive
         $run.Results[0].Loads | Should -BeFalse
-        $run.Error | Should -BeExactly 'NextVersionRefused: 0.0.1-preview, Quietly.Git requires Quietly 0.0.2'
+        $run.Error | Should -BeExactly 'NextVersionRefused: Quietly.Git requires Quietly 0.0.2 and refuses 0.0.1-preview'
         $feed = ([uri][IO.Path]::Combine($TestDrive,'refused','feed')).AbsoluteUri
         @(Get-PSResourceRepository | Where-Object { $_.Uri.AbsoluteUri -eq $feed }).Count | Should -Be 0
     }

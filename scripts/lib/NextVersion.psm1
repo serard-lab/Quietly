@@ -31,7 +31,7 @@ function Get-QuietNextVersionPlan {
             if(($table ? $entry['ModuleName'] : $entry) -ine $target.Name){continue}
             $declared=$table ? [string]$entry['ModuleVersion'] : ''
             if(!$declared){throw "NextVersionMinimumMissing: $($project.Name)"}
-            $effective=if($Minimum){$Minimum}elseif([version]$declared -gt [version]$next.BaseVersion){$next.BaseVersion}else{$declared}
+            $effective=if($Minimum){$Minimum}else{($declared,$next.BaseVersion|Sort-Object {[version]$_})[0]}
             [pscustomobject]@{Name=$project.Name;Declared=$declared;Minimum=$effective}
         }
     })
@@ -134,8 +134,8 @@ function Assert-QuietNextVersion {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][object[]]$Result)
-    $refused=@($Result|Where-Object {!$_.Loads}|ForEach-Object {"$($_.Dependent) requires $($_.Module) $($_.Minimum)"})
-    if($refused.Count){throw "NextVersionRefused: $($Result[0].Version), "+[string]::Join(', ',$refused)}
+    $refused=@($Result|Where-Object {!$_.Loads}|ForEach-Object {"$($_.Dependent) requires $($_.Module) $($_.Minimum) and refuses $($_.Version)"})
+    if($refused.Count){throw 'NextVersionRefused: '+[string]::Join(', ',$refused)}
 }
 
 Export-ModuleMember -Function 'Get-QuietNextVersionPlan','Test-QuietNextVersion','Assert-QuietNextVersion'

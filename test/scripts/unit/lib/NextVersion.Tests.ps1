@@ -71,7 +71,7 @@ Describe 'Get-QuietNextVersionPlan' {
 Describe 'Test-QuietNextVersion' {
     BeforeEach {
         # The client double copies the published stand-ins, so the load that follows is a real one.
-        $state = @{Published=[ordered]@{};Options=@{};Registered=@();Removed=@();Skip=@()}
+        $state = @{Published=[ordered]@{};Options=@{};Registered=@();Removed=@();Saved=@();Skip=@()}
         Mock Register-PSResourceRepository -ModuleName NextVersion { $state.Registered += @{Name=$Name;Uri=$Uri;Trusted=[bool]$Trusted;FeedExists=[IO.Directory]::Exists([string]$Uri)} }
         Mock Unregister-PSResourceRepository -ModuleName NextVersion { $state.Removed += $Name }
         Mock Publish-PSResource -ModuleName NextVersion {
@@ -82,6 +82,7 @@ Describe 'Test-QuietNextVersion' {
         Mock Save-PSResource -ModuleName NextVersion {
             if (!$Prerelease) { throw 'PrereleaseMissing' }
             $directory = [string]$Path
+            $state.Saved += $directory
             foreach ($module in @('NextVersion.Quietly',[string]$Name)) {
                 if ($module -cin $state.Skip) { continue }
                 $null = Copy-QuietTestDirectory -Source $state.Published[$module] -Destination ([IO.Path]::Combine($directory,$module))
@@ -119,6 +120,12 @@ Describe 'Test-QuietNextVersion' {
         $state.Registered[0].FeedExists | Should -BeTrue
         [string]$state.Registered[0].Uri | Should -BeExactly ([IO.Path]::Combine($plan.OutputDirectory,'feed'))
         $state.Removed | Should -BeExactly @($state.Registered[0].Name)
+    }
+
+    It 'keeps the sources and the installed set of each dependent apart' {
+        $null = Test-QuietNextVersion -Plan $plan
+        @($state.Published.Values) | Should -BeExactly @('NextVersion.Quietly','NextVersion.Quietly.Git','NextVersion.Quietly.Vagrant' | ForEach-Object { [IO.Path]::Combine($plan.OutputDirectory,'modules',$_) })
+        $state.Saved | Should -BeExactly @('Quietly.Git','Quietly.Vagrant' | ForEach-Object { [IO.Path]::Combine($plan.OutputDirectory,'installed',$_) })
     }
 
     It 'publishes complete manifests, validated for the module and not for its dependents' {
@@ -180,6 +187,6 @@ Describe 'Assert-QuietNextVersion' {
 
     It 'names each refused dependent and no other' {
         $result = foreach ($item in @('A',$false),@('B',$true),@('C',$false)) { [pscustomobject]@{Module='Quietly';Version='0.0.1-preview';Dependent=$item[0];Minimum='0.0.2';Loads=$item[1]} }
-        { Assert-QuietNextVersion -Result $result } | Should -Throw -ExpectedMessage 'NextVersionRefused: 0.0.1-preview, A requires Quietly 0.0.2, C requires Quietly 0.0.2'
+        { Assert-QuietNextVersion -Result $result } | Should -Throw -ExpectedMessage 'NextVersionRefused: A requires Quietly 0.0.2 and refuses 0.0.1-preview, C requires Quietly 0.0.2 and refuses 0.0.1-preview'
     }
 }
