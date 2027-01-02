@@ -170,6 +170,10 @@ Describe 'Companion generation in process' {
         $product = [IO.Path]::Combine($stage, 'src/Packer/src/Quietly.Packer')
         $manifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($product, 'Quietly.Packer.psd1'))
         $manifest.RequiredModules[0].ModuleVersion | Should -BeExactly '2.1.0'
+        $manifest.PrivateData.Quietly.Binary | Should -BeExactly 'packer'
+        $manifest.Description | Should -BeExactly 'Quietly companion module for packer.'
+        [IO.File]::ReadAllText([IO.Path]::Combine($product, 'README.md')) | Should -BeExactly "# Packer companion`n`nThis package is a starting point for Quietly handlers for packer. The test suite verifies local module loading. Add the supported commands and version coverage alongside the first handler.`n"
+        [IO.File]::ReadAllText([IO.Path]::Combine($stage, 'src/Packer/test/Quietly.Packer.Tests/README.md')) | Should -BeExactly "# Packer tests`n`nRun this companion's module-loading test from the Quietly checkout with ``./scripts/Invoke-WorkspaceCi.ps1 -Suite Packer``. The suite requires the local Core build and uses no native packer installation.`n"
         $manifest.PrivateData.Quietly.BuildProjects[0].Project | Should -BeExactly 'engine/Quietly.Packer.Parser.csproj'
         [IO.File]::ReadAllText([IO.Path]::Combine($product, 'engine', 'Parser.cs')) | Should -Match 'namespace Quietly\.Packer;'
         [IO.File]::ReadAllText([IO.Path]::Combine($product, 'LICENSE')) | Should -BeExactly 'MIT fixture'
@@ -195,6 +199,27 @@ Describe 'Companion generation in process' {
         $other = [IO.Path]::Combine($TestDrive, 'no-core-' + [guid]::NewGuid().ToString('N'))
         $null = New-QuietTestFile ([IO.Path]::Combine($other, 'src/Git/src/Quietly.Git/Quietly.Git.psd1')) "@{ ModuleVersion = '1.0.0' }"
         { & $script:companion { param($Root, $Stage) New-QuietCompanionFiles $Root $Stage 'Packer' 'packer' 'credits' } $other $stage } | Should -Throw '*CompanionCoreManifestMissing*'
+    }
+
+    It 'renders a module without a native tool: no Binary, and no word of a companion or an executable' {
+        $stage = [IO.Path]::Combine($TestDrive, 'render-' + [guid]::NewGuid().ToString('N'))
+        & $script:companion { param($Root, $Stage) New-QuietCompanionFiles $Root $Stage 'Flow' $null "## Flow`nhttps://example.test" -NoExecutable } $workspace.Root $stage
+        $product = [IO.Path]::Combine($stage, 'src/Flow/src/Quietly.Flow')
+        $manifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($product, 'Quietly.Flow.psd1'))
+        $manifest.PrivateData.Quietly.ContainsKey('Binary') | Should -BeFalse
+        $manifest.PrivateData.Quietly.SolutionGroup | Should -BeExactly 'Flow'
+        $manifest.PrivateData.Quietly.TestsModule | Should -BeExactly 'Quietly.Flow.Tests'
+        $manifest.Description | Should -BeExactly 'Quietly module Flow.'
+        [IO.File]::ReadAllText([IO.Path]::Combine($product, 'README.md')) | Should -BeExactly "# Flow module`n`nThis package is a starting point for the Quietly module Flow. It teaches Core no native tool. The test suite verifies local module loading.`n"
+        [IO.File]::ReadAllText([IO.Path]::Combine($stage, 'src/Flow/test/Quietly.Flow.Tests/README.md')) | Should -BeExactly "# Flow tests`n`nRun this module's loading test from the Quietly checkout with ``./scripts/Invoke-WorkspaceCi.ps1 -Suite Flow``. The suite requires the local Core build.`n"
+    }
+
+    It 'stages a module without a native tool when asked to' {
+        $stage = [IO.Path]::Combine($TestDrive, 'stage-' + [guid]::NewGuid().ToString('N'))
+        Use-QuietTestFunctionDouble -Module $script:companion -Doubles $script:stageDoubles -Action {
+            & $script:companion { param($Root, $Stage, $Scripts, $License) New-QuietCompanionStage $Root $Stage $Scripts 'Packer' $null $License -NoExecutable } $workspace.Root $stage $fixtureScripts "## Packer`nhttps://example.test"
+        }
+        (Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($stage, 'src/Packer/src/Quietly.Packer/Quietly.Packer.psd1'))).PrivateData.Quietly.ContainsKey('Binary') | Should -BeFalse
     }
 
     It 'stages the observed sources, the registration, the template, the solutions and the credits' {
@@ -280,6 +305,7 @@ Describe 'Companion generation in process' {
         @{ Name = 'an executable with a space'; Arguments = @{ Name = 'Packer'; Executable = 'bad exe' }; Expected = 'CompanionExecutableInvalid: bad exe' }
         @{ Name = 'two branch options'; Arguments = @{ Name = 'Packer'; NoGitBranch = $true; GitBranch = 'companion/x' }; Expected = 'CompanionBranchOptionsConflict' }
         @{ Name = 'credits without a heading'; Arguments = @{ Name = 'Packer' }; Credits = 'https://example.test only'; Expected = 'CompanionLicenseCreditsInvalid' }
+        @{ Name = 'an executable for a module without one'; Arguments = @{ Name = 'Packer'; NoExecutable = $true; Executable = 'packer' }; Expected = 'CompanionExecutableOptionsConflict' }
     ) {
         if ($Credits) { [IO.File]::WriteAllText($workspace.Credits, $Credits) }
         { Get-QuietCompanionScaffoldPlan @Arguments -WorkspaceRoot $workspace.Root -NativeLicensePath $workspace.Credits } | Should -Throw $Expected
@@ -288,12 +314,20 @@ Describe 'Companion generation in process' {
     It 'plans the catalogue and template updates of a checkout on its active branch' {
         $plan = Get-QuietCompanionScaffoldPlan -Name Packer -Executable 'packer.io' -WorkspaceRoot $workspace.Root -NativeLicensePath $workspace.Credits -NoGitBranch
         $plan.Branch | Should -BeNullOrEmpty
-        $plan.Action | Should -BeExactly 'Generate the companion on the active companion branch'
+        $plan.Action | Should -BeExactly 'Generate the companion on the active work branch'
+        $plan.Executable | Should -BeExactly 'packer.io'
         $plan.SharedPaths | Should -Be @('build/companions.yaml', 'Quietly.slnx', 'CREDITS.md', '.github/pull_request_template.md')
         $product = 'src/Packer/src/Quietly.Packer'
         $tests = 'src/Packer/test/Quietly.Packer.Tests'
         $plan.Paths | Should -Be (@("$product/Quietly.Packer.psd1", "$product/Quietly.Packer.psm1", "$product/README.md", "$product/LICENSE", "$product/LICENSE_CREDITS.md",
             "$tests/Quietly.Packer.Tests.psd1", "$tests/Quietly.Packer.Tests.psm1", "$tests/README.md", "$tests/LICENSE", 'src/Packer/Packer.slnx') + $plan.SharedPaths)
+    }
+
+    It 'plans a module without a native tool: no executable, the same files' {
+        $plan = Get-QuietCompanionScaffoldPlan -Name Packer -WorkspaceRoot $workspace.Root -NativeLicensePath $workspace.Credits -NoExecutable
+        $plan.Executable | Should -BeNullOrEmpty
+        $plan.Paths | Should -Be (Get-QuietCompanionScaffoldPlan -Name Packer -WorkspaceRoot $workspace.Root -NativeLicensePath $workspace.Credits).Paths
+        (Get-QuietCompanionScaffoldPlan -Name Packer -WorkspaceRoot $workspace.Root -NativeLicensePath $workspace.Credits).Executable | Should -BeExactly 'packer'
     }
 
     It 'plans a branch creation, and a legacy catalogue without the template' {
@@ -322,8 +356,10 @@ Describe 'Companion generation in process' {
             $script:install = @{
                 'Assert-QuietResource' = { param($WorkspaceRoot, $RelativePath, [switch]$WhatIf) $script:resourceCalls.Add("$WorkspaceRoot|$RelativePath|$WhatIf"); [pscustomobject]@{ State = $script:yamlState } }
                 'Get-QuietWorkspaceSuiteNames' = { param($WorkspaceRoot, $Scope) if ($Scope) { $script:containerSuiteNames } else { $script:suiteNames } }
-                'New-QuietCompanionStage' = { param($Root, $Stage, $ScriptRoot, $Name, $Executable, $LicenseText, [switch]$WithCSharp)
+                'New-QuietCompanionStage' = { param($Root, $Stage, $ScriptRoot, $Name, $Executable, $LicenseText, [switch]$WithCSharp, [switch]$NoExecutable)
                     $script:stagePath = $Stage
+                    $script:stagedWithoutExecutable = [bool]$NoExecutable
+                    $script:stagedExecutable = $Executable
                     foreach ($path in $script:plan.Paths) { $null = New-QuietTestFile ([IO.Path]::Combine($Stage, $path)) ('staged ' + $path) } }
                 'quiet' = { $script:status }
             }
@@ -351,6 +387,28 @@ Describe 'Companion generation in process' {
             }
             $script:result.Branch | Should -BeExactly 'companion/packer-work'
             [IO.File]::Exists([IO.Path]::Combine($workspace.Root, 'started-branch')) | Should -BeFalse
+            $script:result.Executable | Should -BeExactly 'packer'
+            $script:stagedWithoutExecutable | Should -BeFalse
+            $script:stagedExecutable | Should -BeExactly 'packer'
+        }
+
+        It 'uses an active work branch of another kind, for a module without a native tool' {
+            $script:status.Data.Branch = 'feature/dev-workflow'
+            Use-QuietTestFunctionDouble -Module $script:companion -Doubles $script:install -Action {
+                $script:result = Invoke-QuietScriptNewQuietCompanion -Name Packer -WorkspaceRoot $workspace.Root -NativeLicensePath $workspace.Credits -NoGitBranch -NoExecutable -Confirm:$false
+            }
+            $script:result.Branch | Should -BeExactly 'feature/dev-workflow'
+            $script:result.Executable | Should -BeNullOrEmpty
+            $script:stagedWithoutExecutable | Should -BeTrue
+            $script:stagedExecutable | Should -BeNullOrEmpty
+            [IO.File]::Exists([IO.Path]::Combine($workspace.Root, 'started-branch')) | Should -BeFalse
+        }
+
+        It 'refuses an executable together with -NoExecutable, before any effect' {
+            Use-QuietTestFunctionDouble -Module $script:companion -Doubles $script:install -Action {
+                { Invoke-QuietScriptNewQuietCompanion -Name Packer -Executable packer -WorkspaceRoot $workspace.Root -NativeLicensePath $workspace.Credits -NoExecutable -Confirm:$false } | Should -Throw 'CompanionExecutableOptionsConflict'
+            }
+            $script:resourceCalls | Should -BeNullOrEmpty
         }
 
         It 'refuses a branch to create together with -NoGitBranch, before it plans anything' {
@@ -364,7 +422,8 @@ Describe 'Companion generation in process' {
             @{ Name = 'a name already used by a suite'; Case = 'suite'; Expected = 'CompanionNameAlreadyUsed: Packer' }
             @{ Name = 'a YAML resource state in another case'; Case = 'yaml-case'; Expected = 'CompanionYamlResourceNotReady*' }
             @{ Name = 'a name already used by a container suite'; Case = 'container-suite'; Expected = 'CompanionNameAlreadyUsed: Packer' }
-            @{ Name = 'a checkout outside a companion branch'; Case = 'branch'; Expected = 'CompanionActiveBranchRequired' }
+            @{ Name = 'a checkout on the delivery branch'; Case = 'branch'; Expected = 'CompanionActiveBranchRequired' }
+            @{ Name = 'a checkout on a release branch'; Case = 'branch-release'; Expected = 'CompanionActiveBranchRequired' }
             @{ Name = 'a companion branch named in another case'; Case = 'branch-case'; Expected = 'CompanionActiveBranchRequired' }
             @{ Name = 'a failed status'; Case = 'status-outcome'; Expected = 'CompanionActiveBranchRequired' }
             @{ Name = 'a status without its source'; Case = 'status-source'; Expected = 'CompanionActiveBranchRequired' }
@@ -379,7 +438,8 @@ Describe 'Companion generation in process' {
                 'yaml-case' { $script:yamlState = 'ready' }
                 'suite' { $script:suiteNames = @('Core', 'packer') }
                 'container-suite' { $script:containerSuiteNames = @('Core', 'packer') }
-                'branch' { $script:status.Data.Branch = 'fix/other' }
+                'branch' { $script:status.Data.Branch = 'develop' }
+                'branch-release' { $script:status.Data.Branch = 'release/core-0.3.0' }
                 'branch-case' { $script:status.Data.Branch = 'Companion/packer-work' }
                 'status-outcome' { $script:status.Outcome = 'Failed' }
                 'status-source' { $script:status.Completeness.Source = $false }

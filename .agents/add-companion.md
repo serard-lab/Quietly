@@ -20,7 +20,7 @@ Full guide: [add a companion](../docs/README-add-companion.md). Rules for the co
 pwsh -NoProfile -File scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md # first with -WhatIf
 ```
 
-   Add `-WithCSharp` for a parser project that targets .NET 11.
+   Add `-WithCSharp` for a parser project that targets .NET 11. A module without a native tool takes `-NoExecutable`; `-NoGitBranch` keeps the current work branch.
 
 2. Check the generated layout: a product module without tests, a test companion, a group solution.
 

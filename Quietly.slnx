@@ -97,6 +97,20 @@
     <File Path="src/Core/test/Quietly.Tests/tools/Telemetry.MutationWorker.ps1" />
     <Project Path="src/Core/test/Quietly.Tests/tools/documentation/Documentation.csproj" />
   </Folder>
+  <Folder Name="/DevWorkflow/" />
+  <Folder Name="/DevWorkflow/src/" />
+  <Folder Name="/DevWorkflow/src/Quietly.DevWorkflow/">
+    <File Path="src/DevWorkflow/src/Quietly.DevWorkflow/LICENSE_CREDITS.md" />
+    <File Path="src/DevWorkflow/src/Quietly.DevWorkflow/Quietly.DevWorkflow.psd1" />
+    <File Path="src/DevWorkflow/src/Quietly.DevWorkflow/Quietly.DevWorkflow.psm1" />
+    <File Path="src/DevWorkflow/src/Quietly.DevWorkflow/README.md" />
+  </Folder>
+  <Folder Name="/DevWorkflow/test/" />
+  <Folder Name="/DevWorkflow/test/Quietly.DevWorkflow.Tests/">
+    <File Path="src/DevWorkflow/test/Quietly.DevWorkflow.Tests/Quietly.DevWorkflow.Tests.psd1" />
+    <File Path="src/DevWorkflow/test/Quietly.DevWorkflow.Tests/Quietly.DevWorkflow.Tests.psm1" />
+    <File Path="src/DevWorkflow/test/Quietly.DevWorkflow.Tests/README.md" />
+  </Folder>
   <Folder Name="/Git/" />
   <Folder Name="/Git/src/" />
   <Folder Name="/Git/src/Quietly.Git/">
@@ -168,5 +182,19 @@
     <File Path="src/Vagrant/test/Quietly.Vagrant.Tests/VagrantLine.Tests.ps1" />
     <File Path="src/Vagrant/test/Quietly.Vagrant.Tests/VagrantParser.Mutation.ps1" />
     <File Path="src/Vagrant/test/Quietly.Vagrant.Tests/fixture/README.md" />
+  </Folder>
+  <Folder Name="/Workflow/" />
+  <Folder Name="/Workflow/src/" />
+  <Folder Name="/Workflow/src/Quietly.Workflow/">
+    <File Path="src/Workflow/src/Quietly.Workflow/LICENSE_CREDITS.md" />
+    <File Path="src/Workflow/src/Quietly.Workflow/Quietly.Workflow.psd1" />
+    <File Path="src/Workflow/src/Quietly.Workflow/Quietly.Workflow.psm1" />
+    <File Path="src/Workflow/src/Quietly.Workflow/README.md" />
+  </Folder>
+  <Folder Name="/Workflow/test/" />
+  <Folder Name="/Workflow/test/Quietly.Workflow.Tests/">
+    <File Path="src/Workflow/test/Quietly.Workflow.Tests/Quietly.Workflow.Tests.psd1" />
+    <File Path="src/Workflow/test/Quietly.Workflow.Tests/Quietly.Workflow.Tests.psm1" />
+    <File Path="src/Workflow/test/Quietly.Workflow.Tests/README.md" />
   </Folder>
 </Solution>

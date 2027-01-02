@@ -14,6 +14,10 @@ Select the checkboxes for the additional CI you want to run.
 - [ ] **Vagrant** — [Mutation testing](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#companion-mutation) <!-- ci:run-profile-mutation-vagrant -->
 - [ ] **Vagrant** — [Performance](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#companion-performance) <!-- ci:performance-vagrant -->
 - [ ] **Vagrant** — [Profiling](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#companion-profiling) <!-- ci:profiling-vagrant -->
+- [ ] **Workflow** — [Performance](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#companion-performance) <!-- ci:performance-workflow -->
+- [ ] **Workflow** — [Profiling](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#companion-profiling) <!-- ci:profiling-workflow -->
+- [ ] **DevWorkflow** — [Performance](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#companion-performance) <!-- ci:performance-devworkflow -->
+- [ ] **DevWorkflow** — [Profiling](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#companion-profiling) <!-- ci:profiling-devworkflow -->
 - [ ] **Scripts** — [Mutation testing](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#repository-script-mutation) <!-- ci:script-mutation -->
 - [ ] **Scripts** — [Refresh mutation cache](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#refresh-the-script-mutation-cache) <!-- ci:script-mutation-no-input-cache -->
 - [ ] **Scripts** — [Tests, 1 worker](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#script-test-workers) <!-- ci:script-tests-workers-1 -->

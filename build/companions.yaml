@@ -31,6 +31,16 @@ companions:
     mutation:
       environment:
         QUIETLY_VAGRANT_PARSER_MUTATION: '1'
+  Workflow:
+    src: src/Workflow/src/Quietly.Workflow
+    test: src/Workflow/test/Quietly.Workflow.Tests
+    requires: [Core]
+    image: none
+  DevWorkflow:
+    src: src/DevWorkflow/src/Quietly.DevWorkflow
+    test: src/DevWorkflow/test/Quietly.DevWorkflow.Tests
+    requires: [Core, Git, Workflow]
+    image: none
 suites:
   Core:
     test_project: Quietly.Tests
@@ -56,4 +66,14 @@ suites:
     test_project: Quietly.Vagrant.Tests
     command: Invoke-QuietVagrantTests
     requires: [Vagrant]
+    core_evidence: false
+  Workflow:
+    test_project: Quietly.Workflow.Tests
+    command: Invoke-QuietWorkflowTests
+    requires: [Workflow]
+    core_evidence: false
+  DevWorkflow:
+    test_project: Quietly.DevWorkflow.Tests
+    command: Invoke-QuietDevWorkflowTests
+    requires: [DevWorkflow]
     core_evidence: false

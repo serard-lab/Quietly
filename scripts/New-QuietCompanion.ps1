@@ -15,9 +15,13 @@ Adds a parser project targeting .NET 11.
 .PARAMETER GitBranch
 Optional branch suffix or complete companion/ branch name.
 .PARAMETER NoGitBranch
-Keeps an already active companion/ branch without pulling or shelving.
+Keeps the already active work branch, of any kind, without pulling or shelving.
+.PARAMETER NoExecutable
+Generates a module that teaches Core no native tool: its manifest declares no Binary. Excludes Executable.
 .EXAMPLE
 ./scripts/New-QuietCompanion.ps1 -Name Packer -NativeLicensePath ./packer-credits.md -WhatIf
+.EXAMPLE
+./scripts/New-QuietCompanion.ps1 -Name Workflow -NoExecutable -NoGitBranch -NativeLicensePath ./workflow-credits.md -WhatIf
 #>
 [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName='Create')]
 param(
@@ -27,7 +31,8 @@ param(
     [string]$WorkspaceRoot = [IO.Path]::GetDirectoryName($PSScriptRoot),
     [switch]$WithCSharp,
     [Parameter(ParameterSetName='Create')][ValidateNotNullOrEmpty()][string]$GitBranch,
-    [Parameter(Mandatory, ParameterSetName='Current')][switch]$NoGitBranch
+    [Parameter(Mandatory, ParameterSetName='Current')][switch]$NoGitBranch,
+    [switch]$NoExecutable
 )
 
 Set-StrictMode -Version Latest

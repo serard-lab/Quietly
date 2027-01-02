@@ -111,7 +111,12 @@ function New-QuietCompanionFiles {
     .SYNOPSIS
     Renders the product, test project and optional compiled parser into staging.
     #>
-    param([string]$Root, [string]$Stage, [string]$Name, [string]$Executable, [string]$LicenseText, [switch]$WithCSharp)
+    param([string]$Root, [string]$Stage, [string]$Name, [string]$Executable, [string]$LicenseText, [switch]$WithCSharp, [switch]$NoExecutable)
+    # A module without a native tool declares no Binary and is not described as a companion.
+    $binaryDeclaration = if ($NoExecutable) { '' } else { "            Binary = '$Executable'" }
+    $description = if ($NoExecutable) { "Quietly module $Name." } else { "Quietly companion module for $Executable." }
+    $productReadme = if ($NoExecutable) { "# $Name module`n`nThis package is a starting point for the Quietly module $Name. It teaches Core no native tool. The test suite verifies local module loading." } else { "# $Name companion`n`nThis package is a starting point for Quietly handlers for $Executable. The test suite verifies local module loading. Add the supported commands and version coverage alongside the first handler." }
+    $testsReadme = if ($NoExecutable) { "# $Name tests`n`nRun this module's loading test from the Quietly checkout with ``./scripts/Invoke-WorkspaceCi.ps1 -Suite $Name``. The suite requires the local Core build." } else { "# $Name tests`n`nRun this companion's module-loading test from the Quietly checkout with ``./scripts/Invoke-WorkspaceCi.ps1 -Suite $Name``. The suite requires the local Core build and uses no native $Executable installation." }
     $manifest = [ordered]@{
         Product = "Quietly.$Name"
         Tests = "Quietly.$Name.Tests"
@@ -160,7 +165,7 @@ internal static class Parser
     PowerShellVersion = '$powerShell'
     CompatiblePSEditions = @('Core')
     RequiredModules = @(@{ModuleName='$($manifest.Core)'; ModuleVersion='$($core.Manifest.ModuleVersion)'})
-    Description = 'Quietly companion module for $Executable.'
+    Description = '$description'
     FunctionsToExport = @()
     AliasesToExport = @()
     CmdletsToExport = @()
@@ -169,7 +174,7 @@ internal static class Parser
         PSData = @{Prerelease='preview'; Tags=@('Quietly','$Name'); LicenseUri='https://opensource.org/license/mit'; ProjectUri='https://github.com/serard-lab/Quietly'}
         Quietly = @{
             SolutionGroup = '$Name'
-            Binary = '$Executable'
+$binaryDeclaration
             TestsModule = '$($manifest.Tests)'
             Publishable = `$false
 $buildDeclaration
@@ -267,11 +272,11 @@ Export-ModuleMember -Function '__RUNNER__'
     $files = [ordered]@{
         "$productPath/$($manifest.Product).psd1" = $productManifest
         "$productPath/$($manifest.Product).psm1" = "#requires -Version $powerShell`nSet-StrictMode -Version Latest`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()"
-        "$productPath/README.md" = "# $Name companion`n`nThis package is a starting point for Quietly handlers for $Executable. The test suite verifies local module loading. Add the supported commands and version coverage alongside the first handler."
+        "$productPath/README.md" = $productReadme
         "$productPath/LICENSE_CREDITS.md" = $LicenseText
         "$testsPath/$($manifest.Tests).psd1" = $testManifest
         "$testsPath/$($manifest.Tests).psm1" = $runner
-        "$testsPath/README.md" = "# $Name tests`n`nRun this companion's module-loading test from the Quietly checkout with ``./scripts/Invoke-WorkspaceCi.ps1 -Suite $Name``. The suite requires the local Core build and uses no native $Executable installation."
+        "$testsPath/README.md" = $testsReadme
     }
     foreach ($entry in $files.GetEnumerator()) {
         Write-NewCompanionText ([IO.Path]::Combine($Stage, $entry.Key)) $entry.Value
@@ -300,7 +305,7 @@ function New-QuietCompanionStage {
     .SYNOPSIS
     Builds and validates the companion and its generated repository files in isolation.
     #>
-    param([string]$Root, [string]$Stage, [string]$ScriptRoot, [string]$Name, [string]$Executable, [string]$LicenseText, [switch]$WithCSharp)
+    param([string]$Root, [string]$Stage, [string]$ScriptRoot, [string]$Name, [string]$Executable, [string]$LicenseText, [switch]$WithCSharp, [switch]$NoExecutable)
     $cataloguePath = Get-NewCompanionCataloguePath $Root
     $resource = 'src/Core/src/Quietly/resources/yaml/YamlDotNet.dll'
     foreach ($file in Get-QuietSourceFiles ([IO.Path]::Combine($Root, 'src'))) {
@@ -312,7 +317,7 @@ function New-QuietCompanionStage {
     Copy-NewCompanionInput $Root $Stage $resource
     $stagedYaml = Ensure-QuietResource -WorkspaceRoot $Stage -RelativePath 'resources/yaml/YamlDotNet.dll' -WhatIf
     if ($stagedYaml.State -cne 'Ready') { throw 'CompanionYamlResourceChanged' }
-    New-QuietCompanionFiles $Root $Stage $Name  $Executable $LicenseText -WithCSharp:$WithCSharp
+    New-QuietCompanionFiles $Root $Stage $Name  $Executable $LicenseText -WithCSharp:$WithCSharp -NoExecutable:$NoExecutable
     $catalogue = [IO.File]::ReadAllText((Resolve-NewCompanionPath $Root $cataloguePath), (Get-NewCompanionEncoding))
     Write-NewCompanionText ([IO.Path]::Combine($Stage, $cataloguePath)) (Add-QuietCompanionRegistration $catalogue $Name)
     # The legacy build/companions.yml layout has no generated pull request template.
@@ -415,14 +420,16 @@ function Get-QuietCompanionScaffoldPlan {
         [Parameter(Mandatory)][string]$WorkspaceRoot,
         [switch]$WithCSharp,
         [string]$GitBranch,
-        [switch]$NoGitBranch
+        [switch]$NoGitBranch,
+        [switch]$NoExecutable
     )
     $ErrorActionPreference = 'Stop'
     if ($Name -cnotmatch '\A[A-Z][A-Za-z0-9]*\z' -or $Name -match '\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\z' -or
         $Name -in @('All', 'SmokeBatch')) { throw "CompanionNameInvalid: $Name" }
-    if (!$Executable) { $Executable = $Name.ToLowerInvariant() }
+    if ($NoExecutable -and $Executable) { throw 'CompanionExecutableOptionsConflict' }
+    if (!$NoExecutable -and !$Executable) { $Executable = $Name.ToLowerInvariant() }
     # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern lists both cases of every letter it accepts (A-Za-z), so ignoring case matches the same names.
-    if ($Executable -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._+-]*\z') { throw "CompanionExecutableInvalid: $Executable" }
+    if (!$NoExecutable -and $Executable -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._+-]*\z') { throw "CompanionExecutableInvalid: $Executable" }
     if ($NoGitBranch -and $GitBranch) { throw 'CompanionBranchOptionsConflict' }
     $branch = if (!$NoGitBranch) { Resolve-NewCompanionBranch $Name $GitBranch }
     $root = (Get-Item -LiteralPath ([IO.Path]::GetFullPath($WorkspaceRoot, $PWD.Path))).FullName
@@ -454,7 +461,7 @@ function Get-QuietCompanionScaffoldPlan {
     $sharedPaths = @($cataloguePath, 'Quietly.slnx', 'CREDITS.md')
     # The legacy build/companions.yml layout has no generated pull request template.
     if($cataloguePath.EndsWith('.yaml', [StringComparison]::Ordinal)){$sharedPaths+='.github/pull_request_template.md'}
-    $action = if ($branch) { "Create $branch from origin/develop and generate the companion" } else { 'Generate the companion on the active companion branch' }
+    $action = if ($branch) { "Create $branch from origin/develop and generate the companion" } else { 'Generate the companion on the active work branch' }
     [pscustomobject]@{
         Root=$root; Branch=$branch; Executable=$Executable; LicenseText=$licenseText
         Action=$action; Paths=$paths + $sharedPaths; SharedPaths=$sharedPaths
@@ -466,7 +473,9 @@ function Invoke-QuietScriptNewQuietCompanion {
     .SYNOPSIS
     Creates a work branch and installs a checked companion scaffold.
     .PARAMETER NoGitBranch
-    Uses the selected checkout's current companion branch.
+    Uses the selected checkout's current work branch, of any kind that Get-QuietWorkBranchKinds lists.
+    .PARAMETER NoExecutable
+    Generates a module that teaches Core no native tool: no Binary in its manifest. Excludes Executable.
     #>
     # PSMutant-Equivalent: 'Create' -> '': without a default, PowerShell still binds a call that names neither -GitBranch nor -NoGitBranch to Create, the only set with no mandatory parameter.
     [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName='Create')]
@@ -477,11 +486,12 @@ function Invoke-QuietScriptNewQuietCompanion {
         [string]$WorkspaceRoot = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($PSScriptRoot)),
         [switch]$WithCSharp,
         [Parameter(ParameterSetName='Create')][ValidateNotNullOrEmpty()][string]$GitBranch,
-        [Parameter(Mandatory, ParameterSetName='Current')][switch]$NoGitBranch
+        [Parameter(Mandatory, ParameterSetName='Current')][switch]$NoGitBranch,
+        [switch]$NoExecutable
     )
     $ErrorActionPreference = 'Stop'
     if ($PSCmdlet.ParameterSetName -eq 'Current' -and !$NoGitBranch) { throw 'CompanionNoGitBranchRequiresTrue' }
-    $plan = Get-QuietCompanionScaffoldPlan -Name $Name -Executable $Executable -NativeLicensePath $NativeLicensePath -WorkspaceRoot $WorkspaceRoot -WithCSharp:$WithCSharp -GitBranch $GitBranch -NoGitBranch:$NoGitBranch
+    $plan = Get-QuietCompanionScaffoldPlan -Name $Name -Executable $Executable -NativeLicensePath $NativeLicensePath -WorkspaceRoot $WorkspaceRoot -WithCSharp:$WithCSharp -GitBranch $GitBranch -NoGitBranch:$NoGitBranch -NoExecutable:$NoExecutable
     if (!$PSCmdlet.ShouldProcess(($plan.Paths -join ', '), $plan.Action)) { return }
 
     $root = $plan.Root
@@ -505,11 +515,13 @@ function Invoke-QuietScriptNewQuietCompanion {
                 param($checkout)
                 $status = quiet -AsObject -C companion-branch -WorkingDirectory $checkout git status
                 if ($status.Outcome -ne 'Success' -or !$status.Completeness.Source -or !$status.Completeness.Analysis -or $status.Error.Count -or
-                    $status.Data.Detached -or $status.Data.Unborn -or $status.Data.Branch -cnotlike 'companion/*') {
+                    $status.Data.Detached -or $status.Data.Unborn) {
                     throw 'CompanionActiveBranchRequired'
                 }
                 $status.Data.Branch
             }
+            # Any work branch serves: a delivery branch, a release branch or another case of a kind does not.
+            try { $null = Resolve-QuietWorkBranchName -Branch $branch } catch { throw 'CompanionActiveBranchRequired' }
         }
         Assert-NewCompanionAvailable $root $Name
         $original = @{}
@@ -517,7 +529,7 @@ function Invoke-QuietScriptNewQuietCompanion {
             $original[$relative] = [IO.File]::ReadAllBytes((Resolve-NewCompanionPath $root $relative))
         }
         $stage = [IO.Directory]::CreateTempSubdirectory('quiet-companion-').FullName
-        New-QuietCompanionStage $root $stage $scriptRoot $Name $plan.Executable $plan.LicenseText -WithCSharp:$WithCSharp
+        New-QuietCompanionStage $root $stage $scriptRoot $Name $plan.Executable $plan.LicenseText -WithCSharp:$WithCSharp -NoExecutable:$NoExecutable
         Publish-NewQuietCompanion $root $stage $plan.Paths $original
         [pscustomobject]@{Name=$Name; Branch=$branch; Executable=$plan.Executable; WithCSharp=[bool]$WithCSharp; Paths=$plan.Paths}
     } finally {

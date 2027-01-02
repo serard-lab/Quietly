@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Quietly.DevWorkflow/">
+    <File Path="src/Quietly.DevWorkflow/LICENSE_CREDITS.md" />
+    <File Path="src/Quietly.DevWorkflow/Quietly.DevWorkflow.psd1" />
+    <File Path="src/Quietly.DevWorkflow/Quietly.DevWorkflow.psm1" />
+    <File Path="src/Quietly.DevWorkflow/README.md" />
+  </Folder>
+  <Folder Name="/test/" />
+  <Folder Name="/test/Quietly.DevWorkflow.Tests/">
+    <File Path="test/Quietly.DevWorkflow.Tests/Quietly.DevWorkflow.Tests.psd1" />
+    <File Path="test/Quietly.DevWorkflow.Tests/Quietly.DevWorkflow.Tests.psm1" />
+    <File Path="test/Quietly.DevWorkflow.Tests/README.md" />
+  </Folder>
+</Solution>

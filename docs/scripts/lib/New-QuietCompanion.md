@@ -8,6 +8,10 @@ Source file: [`lib/New-QuietCompanion.psm1`](../../../scripts/lib/New-QuietCompa
 
 Get-QuietCompanionScaffoldPlan validates the inputs and lists the branch and exact destination paths without writing.
 
+With `-NoExecutable` the plan carries no executable, and the product manifest is rendered without `Binary`, with a description and READMEs that name no native tool. An executable given with it fails with `CompanionExecutableOptionsConflict` before any effect.
+
+With `-NoGitBranch` the generator reads the current branch through `quiet git status` and accepts any branch that `Resolve-QuietWorkBranchName` accepts. A delivery branch, a `release/*` branch, a kind written in another case, a detached or unborn checkout and an incomplete status all fail with `CompanionActiveBranchRequired`.
+
 The private `Get-NewCompanionEncoding` creates a strict UTF-8 encoding on demand. Invalid catalogue or license bytes stop generation. Scaffold files use LF and have no byte order mark.
 
 The generator validates the requested group and credits, delegates branch creation to the workspace branch script and stages the package, test package, catalogue, solutions and credits. It uses the existing project, catalogue, solution and workflow readers to validate the staged result. The checksum-pinned YAML parser must already be prepared by the checkout's resource tooling.
