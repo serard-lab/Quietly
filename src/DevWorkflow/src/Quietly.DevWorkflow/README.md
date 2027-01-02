@@ -14,8 +14,9 @@ It teaches Core no native tool and registers no handler. It requires `Quietly`, 
 | facts that need the network or the release tooling: `PullRequest`, `Checks`, `RunId`, `Modules`, `NextVersion` | not yet: reported as not observed |
 | running a task, `next`, a preview with `-WhatIf`: `Invoke-QuietDevWorkflow` | available |
 | the entry point of this repository, [`scripts/Invoke-DevWorkflow.ps1`](../../../../docs/scripts/Invoke-DevWorkflow.md) | available |
-| at a console: the views `Pending` and `Commits`, the questions of a task, the authorization, the board | available, on the `Host` console of `Quietly.Workflow` |
-| the views `Checks` and `ReleasePlan`, the `Spectre` console, the live panel of a running step | not yet |
+| at a console: the views `Pending` and `Commits`, the questions of a task, the authorization, the board | available, on any asking console of `Quietly.Workflow`: `Host`, `Spectre` |
+| the live panel of the running steps | available on the `Spectre` console |
+| the views `Checks` and `ReleasePlan` | not yet: they say `not observed` |
 
 The scripts that the description names can still be run by hand: [development loop](../../../../.agents/how-to-develop.md).
 

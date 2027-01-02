@@ -10,6 +10,7 @@ function New-QuietWorkflowConsole {
     A console is a name and five blocks. Select, SelectMany, Text and Confirm each receive a request and the
     console, and return the answer as the person gave it; the engine checks it. Note receives one line of
     text and the console. A console that is not interactive is never asked anything.
+    A sixth block, Watch, is optional: a console that has one draws the steps of a task while they run.
     .PARAMETER Name
     Name of the adapter, shown to the person.
     .PARAMETER Interactive
@@ -24,6 +25,10 @@ function New-QuietWorkflowConsole {
     Block that asks yes or no.
     .PARAMETER Note
     Block that shows one line.
+    .PARAMETER Watch
+    Block that surrounds the run of a task. It receives what runs (Task, Steps, LogDirectory), the console
+    and a block; it calls that block once, with a block called on each change of a step and a block called
+    with the stream and the text of each line.
     .PARAMETER State
     Table owned by the adapter, which its blocks read through the console they receive.
     #>
@@ -36,11 +41,12 @@ function New-QuietWorkflowConsole {
         [scriptblock]$Text,
         [scriptblock]$Confirm,
         [scriptblock]$Note,
+        [scriptblock]$Watch,
         [ValidateNotNull()][hashtable]$State = @{}
     )
     $console = [pscustomobject]@{
         Name = $Name; Interactive = [bool]$Interactive
-        Select = $Select; SelectMany = $SelectMany; Text = $Text; Confirm = $Confirm; Note = $Note
+        Select = $Select; SelectMany = $SelectMany; Text = $Text; Confirm = $Confirm; Note = $Note; Watch = $Watch
         State = $State
     }
     Assert-QuietWorkflowConsole -Console $console
@@ -66,6 +72,9 @@ function Assert-QuietWorkflowConsole {
         if ($null -ne $block -and $block -isnot [scriptblock]) { throw ('WorkflowConsoleInvalid: {0} is not a block.' -f $name) }
         if ($null -eq $block -and $Console.Interactive -and $name -cne 'Note') { throw ('WorkflowConsoleInvalid: an interactive console needs {0}.' -f $name) }
     }
+    # Watch is optional, and so is its member: a console written before it existed is still a console.
+    $watch = $Console.PSObject.Properties['Watch']
+    if ($null -ne $watch -and $null -ne $watch.Value -and $watch.Value -isnot [scriptblock]) { throw 'WorkflowConsoleInvalid: Watch is not a block.' }
 }
 
 function Write-QuietWorkflowNote {

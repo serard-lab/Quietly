@@ -59,20 +59,21 @@ function Resolve-QuietDevWorkflowConsole {
     .SYNOPSIS
     Chooses the console of the development flow entry point, and whether it opens the board.
     .DESCRIPTION
-    Auto is Host when a person is at the keyboard, and Plain otherwise; Host and Plain are taken as asked.
-    The board opens only on the Host console, and only when no task was named: a named task, status
-    included, is one call and one answer.
+    Auto is Host when a person is at the keyboard, and Plain otherwise; Host, Spectre and Plain are taken
+    as asked. The board opens only on a console that asks, and only when no task was named: a named task,
+    status included, is one call and one answer.
     .PARAMETER Console
-    Auto, Host or Plain.
+    Auto, Host, Spectre or Plain.
     .PARAMETER Interactive
     A person is at the keyboard: the host is a console whose input and output are not redirected.
     .PARAMETER TaskGiven
     The caller named a task.
     #>
     [CmdletBinding()]
-    param([ValidateSet('Auto','Host','Plain')][string]$Console='Auto',[bool]$Interactive,[bool]$TaskGiven) $name='Plain'
+    param([ValidateSet('Auto','Host','Spectre','Plain')][string]$Console='Auto',[bool]$Interactive,[bool]$TaskGiven) $name='Plain'
     if($Console -eq 'Host' -or ($Console -eq 'Auto' -and $Interactive)){$name='Host'}
-    [pscustomobject]@{Name=$name;Board=($name -ceq 'Host' -and !$TaskGiven)}
+    if($Console -eq 'Spectre'){$name='Spectre'}
+    [pscustomobject]@{Name=$name;Board=($name -cne 'Plain' -and !$TaskGiven)}
 }
 
 Export-ModuleMember -Function ConvertTo-QuietDevWorkflowArgument,Assert-QuietDevWorkflowRun,Resolve-QuietDevWorkflowConsole

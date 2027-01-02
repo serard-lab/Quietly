@@ -12,7 +12,7 @@ Implements the three pieces of [Invoke-DevWorkflow.ps1](../Invoke-DevWorkflow.md
 | --- | --- |
 | `ConvertTo-QuietDevWorkflowArgument -Argument <words>` | Returns an ordered table of the `Name=Value` words. Throws `DevWorkflowArgumentInvalid: <word> is not Name=Value.` for anything else. |
 | `Assert-QuietDevWorkflowRun -Result <result>` | Returns nothing when the result has no run, or a run whose state is `Succeeded` or `Planned`. Throws `DevWorkflowTaskDeclined: <task>` for a declined run, and `DevWorkflowTaskFailed: <task>: ...` for any other state. |
-| `Resolve-QuietDevWorkflowConsole [-Console Auto\|Host\|Plain] [-Interactive <bool>] [-TaskGiven <bool>]` | Returns `Name` (`Host` or `Plain`) and `Board`. `Auto` is `Host` only when `-Interactive` is true. `Board` is true only on `Host` when no task was named. |
+| `Resolve-QuietDevWorkflowConsole [-Console Auto\|Host\|Spectre\|Plain] [-Interactive <bool>] [-TaskGiven <bool>]` | Returns `Name` (`Host`, `Spectre` or `Plain`) and `Board`. `Auto` is `Host` only when `-Interactive` is true, and never `Spectre`. `Board` is true only on a console that asks, when no task was named. |
 
 A word:
 

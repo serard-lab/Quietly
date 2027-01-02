@@ -154,6 +154,11 @@ Describe 'Resolve-QuietDevWorkflowConsole' {
         @{Console='Plain';Interactive=$true;TaskGiven=$true;Name='Plain';Board=$false}
         @{Console='Plain';Interactive=$false;TaskGiven=$false;Name='Plain';Board=$false}
         @{Console='Plain';Interactive=$false;TaskGiven=$true;Name='Plain';Board=$false}
+        @{Console='Spectre';Interactive=$true;TaskGiven=$false;Name='Spectre';Board=$true}
+        @{Console='Spectre';Interactive=$true;TaskGiven=$true;Name='Spectre';Board=$false}
+        @{Console='Spectre';Interactive=$false;TaskGiven=$false;Name='Spectre';Board=$true}
+        @{Console='Spectre';Interactive=$false;TaskGiven=$true;Name='Spectre';Board=$false}
+        @{Console='spectre';Interactive=$false;TaskGiven=$true;Name='Spectre';Board=$false}
         @{Console='host';Interactive=$false;TaskGiven=$false;Name='Host';Board=$true}
         @{Console='auto';Interactive=$true;TaskGiven=$false;Name='Host';Board=$true}
     ) {
@@ -170,6 +175,6 @@ Describe 'Resolve-QuietDevWorkflowConsole' {
     }
 
     It 'refuses a console it does not know' {
-        {Resolve-QuietDevWorkflowConsole -Console Spectre}|Should -Throw
+        {Resolve-QuietDevWorkflowConsole -Console Curses}|Should -Throw
     }
 }

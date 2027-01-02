@@ -34,7 +34,9 @@ Target typed in full for a task that asks for it: the pull request number or the
 .PARAMETER WorkspaceRoot
 Checkout or worktree to work in. Defaults to the checkout that holds this script.
 .PARAMETER Console
-Auto (default), Host or Plain. Auto is Host when input and output are a terminal, and Plain otherwise.
+Auto (default), Host, Spectre or Plain. Auto is Host when input and output are a terminal, and Plain
+otherwise. Spectre draws menus moved with the arrow keys and a live panel of the running steps, with the
+Spectre.Console assembly of the checkout's build; it needs a terminal.
 .PARAMETER AsObject
 Returns the result object instead of printing lines, and leaves the verdict to the caller.
 .EXAMPLE
@@ -55,7 +57,7 @@ param(
     [string]$Authorize,
     [string]$Typed,
     [string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot),
-    [ValidateSet('Auto','Host','Plain')][string]$Console='Auto',
+    [ValidateSet('Auto','Host','Spectre','Plain')][string]$Console='Auto',
     [switch]$AsObject
 )
 Set-StrictMode -Version Latest
@@ -77,7 +79,7 @@ if($Authorize){$call['Authorize']=@($Authorize)}
 if($Typed){$call['Typed']=$Typed}
 $result=& ([IO.Path]::Combine($PSScriptRoot,'Invoke-Quiet.ps1')) -Companion Git,Workflow,DevWorkflow -WhatIf:$false -Confirm:$false -Code {
     param($runtime)
-    $port=if($choice.Name -ceq 'Host'){New-QuietWorkflowHostConsole}else{New-QuietWorkflowPlainConsole}
+    $port=switch -CaseSensitive ($choice.Name){'Host'{New-QuietWorkflowHostConsole}'Spectre'{New-QuietWorkflowSpectreConsole -Runtime $runtime}default{New-QuietWorkflowPlainConsole}}
     # The board shows each result itself, as it comes: nothing is left to print after it.
     if($choice.Board){return [pscustomobject]@{Outcome=@(Invoke-QuietDevWorkflowBoard -Runtime $runtime -Console $port -WorkspaceRoot $target -WhatIf:(!$start) -Confirm:$false);Lines=@()}}
     $outcome=Invoke-QuietDevWorkflow -Runtime $runtime @call -Console $port -WhatIf:(!$start) -Confirm:$false

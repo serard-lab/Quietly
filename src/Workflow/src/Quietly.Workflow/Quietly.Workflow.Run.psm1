@@ -101,6 +101,7 @@ function Invoke-QuietWorkflowPlan {
     .PARAMETER Console
     Console of the person who can give what is missing. When it is interactive, a missing authorization or
     typed target is asked there once every step is checked, and a refusal reports every step Declined.
+    A console that has a Watch block surrounds the run of the steps with it, to draw them as they run.
     .PARAMETER OnStep
     Block called with each step report as it changes state.
     .PARAMETER OnLine
@@ -172,34 +173,53 @@ function Invoke-QuietWorkflowPlan {
             return & $result 'Declined'
         }
     }
-    $state = 'Succeeded'
-    foreach ($report in $reports) {
-        if ($state -cne 'Succeeded' -and $state -cne 'Planned') { break }
-        $what = '{0} {1}' -f $report.Target, (@($report.Arguments | ForEach-Object { [string]$_ }) -join ' ')
-        if (!$PSCmdlet.ShouldProcess($what.TrimEnd(), ('Step {0} of {1} of task {2}' -f $report.Index, $reports.Count, $Plan.Task))) {
-            $report.State = if ($preview) { 'Planned' } else { 'Declined' }
+    # The steps are one block, so that a console with a Watch block can surround them with its own drawing.
+    $progress = @{ Started = $false; State = $null }
+    $steps = {
+        param($watchStep, $watchLine)
+        if ($progress.Started) { throw 'WorkflowConsoleInvalid: Watch ran the steps twice.' }
+        $progress.Started = $true
+        $heardStep = $OnStep
+        $heardLine = $OnLine
+        $tell = { param($changed) if ($heardStep) { $null = & $heardStep $changed }; if ($watchStep) { $null = & $watchStep $changed } }.GetNewClosure()
+        $hear = $heardLine
+        if ($watchLine) { $hear = { param($stream, $text) if ($heardLine) { $null = & $heardLine $stream $text }; $null = & $watchLine $stream $text }.GetNewClosure() }
+        $state = 'Succeeded'
+        foreach ($report in $reports) {
+            if ($state -cne 'Succeeded' -and $state -cne 'Planned') { break }
+            $what = '{0} {1}' -f $report.Target, (@($report.Arguments | ForEach-Object { [string]$_ }) -join ' ')
+            if (!$PSCmdlet.ShouldProcess($what.TrimEnd(), ('Step {0} of {1} of task {2}' -f $report.Index, $reports.Count, $Plan.Task))) {
+                $report.State = if ($preview) { 'Planned' } else { 'Declined' }
+                $state = $report.State
+                & $tell $report
+                continue
+            }
+            $report.State = 'Running'
+            & $tell $report
+            $call = @{ Runtime = $Runtime; FilePath = $report.FilePath; ArgumentList = $report.ArgumentList; WorkingDirectory = $WorkingDirectory; MaxLines = $TailLines }
+            if ($report.LogFile) {
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($report.LogFile))
+                $call['LogFile'] = $report.LogFile
+            }
+            if ($hear) { $call['OnLine'] = $hear }
+            $native = Invoke-QuietWorkflowNative @call
+            $report.Outcome = $native.Outcome
+            $report.ErrorCodes = @($native.ErrorCodes)
+            $report.TotalLines = $native.TotalLines
+            $report.Tail = @($native.Lines | ForEach-Object { $_.Text })
+            $report.State = if ($native.Succeeded) { 'Succeeded' } else { 'Failed' }
             $state = $report.State
-            if ($OnStep) { $null = & $OnStep $report }
-            continue
+            & $tell $report
         }
-        $report.State = 'Running'
-        if ($OnStep) { $null = & $OnStep $report }
-        $call = @{ Runtime = $Runtime; FilePath = $report.FilePath; ArgumentList = $report.ArgumentList; WorkingDirectory = $WorkingDirectory; MaxLines = $TailLines }
-        if ($report.LogFile) {
-            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($report.LogFile))
-            $call['LogFile'] = $report.LogFile
-        }
-        if ($OnLine) { $call['OnLine'] = $OnLine }
-        $native = Invoke-QuietWorkflowNative @call
-        $report.Outcome = $native.Outcome
-        $report.ErrorCodes = @($native.ErrorCodes)
-        $report.TotalLines = $native.TotalLines
-        $report.Tail = @($native.Lines | ForEach-Object { $_.Text })
-        $report.State = if ($native.Succeeded) { 'Succeeded' } else { 'Failed' }
-        $state = $report.State
-        if ($OnStep) { $null = & $OnStep $report }
+        $progress.State = $state
     }
-    & $result $state
+    $watch = if (!$preview -and $null -ne $Console) { $Console.PSObject.Properties['Watch']?.Value } else { $null }
+    if ($null -ne $watch -and $watch -isnot [scriptblock]) { throw 'WorkflowConsoleInvalid: Watch is not a block.' }
+    if ($watch) {
+        $null = & $watch ([pscustomobject]@{ Task = $Plan.Task; Steps = $reports.ToArray(); LogDirectory = $(if ($LogDirectory) { [IO.Path]::GetFullPath($LogDirectory) } else { $null }) }) $Console $steps
+        if ($null -eq $progress.State) { throw 'WorkflowConsoleInvalid: Watch did not run the steps.' }
+    } else { $null = & $steps $null $null }
+    & $result $progress.State
 }
 
 Export-ModuleMember -Function 'ConvertTo-QuietWorkflowLiteral','ConvertTo-QuietWorkflowScriptCommand','Invoke-QuietWorkflowPlan'

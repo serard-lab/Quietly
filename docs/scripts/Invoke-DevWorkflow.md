@@ -12,6 +12,7 @@ The entry point of the Quietly development flow. The flow itself is a descriptio
 pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1                                       # at a keyboard: the board; otherwise the status
 pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 status                                # status of the current branch
 pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 commit                                # at a keyboard: shows the pending paths, asks the message
+pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 -Console Spectre                      # the board with arrow-key menus and a live panel
 pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 next -WhatIf                          # what the next task would run
 pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 next                                  # run the first task that is ready as is
 pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 commit 'Message=Read duplicate keys'  # a task and its parameters
@@ -27,7 +28,7 @@ pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 start Kind=feature Name=pan
 | `Authorize` | The action a person authorized for this call: `SwitchBranch`, `Push`, `OpenPullRequest`, `FollowCi`, `Merge`, `DeleteWorktree`, `Release` or `Tag`. |
 | `Typed` | For `merge`, `release` and `tag`: the pull request number or the version, in full. |
 | `WorkspaceRoot` | Checkout or worktree to work in. Defaults to the checkout that holds the script. |
-| `Console` | `Auto` (default), `Host` or `Plain`. `Auto` is `Host` when the input and the output are a terminal, and `Plain` otherwise. |
+| `Console` | `Auto` (default), `Host`, `Spectre` or `Plain`. `Auto` is `Host` when the input and the output are a terminal, and `Plain` otherwise. `Spectre` is never chosen by `Auto`. |
 | `AsObject` | Returns the result object instead of printing lines, and leaves the verdict to the caller. |
 
 Status output:
@@ -63,6 +64,8 @@ At a keyboard (the `Host` console):
 - Yes authorizes, for that task, once. Anything else declines: nothing runs, and the call ends with `DevWorkflowTaskDeclined`. `merge`, `release` and `tag` are authorized by typing their target in full.
 - Without a task the board opens: the status, `What next?` with the tasks that can be named, the result of the one chosen, again, until `quit`. The board reports each task itself and ends with exit code 0.
 
+`-Console Spectre` asks the same questions with menus moved by the arrow keys, and draws the steps of a task while they run: their state, their time, and the last lines they wrote. It uses the Spectre.Console assembly of the checkout's build and needs a terminal: on a redirected stream it ends with `WorkflowConsoleUnavailable`.
+
 A redirected stream, a script or an agent gets the `Plain` console: nothing is asked, and what is missing is refused as before. `-Console Host` reads its answers from a redirected input, one line per question.
 
 Rules of a run:
@@ -84,16 +87,17 @@ Delegates the words and the verdict to [DevWorkflow.psm1](lib/DevWorkflow.md), t
 
 ## Critical review and verdict
 
-- **A plain console.** The `Host` console is numbered choices and typed lines: no arrow keys, no panel while a step runs. The steps of a task print their result when the task ends, not while it runs.
+- **The default console is the plain one.** `Host` is numbered choices and typed lines, and prints the result of a task when it ends, not while it runs. It is the default because it was run end to end in a real process.
+- **`Spectre` is opt-in, and not yet seen in a terminal.** Its questions and its live panel are proven on a captured console, fed with keys from a queue. How it looks and behaves in a real terminal is still to be checked by a person; until then `Auto` does not choose it.
 - **The board decides nothing.** It offers what the status allows and runs one task per choice. `Auto` opens it only when both streams are a terminal, so a script that forgets to name a task gets the status, never a question.
 - **Five facts are not observed.** `PullRequest`, `Checks`, `RunId`, `Modules` and `NextVersion` need the network or the release tooling. `open` and `watch` are reported `unknown` and can be named explicitly; `merge` is refused, because its steps read the pull request.
 - **`-Authorize` is a statement, not a proof.** The script cannot know that a person authorized the action; it only refuses to run without the statement. [Conduct](../../.agents/conduct.md) still decides what an agent may state.
 - **Values are text.** A `Name=Value` word gives text, or a list of text. The script that receives it converts it.
 - **A word cannot be written `-Name value`.** PowerShell would bind it to this script. The `Name=Value` form also survives `pwsh -File`, which passes no list and no table.
 
-Tests: `test/scripts/integration/entrypoints/Invoke-DevWorkflow.Tests.ps1` runs the script in a child process on a fixture repository whose scripts are recording stand-ins: status and proof that it writes nothing, the `-WhatIf` preview, a task and its log, values passed intact, the failure of a step, the authorization, `-AsObject`, and the `Host` console fed with typed lines: a question answered, an authorization given and declined, the board. The words and the verdict are covered by `test/scripts/unit/lib/DevWorkflow.Tests.ps1`; the flow, by the `Workflow` and `DevWorkflow` suites.
+Tests: `test/scripts/integration/entrypoints/Invoke-DevWorkflow.Tests.ps1` runs the script in a child process on a fixture repository whose scripts are recording stand-ins: status and proof that it writes nothing, the `-WhatIf` preview, a task and its log, values passed intact, the failure of a step, the authorization, `-AsObject`, the `Host` console fed with typed lines (a question answered, an authorization given and declined, the board), and the refusal of `Spectre` on a redirected stream. The words and the verdict are covered by `test/scripts/unit/lib/DevWorkflow.Tests.ps1`; the flow, by the `Workflow` and `DevWorkflow` suites.
 
-Verdict: fit for running the flow from a command line, an agent or a keyboard; the rich console is still to come.
+Verdict: fit for running the flow from a command line, an agent or a keyboard; the `Spectre` console awaits a look in a real terminal before it becomes the default.
 
 <!-- script-contract:begin -->
 ## Execution contract

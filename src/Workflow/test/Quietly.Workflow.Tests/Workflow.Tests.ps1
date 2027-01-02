@@ -100,6 +100,69 @@ Flow Demo -Remote origin -Count 3 {
 '@
 }
 
+function New-QuietWorkflowTestAnsiConsole {
+    <#
+    .SYNOPSIS
+    Builds a Spectre console whose keys come from a queue and whose output goes to a writer, for a test.
+    .DESCRIPTION
+    Spectre.Console ships no test console in the engine. This one wraps a real console created on a
+    writer and replaces only its input; the two classes are written from the interface as the loaded
+    assembly declares it, so a change of that interface fails here by name.
+    .PARAMETER AssemblyPath
+    Full path of the Spectre.Console assembly that Core ships.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$AssemblyPath)
+    if (!('Spectre.Console.AnsiConsole' -as [type])) { Add-Type -LiteralPath $AssemblyPath -ErrorAction Stop }
+    $interface = [Spectre.Console.IAnsiConsole]
+    $name = { param($member) $interface.GetProperty($member).PropertyType.FullName }
+    $text = @(
+        'class QuietWorkflowTestInput : Spectre.Console.IAnsiConsoleInput {'
+        '    [System.Collections.Generic.Queue[System.ConsoleKeyInfo]]$Keys = [System.Collections.Generic.Queue[System.ConsoleKeyInfo]]::new()'
+        '    [bool] IsKeyAvailable() { return $this.Keys.Count -gt 0 }'
+        '    [System.Nullable[System.ConsoleKeyInfo]] ReadKey([bool]$intercept) { if (!$this.Keys.Count) { throw ''TestKeysExhausted'' }; return $this.Keys.Dequeue() }'
+        '    [System.Threading.Tasks.Task[System.Nullable[System.ConsoleKeyInfo]]] ReadKeyAsync([bool]$intercept, [System.Threading.CancellationToken]$token) {'
+        '        return [System.Threading.Tasks.Task]::FromResult([System.Nullable[System.ConsoleKeyInfo]]$this.ReadKey($intercept))'
+        '    }'
+        '}'
+        'class QuietWorkflowTestAnsi : Spectre.Console.IAnsiConsole {'
+        '    [' + (& $name 'Profile') + ']$Profile'
+        '    [' + (& $name 'Cursor') + ']$Cursor'
+        '    [' + (& $name 'Input') + ']$Input'
+        '    [' + (& $name 'ExclusivityMode') + ']$ExclusivityMode'
+        '    [' + (& $name 'Pipeline') + ']$Pipeline'
+        '    hidden [Spectre.Console.IAnsiConsole]$Inner'
+        '    [void] Clear([bool]$home) { $this.Inner.Clear($home) }'
+        '    [void] Write([' + $interface.GetMethod('Write').GetParameters()[0].ParameterType.FullName + ']$renderable) { $this.Inner.Write($renderable) }'
+        '    [void] WriteAnsi([System.Action[' + $interface.GetMethod('WriteAnsi').GetParameters()[0].ParameterType.GetGenericArguments()[0].FullName + ']]$action) { $this.Inner.WriteAnsi($action) }'
+        '}'
+        '@{ Input = [QuietWorkflowTestInput]; Ansi = [QuietWorkflowTestAnsi] }'
+    ) -join "`n"
+    $types = . ([scriptblock]::Create($text))
+    $writer = [IO.StringWriter]::new()
+    $settings = [Spectre.Console.AnsiConsoleSettings]::new()
+    $settings.Ansi = [Spectre.Console.AnsiSupport]::Yes
+    $settings.Interactive = [Spectre.Console.InteractionSupport]::Yes
+    $settings.Out = [Spectre.Console.AnsiConsoleOutput]::new($writer)
+    $inner = [Spectre.Console.AnsiConsole]::Create($settings)
+    $keys = $types.Input::new()
+    $ansi = $types.Ansi::new()
+    $ansi.Inner = $inner
+    $ansi.Profile = $inner.Profile
+    $ansi.Cursor = $inner.Cursor
+    $ansi.Input = $keys
+    $ansi.ExclusivityMode = $inner.ExclusivityMode
+    $ansi.Pipeline = $inner.Pipeline
+    $press = {
+        param([object[]]$Pressed)
+        foreach ($item in $Pressed) {
+            if ($item -is [ConsoleKey]) { $keys.Keys.Enqueue([ConsoleKeyInfo]::new($(if ($item -eq [ConsoleKey]::Enter) { [char]13 } elseif ($item -eq [ConsoleKey]::Spacebar) { [char]32 } else { [char]0 }), $item, $false, $false, $false)); continue }
+            foreach ($char in ([string]$item).ToCharArray()) { $keys.Keys.Enqueue([ConsoleKeyInfo]::new($char, [ConsoleKey]::NoName, $false, $false, $false)) }
+        }
+    }.GetNewClosure()
+    @{ Ansi = $ansi; Writer = $writer; Keys = $keys.Keys; Press = $press }
+}
+
 function Get-QuietWorkflowCases {
     <#
     .SYNOPSIS
@@ -1245,6 +1308,168 @@ Flow Asking -Remote origin {
                 Assert-QuietWorkflowEqual $refused $entry.Expected 'refusal without a person to ask'
             }
         }
+    }
+
+    $cases['a console with a Watch block surrounds the run of the steps, once, and hears every step and every line'] = {
+        $definition = New-QuietWorkflowTestDefinition -RootDirectory $RootDirectory
+        $step = { param($keyword, $target, $arguments) [pscustomobject]@{ Keyword = $keyword; Target = $target; Arguments = @($arguments); Parameters = @() } }
+        $plan = [pscustomobject]@{ Task = 'two'; Authorize = $null; Typed = $null; Steps = @((& $step 'Run' 'Do-Thing.ps1' @()), (& $step 'Exec' 'tool' @('a'))) }
+        $started = @{ Count = 0 }
+        $quiet = {
+            $all = @($args)
+            $value = { param($name) $index = [array]::IndexOf($all, $name); if ($index -lt 0) { $null } else { $all[$index + 1] } }.GetNewClosure()
+            $started.Count++
+            foreach ($line in 1..3) { & (& $value '-OnOutput') ([pscustomobject]@{ Stream = 'stdout'; Text = "process $($started.Count) line $line`n" }) ([pscustomobject]@{ Data = (& $value '-Data') }) }
+            [pscustomobject]@{ Outcome = $(if ($started.Count -eq 2 -and $started.ContainsKey('FailSecond')) { 'Failed' } else { 'Success' }); Completeness = @{ Source = $true; Analysis = $true }; Error = @() }
+        }.GetNewClosure()
+        $runtime = New-QuietWorkflowRuntime -Quiet $quiet
+        $logs = [IO.Path]::Combine($RootDirectory, 'watch-logs-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $common = @{ Plan = $plan; Runtime = $runtime; WorkingDirectory = $RootDirectory; ScriptRoot = $definition['ScriptRoot'] }
+        $block = { 'unused' }
+        $seen = @{ Calls = 0; Context = $null; Steps = [Collections.Generic.List[string]]::new(); Lines = [Collections.Generic.List[string]]::new(); Before = 0; After = 0 }
+        $watching = New-QuietWorkflowConsole -Name Watching -Watch {
+            param($context, $console, $body)
+            $seen.Calls++
+            $seen.Context = $context
+            $seen.Before = $started.Count
+            $null = & $body { param($report) $seen.Steps.Add($report.Index.ToString() + $report.State) } { param($stream, $text) $seen.Lines.Add($stream + ':' + $text) }
+            $seen.After = $started.Count
+            'what a Watch block returns is not the result'
+        }.GetNewClosure()
+        $heard = @{ Steps = [Collections.Generic.List[string]]::new(); Lines = 0 }
+        $result = Invoke-QuietWorkflowPlan @common -LogDirectory $logs -Console $watching -OnStep { param($report) $heard.Steps.Add($report.Index.ToString() + $report.State) }.GetNewClosure() -OnLine { param($stream, $text) $heard.Lines++ }.GetNewClosure()
+        Assert-QuietWorkflowEqual ($result.State + '>' + (($result.Steps | ForEach-Object { $_.State }) -join ',')) 'Succeeded>Succeeded,Succeeded' 'a watched run'
+        Assert-QuietWorkflowEqual ($seen.Calls.ToString() + '|' + $seen.Before + '|' + $seen.After) '1|0|2' 'the steps run inside the Watch block, once'
+        Assert-QuietWorkflowEqual ($seen.Context.Task + '|' + (($seen.Context.Steps | ForEach-Object { $_.Index.ToString() + $_.Target }) -join ',') + '|' + $seen.Context.LogDirectory) ('two|1Do-Thing.ps1,2tool|' + $logs) 'what a Watch block is told'
+        Assert-QuietWorkflowEqual @($seen.Steps) @('1Running', '1Succeeded', '2Running', '2Succeeded') 'steps heard by the Watch block'
+        Assert-QuietWorkflowEqual @($seen.Lines) @(1..2 | ForEach-Object { $process = $_; 1..3 | ForEach-Object { "stdout:process $process line $_" } }) 'lines heard by the Watch block'
+        Assert-QuietWorkflowEqual (($heard.Steps -join ',') + '|' + $heard.Lines) '1Running,1Succeeded,2Running,2Succeeded|6' 'the caller still hears every step and every line'
+        Assert-QuietWorkflowEqual @($seen.Context.Steps | ForEach-Object { $_.State }) @('Succeeded', 'Succeeded') 'the Watch block holds the step reports of the run, not copies'
+        # A failure inside a watched run is the same failure.
+        $started.Count = 0
+        $started['FailSecond'] = $true
+        $seen.Steps.Clear()
+        $result = Invoke-QuietWorkflowPlan @common -Console $watching
+        Assert-QuietWorkflowEqual (($result.State + '>' + (($result.Steps | ForEach-Object { $_.State }) -join ',')) + '|' + ($seen.Steps -join ',')) 'Failed>Succeeded,Failed|1Running,1Succeeded,2Running,2Failed' 'a watched run that fails'
+        $started.Remove('FailSecond')
+        # A preview is not watched; a console without the member, or without the block, runs as before.
+        $started.Count = 0
+        $seen.Calls = 0
+        $result = Invoke-QuietWorkflowPlan @common -Console $watching -WhatIf
+        Assert-QuietWorkflowEqual ($result.State + '|' + $seen.Calls + '|' + $started.Count) 'Planned|0|0' 'a preview is not watched'
+        foreach ($console in (New-QuietWorkflowPlainConsole), (New-QuietWorkflowScriptedConsole), [pscustomobject]@{ Name = 'Older'; Interactive = $false; Select = $null; SelectMany = $null; Text = $null; Confirm = $null; Note = $null; State = @{} }) {
+            $started.Count = 0
+            Assert-QuietWorkflowEqual ((Invoke-QuietWorkflowPlan @common -Console $console).State + '|' + $started.Count) 'Succeeded|2' ('a run on the console ' + $console.Name)
+        }
+        # A Watch block that does not run the steps, or runs them twice, is a broken console, not a result.
+        foreach ($entry in @(
+                @{ Watch = { param($context, $console, $body) }; Expected = 'WorkflowConsoleInvalid: Watch did not run the steps.'; Started = 0 }
+                @{ Watch = { param($context, $console, $body) $null = & $body $null $null; $null = & $body $null $null }; Expected = 'WorkflowConsoleInvalid: Watch ran the steps twice.'; Started = 2 }
+            )) {
+            $started.Count = 0
+            $refused = $null
+            try { $null = Invoke-QuietWorkflowPlan @common -Console (New-QuietWorkflowConsole -Name Broken -Watch $entry.Watch) } catch { $refused = $_.Exception.Message }
+            Assert-QuietWorkflowEqual ($refused + '|' + $started.Count) ($entry.Expected + '|' + $entry.Started) 'a broken Watch block'
+        }
+        $started.Count = 0
+        $refused = $null
+        try { $null = Invoke-QuietWorkflowPlan @common -Console ([pscustomobject]@{ Name = 'Odd'; Interactive = $true; Select = $block; SelectMany = $block; Text = $block; Confirm = $block; Note = $null; Watch = 'x'; State = @{} }) -Authorize Push } catch { $refused = $_.Exception.Message }
+        Assert-QuietWorkflowEqual ($refused + '|' + $started.Count) 'WorkflowConsoleInvalid: Watch is not a block.|0' 'a plan on a console whose Watch member is not a block'
+        $refused = $null
+        try { $null = Read-QuietWorkflowAnswer -Console ([pscustomobject]@{ Name = 'Odd'; Interactive = $true; Select = $block; SelectMany = $block; Text = $block; Confirm = $block; Note = $null; Watch = 'x'; State = @{} }) -Request (New-QuietWorkflowRequest -Kind Text -Name Word) } catch { $refused = $_.Exception.Message }
+        Assert-QuietWorkflowEqual $refused 'WorkflowConsoleInvalid: Watch is not a block.' 'a Watch member that is not a block'
+    }
+
+    $cases['the Spectre console answers from the keys a person presses and draws the steps while they run, on the assembly that Core ships'] = {
+        $session = New-QuietWorkflowRuntime
+        $assembly = $session.Bootstrap.ConsoleAssembly
+        if (!$assembly -or ![IO.File]::Exists($assembly)) { throw 'The Core of the session ships no Spectre.Console assembly.' }
+        $screen = New-QuietWorkflowTestAnsiConsole -AssemblyPath $assembly
+        $console = New-QuietWorkflowSpectreConsole -Runtime $session -AnsiConsole $screen.Ansi -TailLines 2
+        Assert-QuietWorkflowEqual ($console.Name + '|' + $console.Interactive + '|' + ($console.Watch -is [scriptblock])) 'Spectre|True|True' 'the Spectre console'
+        $down = [ConsoleKey]::DownArrow
+        $enter = [ConsoleKey]::Enter
+        $space = [ConsoleKey]::Spacebar
+        $answer = {
+            param([hashtable]$Request, [object[]]$Pressed)
+            & $screen.Press $Pressed
+            $got = Read-QuietWorkflowAnswer -Console $console -Request (New-QuietWorkflowRequest @Request)
+            if ($screen.Keys.Count) { throw ('Keys were left unread for ' + $Request.Name) }
+            [string]$got.Given + ':' + (@($got.Value) -join '|')
+        }
+        $select = @{ Kind = 'Select'; Name = 'Pick'; Title = 'Pick [one]'; Choice = @('a', 'b', 'c'); Label = @{ a = 'the [first]' } }
+        Assert-QuietWorkflowEqual (& $answer $select @($down, $down, $enter)) 'True:c' 'a choice reached with the arrow keys'
+        Assert-QuietWorkflowEqual (& $answer $select @($enter)) 'True:a' 'the first choice'
+        Assert-QuietWorkflowEqual (& $answer ($select + @{ Default = 'b' }) @($enter)) 'True:b' 'Enter on the default'
+        Assert-QuietWorkflowEqual (& $answer ($select + @{ Default = 'b' }) @($down, $enter)) 'True:c' 'a move away from the default'
+        Assert-QuietWorkflowEqual (& $answer ($select + @{ Optional = $true }) @($enter)) 'False:' 'Enter on an optional choice declines it'
+        Assert-QuietWorkflowEqual (& $answer ($select + @{ Optional = $true; Default = 'c' }) @($enter)) 'True:c' 'an optional choice with a default'
+        $many = @{ Kind = 'SelectMany'; Name = 'Picks'; Title = 'Pick some'; Choice = @('a', 'b', 'c') }
+        Assert-QuietWorkflowEqual (& $answer $many @($space, $down, $down, $space, $enter)) 'True:a|c' 'several choices'
+        Assert-QuietWorkflowEqual (& $answer ($many + @{ Default = @('b', 'c') }) @($enter)) 'True:b|c' 'the defaults of several choices'
+        Assert-QuietWorkflowEqual (& $answer ($many + @{ Optional = $true }) @($enter)) 'False:' 'no choice among optional ones'
+        $text = @{ Kind = 'Text'; Name = 'Word'; Title = 'A [word]'; Example = 'like-this' }
+        Assert-QuietWorkflowEqual (& $answer $text @('it''s [typed] $now', $enter)) 'True:it''s [typed] $now' 'typed text, kept as typed'
+        Assert-QuietWorkflowEqual (& $answer ($text + @{ Default = 'fallback' }) @($enter)) 'True:fallback' 'Enter takes the default of a text'
+        Assert-QuietWorkflowEqual (& $answer ($text + @{ Optional = $true }) @($enter)) 'False:' 'Enter skips an optional text'
+        $confirm = @{ Kind = 'Confirm'; Name = 'Sure'; Title = 'Sure?' }
+        Assert-QuietWorkflowEqual (& $answer $confirm @('y', $enter)) 'True:True' 'yes'
+        Assert-QuietWorkflowEqual (& $answer $confirm @('n', $enter)) 'True:False' 'no'
+        Assert-QuietWorkflowEqual (& $answer $confirm @($enter)) 'True:False' 'Enter is no by default'
+        Assert-QuietWorkflowEqual (& $answer ($confirm + @{ Default = $true }) @($enter)) 'True:True' 'Enter on a default of yes'
+        # What is shown is text, never markup: brackets come out as they went in.
+        Write-QuietWorkflowNote -Console $console -Line 'a [note] with [/] brackets'
+        $drawn = $screen.Writer.ToString()
+        foreach ($shown in 'Pick [one]', 'the [first]', 'A [word]', 'example: like-this', 'Enter takes fallback', 'Enter skips', 'Sure?', 'a [note] with [/] brackets') {
+            if (!$drawn.Contains($shown)) { throw ('The console shows <' + $shown + '>.') }
+        }
+        # A required text left empty is the engine's refusal, explained on the console, then asked again.
+        & $screen.Press @($enter, 'second', $enter)
+        Assert-QuietWorkflowEqual (Read-QuietWorkflowAnswer -Console $console -Request (New-QuietWorkflowRequest -Kind Text -Name Word)).Value 'second' 'a needed text asked again'
+        if (!$screen.Writer.ToString().Contains('not accepted: an answer is needed.')) { throw 'The refusal of an empty answer is shown.' }
+
+        # The live panel: the steps and the last lines are drawn while the plan runs, and the result is the plan's.
+        $definition = New-QuietWorkflowTestDefinition -RootDirectory $RootDirectory
+        $step = { param($keyword, $target, $arguments) [pscustomobject]@{ Keyword = $keyword; Target = $target; Arguments = @($arguments); Parameters = @() } }
+        $plan = [pscustomobject]@{ Task = 'panel'; Authorize = 'Push'; Typed = $null; Steps = @((& $step 'Run' 'Do-Thing.ps1' @()), (& $step 'Exec' 'tool [x]' @('arg one'))) }
+        $frames = [Collections.Generic.List[int]]::new()
+        $started = @{ Count = 0 }
+        $quiet = {
+            $all = @($args)
+            $value = { param($name) $index = [array]::IndexOf($all, $name); if ($index -lt 0) { $null } else { $all[$index + 1] } }.GetNewClosure()
+            $started.Count++
+            foreach ($line in 1..5) {
+                & (& $value '-OnOutput') ([pscustomobject]@{ Stream = 'stdout'; Text = "process $($started.Count) [line] $line$([char]27)[31m`n" }) ([pscustomobject]@{ Data = (& $value '-Data') })
+                $frames.Add($screen.Writer.GetStringBuilder().Length)
+                Start-Sleep -Milliseconds 60
+            }
+            [pscustomobject]@{ Outcome = 'Success'; Completeness = @{ Source = $true; Analysis = $true }; Error = @() }
+        }.GetNewClosure()
+        $before = $screen.Writer.GetStringBuilder().Length
+        & $screen.Press @('y', $enter)
+        $logs = [IO.Path]::Combine($RootDirectory, 'panel-logs-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $result = Invoke-QuietWorkflowPlan -Plan $plan -Runtime (New-QuietWorkflowRuntime -Quiet $quiet) -WorkingDirectory $RootDirectory -ScriptRoot $definition['ScriptRoot'] -LogDirectory $logs -Console $console
+        Assert-QuietWorkflowEqual ($result.State + '>' + (($result.Steps | ForEach-Object { $_.State }) -join ',') + '>' + $started.Count) 'Succeeded>Succeeded,Succeeded>2' 'a plan authorized and run on the Spectre console'
+        $panel = $screen.Writer.ToString().Substring($before)
+        foreach ($shown in 'Authorize Push for task panel?', 'task panel', '1 Do-Thing.ps1', '2 tool [x] arg one', 'running', 'done', 'process 2 [line] 5', 'process 2 [line] 4', 'last lines; logs in') {
+            if (!$panel.Contains($shown)) { throw ('The panel shows <' + $shown + '>.') }
+        }
+        if (@($frames | Select-Object -Unique).Count -lt 6) { throw ('The panel is drawn again while lines arrive: ' + ($frames -join ',')) }
+        # The tail keeps the last two lines: after the last frame, the third line from the end is gone from it.
+        $lastFrame = $panel.Substring($panel.LastIndexOf('process 2 [line] 4'))
+        if ($lastFrame.Contains('process 2 [line] 3') -or $lastFrame.Contains('process 1 [line]')) { throw 'The tail of the panel is bounded.' }
+        if ($panel.Contains([string][char]27 + '[31m' + [char]27) -or $panel -cmatch 'line\] \d\x1B\[31m') { throw 'A colour sequence written by a step does not reach the panel as it is.' }
+
+        # What cannot be a Spectre console is refused by name.
+        $refused = $null
+        try { $null = New-QuietWorkflowSpectreConsole -Runtime $session -AnsiConsole 'not a console' } catch { $refused = $_.Exception.Message }
+        Assert-QuietWorkflowEqual $refused 'WorkflowConsoleUnavailable: -AnsiConsole is not a Spectre console.' 'a console that is not Spectre''s'
+        $settings = [Spectre.Console.AnsiConsoleSettings]::new()
+        $settings.Interactive = [Spectre.Console.InteractionSupport]::No
+        $settings.Out = [Spectre.Console.AnsiConsoleOutput]::new([IO.StringWriter]::new())
+        $refused = $null
+        try { $null = New-QuietWorkflowSpectreConsole -Runtime $session -AnsiConsole ([Spectre.Console.AnsiConsole]::Create($settings)) } catch { $refused = $_.Exception.Message }
+        Assert-QuietWorkflowEqual $refused 'WorkflowConsoleUnavailable: this terminal takes no keys; take the Host or the Plain console.' 'a terminal that takes no keys'
     }
 
     $cases

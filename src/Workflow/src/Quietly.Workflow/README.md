@@ -15,7 +15,7 @@ It teaches Core no native tool and registers no handler.
 | a task resolved into its steps without running them, `Resolve-QuietWorkflowTask` | available |
 | the steps of a resolved task run one process each, `Invoke-QuietWorkflowPlan` | available |
 | the console port, its `Plain`, `Scripted` and `Host` adapters, `Ask` and the authorization asked on it | available |
-| the `Spectre` adapter, the live panel of a running step | not yet |
+| the `Spectre` adapter and its live panel of the running steps | available; proven on a captured console, not yet looked at in a terminal |
 
 ## A description
 
@@ -165,14 +165,15 @@ Everything is checked before the first step starts: the authorization, the typed
 
 ## The console
 
-The engine asks a person through a port, never through the host directly. A console is a name, four asking blocks and one showing block; which one is used is the caller's choice.
+The engine asks a person through a port, never through the host directly. A console is a name, four asking blocks, one showing block and an optional watching block; which one is used is the caller's choice.
 
 ```powershell
 $console = New-QuietWorkflowHostConsole                       # any PowerShell host: numbered choices, typed lines
+$console = New-QuietWorkflowSpectreConsole -Runtime $runtime  # arrow-key menus, a live panel of the running steps
 $console = New-QuietWorkflowPlainConsole                      # never asks: a script, an agent, a redirected stream
 $console = New-QuietWorkflowScriptedConsole -Answer 'fix', $null, 'dotenv', $true    # answers from a list, for tests
 $console = New-QuietWorkflowConsole -Name Mine -Interactive `
-    -Select { param($request, $console) ... } -SelectMany { ... } -Text { ... } -Confirm { ... } -Note { param($line, $console) ... }
+    -Select { param($request, $console) ... } -SelectMany { ... } -Text { ... } -Confirm { ... } -Note { param($line, $console) ... } -Watch { param($run, $console, $steps) ... }
 
 $asked = Request-QuietWorkflowTaskInput -Console $console -Flow $flow -Task build -Fact $fact -Route $route -WorkingDirectory $root
 $plan = Resolve-QuietWorkflowTask -Flow $flow -Task build -Fact $fact -Route $route -Parameter $asked.Values -Variant $asked.Variant
@@ -183,8 +184,40 @@ $run = Invoke-QuietWorkflowPlan -Runtime $runtime -Plan $plan -WorkingDirectory 
 | --- | --- | --- |
 | `Plain` | never: a request is refused with `WorkflowConsoleNotInteractive` | through its `-Note` block, when one is given |
 | `Host` | a choice by its number or its name; several, separated by spaces or commas; an empty line takes the default | each line on the host |
+| `Spectre` | menus moved with the arrow keys, with a search above eight choices; several choices ticked with the space bar; typed text; `y` or `n` | each line, as text: brackets are never read as markup |
 | `Scripted` | the next answer of its list; `WorkflowConsoleAnswerMissing` when the list is empty | `State.Notes`; every request is kept in `State.Requests` |
 | your own | your four blocks, which return the answer as the person gave it | your `-Note` block |
+
+### The Spectre console
+
+`Quietly.Workflow` ships no copy of Spectre.Console and compiles nothing. `New-QuietWorkflowSpectreConsole` loads, once per session, the assembly that the Core of the runtime object ships (`Bootstrap.ConsoleAssembly`), so the console comes from the same build as `quiet`.
+
+| Refusal | When |
+| --- | --- |
+| `WorkflowConsoleUnavailable: the runtime names no Spectre.Console assembly.` | the runtime has no `ConsoleAssembly`, and none is loaded |
+| `WorkflowConsoleUnavailable: <path> does not exist.`, `... could not be loaded: ...` | the assembly is absent or unusable |
+| `WorkflowConsoleUnavailable: this terminal takes no keys; ...` | a redirected stream: take `Host`, which reads lines, or `Plain` |
+
+Nothing falls back by itself: the caller that asked for Spectre is told, and chooses.
+
+### Watching a run
+
+A console may have a sixth block, `Watch`. `Invoke-QuietWorkflowPlan` then runs its steps inside it:
+
+```powershell
+-Watch {
+    param($run, $console, $steps)      # $run: Task, Steps (the live step reports), LogDirectory
+    & $steps { param($step) <a step changed state> } { param($stream, $text) <a line arrived> }
+}
+```
+
+- The block calls `$steps` exactly once. Not calling it, or calling it twice, stops with `WorkflowConsoleInvalid`.
+- The result of the plan is the plan's own: what `Watch` returns is ignored, and a failed step fails the same way.
+- `-OnStep` and `-OnLine` of the caller still hear everything.
+- A preview and a declined plan are not watched.
+
+The `Spectre` console draws a table of the steps with their state and their time, and under it the last lines (12, `-TailLines`) with the log directory. It redraws on each change of step, and at most twenty times a second while lines arrive. Colour sequences and control characters written by a step are removed from the lines shown; the logs keep them.
+### Requests and answers
 
 A request holds `Kind` (`Select`, `SelectMany`, `Text`, `Confirm`), `Name`, `Title`, `Choices`, `Labels`, `Default`, `Example` and `Optional`. The engine judges the answer, whatever the console:
 

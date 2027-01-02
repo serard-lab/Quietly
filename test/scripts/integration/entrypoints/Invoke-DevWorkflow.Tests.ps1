@@ -233,5 +233,10 @@ $output|ForEach-Object {$Name+' > '+$_}
             $refused.Text|Should -Match 'WorkflowAuthorizationRequired: push needs Push'
         }
         @(& $script:recorded).Count|Should -Be 0
+        # The Spectre console needs keys: on a redirected stream it is refused by its code, before anything runs.
+        $spectre=& $script:run @('check','-Console','Spectre')
+        $spectre.ExitCode|Should -Not -Be 0
+        $spectre.Text|Should -Match 'WorkflowConsoleUnavailable: this terminal takes no keys'
+        @(& $script:recorded).Count|Should -Be 0
     }
 }
