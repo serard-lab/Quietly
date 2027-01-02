@@ -25,5 +25,6 @@ docs/roadmaps/
 shards
 .claude_tmp/
 .claude_memories/
+.claude_plans/
 .tmp/
 .wsl/local/
