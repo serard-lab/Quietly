@@ -49,6 +49,8 @@ Describe 'ConvertTo-QuietDevWorkflowArgument' {
         @{Word='Mes-sage=value'}
         @{Word='Message:value'}
         @{Word="Mes`nsage=value"}
+        # The Kelvin sign equals the letter K when case is ignored; it is not an ASCII letter.
+        @{Word=[string][char]0x212A+'ind=value'}
     ) {
         {ConvertTo-QuietDevWorkflowArgument -Argument 'Kind=fix',$Word}|Should -Throw -ExpectedMessage ('DevWorkflowArgumentInvalid: <'+$Word+'> is not Name=Value.')
     }
@@ -57,6 +59,7 @@ Describe 'ConvertTo-QuietDevWorkflowArgument' {
         $message=$null
         try{$null=ConvertTo-QuietDevWorkflowArgument -Argument ('x'*500)}catch{$message=$_.Exception.Message}
         $message|Should -BeExactly ('DevWorkflowArgumentInvalid: <'+('x'*60)+'...> is not Name=Value.')
+        {ConvertTo-QuietDevWorkflowArgument -Argument ('a'+('y'*59)+'z')}|Should -Throw -ExpectedMessage ('DevWorkflowArgumentInvalid: <a'+('y'*59)+'...> is not Name=Value.')
         {ConvertTo-QuietDevWorkflowArgument -Argument ('y'*60)}|Should -Throw -ExpectedMessage ('DevWorkflowArgumentInvalid: <'+('y'*60)+'> is not Name=Value.')
     }
 
@@ -109,6 +112,8 @@ Describe 'Assert-QuietDevWorkflowRun' {
         @{State='Failed';Steps=@(@(1,'git','Failed'),@(2,'b.ps1','Failed'));Expected='DevWorkflowTaskFailed: prepare: step 1, git, is Failed.'}
         @{State='Failed';Steps=@(,@(1,'a.ps1','Succeeded'));Expected='DevWorkflowTaskFailed: prepare: state <Failed>.'}
         @{State='Failed';Steps=@();Expected='DevWorkflowTaskFailed: prepare: state <Failed>.'}
+        @{State='Failed';Steps=@(@(1,'a.ps1','succeeded'),@(2,'b.ps1','Failed'));Expected='DevWorkflowTaskFailed: prepare: step 1, a.ps1, is succeeded.'}
+        @{State='declined';Steps=@();Expected='DevWorkflowTaskFailed: prepare: state <declined>.'}
         @{State='Running';Steps=@(,@(1,'a.ps1','Running'));Expected='DevWorkflowTaskFailed: prepare: step 1, a.ps1, is Running.'}
         @{State='succeeded';Steps=@();Expected='DevWorkflowTaskFailed: prepare: state <succeeded>.'}
         @{State='planned';Steps=@();Expected='DevWorkflowTaskFailed: prepare: state <planned>.'}
@@ -172,6 +177,12 @@ Describe 'Resolve-QuietDevWorkflowConsole' {
         $choice=Resolve-QuietDevWorkflowConsole
         $choice.Name|Should -BeExactly 'Plain'
         $choice.Board|Should -BeFalse
+    }
+
+    It 'takes Auto when no console is named: the host for a person at the keyboard' {
+        $choice=Resolve-QuietDevWorkflowConsole -Interactive $true
+        $choice.Name|Should -BeExactly 'Host'
+        $choice.Board|Should -BeTrue
     }
 
     It 'refuses a console it does not know' {

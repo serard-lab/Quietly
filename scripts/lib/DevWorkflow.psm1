@@ -15,7 +15,6 @@ function ConvertTo-QuietDevWorkflowArgument {
     [CmdletBinding()]
     [OutputType([Collections.Specialized.OrderedDictionary])]
     param([AllowEmptyCollection()][AllowEmptyString()][AllowNull()][string[]]$Argument=@()) $values=[ordered]@{}
-    if($null -eq $Argument){return $values}
     foreach($word in $Argument){
         if($null -eq $word -or $word -cnotmatch '(?s)\A([A-Za-z][A-Za-z0-9]*)=(.*)\z'){
             $shown=[string]$word
@@ -25,8 +24,8 @@ function ConvertTo-QuietDevWorkflowArgument {
         $name=$Matches[1]
         $value=$Matches[2]
         # Assigning under another spelling would rename the entry: the first spelling is looked up and kept.
-        $known=@($values.Keys|Where-Object {$_ -eq $name})
-        if($known.Count){$values[$known[0]]=@($values[$known[0]])+$value}else{$values[$name]=$value}
+        $known=$values.Keys|Where-Object {$_ -eq $name}
+        if($null -ne $known){$values[$known]=@($values[$known])+$value}else{$values[$name]=$value}
     }
     $values
 }
@@ -49,8 +48,8 @@ function Assert-QuietDevWorkflowRun {
     if($state -cin @('Succeeded','Planned')){return}
     $task=[string]$Result.PSObject.Properties['Task']?.Value
     if($state -ceq 'Declined'){throw ('DevWorkflowTaskDeclined: '+$task)}
-    $stopped=@(@($run.PSObject.Properties['Steps']?.Value)|Where-Object {$null -ne $_ -and $_.State -cne 'Succeeded'}|Select-Object -First 1)
-    if($stopped.Count){throw ('DevWorkflowTaskFailed: {0}: step {1}, {2}, is {3}.' -f $task,$stopped[0].Index,$stopped[0].Target,$stopped[0].State)}
+    $stopped=@($run.PSObject.Properties['Steps']?.Value)|Where-Object {$null -ne $_ -and $_.State -cne 'Succeeded'}|Select-Object -First 1
+    if($null -ne $stopped){throw ('DevWorkflowTaskFailed: {0}: step {1}, {2}, is {3}.' -f $task,$stopped.Index,$stopped.Target,$stopped.State)}
     throw ('DevWorkflowTaskFailed: {0}: state <{1}>.' -f $task,$state)
 }
 
@@ -73,6 +72,7 @@ function Resolve-QuietDevWorkflowConsole {
     param([ValidateSet('Auto','Host','Spectre','Plain')][string]$Console='Auto',[bool]$Interactive,[bool]$TaskGiven) $name='Plain'
     if($Console -eq 'Host' -or ($Console -eq 'Auto' -and $Interactive)){$name='Host'}
     if($Console -eq 'Spectre'){$name='Spectre'}
+    # PSMutant-Equivalent: -cne -> -ne: the name is one of the exact literals Host, Spectre and Plain set above, which differ by more than case.
     [pscustomobject]@{Name=$name;Board=($name -cne 'Plain' -and !$TaskGiven)}
 }
 

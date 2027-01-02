@@ -153,6 +153,14 @@ Describe 'Sync-QuietDevWorkflowDocument' {
         [IO.File]::ReadAllText($document, [Text.Encoding]::UTF8) | Should -BeExactly $script:text
     }
 
+    It 'names the writing and the document in its preview' {
+        # Host output of -WhatIf cannot be redirected; a transcript records it.
+        $transcript = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N') + '.txt')
+        $null = Start-Transcript -LiteralPath $transcript
+        try { $null = Sync-QuietDevWorkflowDocument @arguments -Apply -WhatIf } finally { $null = Stop-Transcript }
+        ([IO.File]::ReadAllText($transcript) -replace '\s+', ' ') | Should -BeLike ('*"Write the document of the development flow" on target "' + $document + '"*')
+    }
+
     It 'refuses a document that differs by the case of one letter' {
         $null = New-QuietTestFile $document $script:text.Replace('## Tasks', '## tasks')
         { Sync-QuietDevWorkflowDocument @arguments } | Should -Throw -ExpectedMessage 'DevWorkflowDocsStale: *differs from the description*'
