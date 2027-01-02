@@ -65,8 +65,11 @@ param(
     [ValidateRange(0,600)][int]$DiscoverySeconds=120
 )
 Set-StrictMode -Version Latest
-if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Commit, push, publish the pull request, switch to develop and monitor CI')){return}
 $ErrorActionPreference='Stop'
+# A process without a console cannot show the confirmation and ShouldProcess throws: that is not a yes.
+try{$publish=$PSCmdlet.ShouldProcess($WorkspaceRoot,'Commit, push, publish the pull request, switch to develop and monitor CI')}
+catch{throw 'WorkspacePullRequestConfirmationUnavailable: no console can ask for the confirmation; pass -Confirm:$false once a person has authorized the publication.'}
+if(!$publish){return}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Merge-PullRequest.psm1')) -DisableNameChecking -ErrorAction Stop
 $options=@{}
 $checkboxes=@{ScriptMutation='script-mutation';ScriptMutationNoInputCache='script-mutation-no-input-cache';ReadyToRun='readytorun';Preview='preview';RenewImageCaches='renew-images-caches';EngineMutation='engine-mutation'}
