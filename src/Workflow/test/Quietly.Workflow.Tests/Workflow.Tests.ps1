@@ -825,7 +825,7 @@ Flow Inputs -Remote origin {
         # A Run step sets UTF-8 output, calls the script with literal values, and exits as the script did.
         $before = '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding; & '
         $after = '; if (!$?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }; exit 0'
-        Assert-QuietWorkflowEqual $preview.Steps[0].ArgumentList @('-NoProfile', '-Command', ($before + "'" + $script + "' -Name:'-n 1' -Fast" + $after)) 'arguments of the Run step'
+        Assert-QuietWorkflowEqual $preview.Steps[0].ArgumentList @('-NoProfile', '-Command', ($before.Substring(0, $before.Length - 2) + '$ConfirmPreference = ''None''; & ' + "'" + $script + "' -Name:'-n 1' -Fast" + $after)) 'arguments of the Run step of a task that a person authorizes'
         if ([IO.Path]::GetFileNameWithoutExtension($preview.Steps[0].FilePath) -cne 'pwsh') { throw ('A Run step starts pwsh: ' + $preview.Steps[0].FilePath) }
         Assert-QuietWorkflowEqual ($preview.Steps[1].FilePath + '|' + ($preview.Steps[1].ArgumentList -join '|')) 'tool|--flag|later' 'the Exec step'
         Assert-QuietWorkflowEqual @($preview.Steps | ForEach-Object { [IO.Path]::GetFileName($_.LogFile) }) @('01-Do-Thing.ps1.log', '02-tool.log') 'log file of each step'
@@ -975,6 +975,22 @@ Flow Inputs -Remote origin {
         $result = Invoke-QuietWorkflowPlan -Plan $plan -Runtime $runtime -WorkingDirectory $scripts -ScriptRoot $scripts
         Assert-QuietWorkflowEqual $result.State 'Succeeded' 'a script run with its own -WhatIf'
         if (@($result.Steps[0].Tail | Where-Object { $_ -clike 'NAME=*' }).Count) { throw 'A script previewed with -WhatIf wrote its values.' }
+        # A script that asks for a confirmation does not ask again for a step that a person authorized or typed;
+        # any other step keeps the preference of a fresh process.
+        $lines = @(
+            '[CmdletBinding(SupportsShouldProcess, ConfirmImpact=''High'')]'
+            'param([switch]$Act)'
+            '$ErrorActionPreference = ''Stop'''
+            '''PREFERENCE='' + $ConfirmPreference'
+            'if ($Act -and $PSCmdlet.ShouldProcess(''target'', ''Act'')) { ''ACTED'' }'
+        )
+        [IO.File]::WriteAllText([IO.Path]::Combine($scripts, 'Act-High.ps1'), ($lines -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+        $act = [pscustomobject]@{ Name = 'Act'; HasValue = $false; Value = $null }
+        foreach ($entry in @{ Authorize = 'Merge'; Typed = $null; Given = @($act); Expected = @('PREFERENCE=None', 'ACTED') }, @{ Authorize = $null; Typed = '42'; Given = @($act); Expected = @('PREFERENCE=None', 'ACTED') }, @{ Authorize = $null; Typed = $null; Given = @(); Expected = @('PREFERENCE=High') }) {
+            $plan = [pscustomobject]@{ Task = 'act'; Authorize = $entry.Authorize; Typed = $entry.Typed; Steps = @([pscustomobject]@{ Keyword = 'Run'; Target = 'Act-High.ps1'; Arguments = @(); Parameters = $entry.Given }) }
+            $result = Invoke-QuietWorkflowPlan -Plan $plan -Runtime $runtime -WorkingDirectory $scripts -ScriptRoot $scripts -Authorize Merge -Typed 42
+            Assert-QuietWorkflowEqual ($result.State + '>' + ($result.Steps[0].Tail -join ',')) ('Succeeded>' + ($entry.Expected -join ',')) ('confirmation of a step authorized by <' + $entry.Authorize + '> and typed <' + $entry.Typed + '>')
+        }
     }
 
     $cases['an answer is judged by the engine, whatever the console: default, choice, refusal, and a console that cannot ask'] = {

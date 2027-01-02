@@ -54,9 +54,12 @@ function ConvertTo-QuietWorkflowScriptCommand {
     Parameters of the step: Name, HasValue, Value.
     .PARAMETER Target
     Script of the step, as the description names it, for the refusal.
+    .PARAMETER Confirmed
+    A person already authorized the step: the script does not ask for its own confirmation, which nobody
+    could answer in a process without a console.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Script, [AllowEmptyCollection()][object[]]$Parameter = @(), [Parameter(Mandatory)][string]$Target)
+    param([Parameter(Mandatory)][string]$Script, [AllowEmptyCollection()][object[]]$Parameter = @(), [Parameter(Mandatory)][string]$Target, [switch]$Confirmed)
     $words = [Collections.Generic.List[string]]::new()
     $words.Add('& ' + (ConvertTo-QuietWorkflowLiteral -Value $Script))
     foreach ($entry in $Parameter) {
@@ -69,7 +72,8 @@ function ConvertTo-QuietWorkflowScriptCommand {
         }
         $words.Add($(if ($entry.Name) { '-{0}:{1}' -f $entry.Name, $literal } else { $literal }))
     }
-    '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding; ' + ($words -join ' ') +
+    '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding; ' +
+        $(if ($Confirmed) { '$ConfirmPreference = ''None''; ' } else { '' }) + ($words -join ' ') +
         '; if (!$?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }; exit 0'
 }
 
@@ -136,6 +140,8 @@ function Invoke-QuietWorkflowPlan {
         if ($needsAction) { throw ('WorkflowAuthorizationRequired: {0} needs {1}' -f $Plan.Task, $Plan.Authorize) }
         if ($needsTyped) { throw ('WorkflowTypedMismatch: {0} runs once <{1}> is typed in full.' -f $Plan.Task, $Plan.Typed) }
     }
+    # No step starts before what is missing has been given, so a plan that needs it only ever runs confirmed.
+    $confirmed = [bool]$Plan.Authorize -or [bool]$Plan.Typed
     $shell = [Environment]::ProcessPath
     if (!$shell -or [IO.Path]::GetFileNameWithoutExtension($shell) -cne 'pwsh') { $shell = 'pwsh' }
     $reports = [Collections.Generic.List[object]]::new()
@@ -148,7 +154,7 @@ function Invoke-QuietWorkflowPlan {
             $script = [IO.Path]::Combine([IO.Path]::GetFullPath($ScriptRoot), $step.Target)
             if (![IO.File]::Exists($script)) { throw ('WorkflowScriptMissing: ' + $step.Target) }
             $file = $shell
-            $arguments = @('-NoProfile', '-Command', (ConvertTo-QuietWorkflowScriptCommand -Script $script -Parameter $step.Parameters -Target $step.Target))
+            $arguments = @('-NoProfile', '-Command', (ConvertTo-QuietWorkflowScriptCommand -Script $script -Parameter $step.Parameters -Target $step.Target -Confirmed:$confirmed))
             $shown = $step.Target
         } elseif ($step.Keyword -ceq 'Exec') {
             $file = $step.Target
