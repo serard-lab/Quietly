@@ -18,9 +18,10 @@ Contract: [workspace projects](../docs/README-workspace-projects.md). Adding one
 | Word | Means |
 | --- | --- |
 | business module | a product module that users install: `Core`, `Git`, `Vagrant` |
-| companion | a business module that teaches Core one native tool: `Git`, `Vagrant`. `build/companions.yaml` also lists Core under that key |
+| companion | a business module that teaches Core one native tool: `Git`, `Vagrant`. `build/companions.yaml` also lists Core and the workflow modules under that key |
+| workflow module | `Workflow`, the generic workflow-as-code engine, and `DevWorkflow`, the [development flow](../docs/README-dev-workflow.md) of this repository. They teach Core no native tool |
 | test companion | the `.Tests` project that holds the fixtures and assertions of one business module |
-| suite | what a launcher runs: `Core`, `Git` or `Vagrant`, each from its test companion, or `All` |
+| suite | what a launcher runs: `Core`, `Git`, `Vagrant`, `Workflow` or `DevWorkflow`, each from its test companion, or `All` |
 | group | the directory `src/<Group>` and its solution |
 | upstream, original repository | `serard-lab/Quietly`, as opposed to a fork |
 | delivery branch | `develop` |
@@ -35,10 +36,14 @@ Contract: [workspace projects](../docs/README-workspace-projects.md). Adding one
 | `Git.Tests` | Git assertions | Git, Core.Tests |
 | `Vagrant` | pure PowerShell consumer | Core |
 | `Vagrant.Tests` | Vagrant fixtures | Vagrant, Core.Tests |
+| `Workflow` | workflow engine, pure PowerShell | Core |
+| `Workflow.Tests` | workflow engine assertions | Workflow |
+| `DevWorkflow` | the flow of this repository | Core, Git, Workflow |
+| `DevWorkflow.Tests` | flow assertions on a fixture repository | DevWorkflow |
 
 - Business modules contain no tests. Put fixtures and assertions in their companion project.
 - Core tests stay independent of the real Git business module.
-- `All` is an execution mode, never a module. It includes the three suites, runs Core first, and covers release validation through the shared workflow.
+- `All` is an execution mode, never a module. It includes every suite, runs Core first, and covers release validation through the shared workflow.
 
 ## Discovery
 
