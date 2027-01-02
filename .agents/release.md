@@ -16,6 +16,7 @@ pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -Merge # one confirmation,
 pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -Resume # after an interruption
 ```
 
+- `scripts/Test-NextVersion.ps1 -Version <version>` proves first that the dependents still install and load: [its doc](../docs/scripts/Test-NextVersion.md).
 - After one confirmation it runs the whole flow, from the `release/<components>-<version>-<UTC>` branch and its PR to the tags on the merge commit: [its doc](../docs/scripts/Invoke-QuietRelease.md). It merges only with `-Merge` and a green required check, never with `--admin`.
 - Every effect is recorded `Pending` before and `Confirmed` after, in `artifacts/releases/<id>/release-flow.json`.
 - An interruption (Ctrl+C), a failure or a timeout leaves an `Interrupted` or `Unknown` receipt. `-Resume` reconciles the remote state before acting.
