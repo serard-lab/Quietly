@@ -16,6 +16,7 @@ It teaches Core no native tool and registers no handler.
 | the steps of a resolved task run one process each, `Invoke-QuietWorkflowPlan` | available |
 | the console port, its `Plain`, `Scripted` and `Host` adapters, `Ask` and the authorization asked on it | available |
 | the `Spectre` adapter and its live panel of the running steps | available; proven on a captured console, not yet looked at in a terminal |
+| a loaded flow rendered as Markdown, `ConvertTo-QuietWorkflowDocument` | available |
 
 ## A description
 
@@ -217,6 +218,7 @@ A console may have a sixth block, `Watch`. `Invoke-QuietWorkflowPlan` then runs 
 - A preview and a declined plan are not watched.
 
 The `Spectre` console draws a table of the steps with their state and their time, and under it the last lines (12, `-TailLines`) with the log directory. It redraws on each change of step, and at most twenty times a second while lines arrive. Colour sequences and control characters written by a step are removed from the lines shown; the logs keep them.
+
 ### Requests and answers
 
 A request holds `Kind` (`Select`, `SelectMany`, `Text`, `Confirm`), `Name`, `Title`, `Choices`, `Labels`, `Default`, `Example` and `Optional`. The engine judges the answer, whatever the console:
@@ -243,6 +245,17 @@ A request holds `Kind` (`Select`, `SelectMany`, `Text`, `Confirm`), `Name`, `Tit
 - A preview (`-WhatIf`) asks nothing.
 
 The answer is the authorization: it is given by the person at the console, for that plan, once.
+
+## A flow as a document
+
+`ConvertTo-QuietWorkflowDocument -Flow $flow [-Title <text>] [-Introduction <lines>]` returns the Markdown lines of a loaded flow:
+
+- a table of the tasks: help, condition, what a person must grant or type, parameters, and the steps without `Ask` and `Show`;
+- one `mermaid` flowchart per line, where a task that needs an authorization is a rounded box that names the action;
+- a table of the routes in the order they are tried, with the values each one sets; an empty value is left out.
+
+The text depends on the flow alone: no date, no path, no machine. A document written from it is therefore current exactly when it equals a fresh rendering. That is how Quietly keeps [its own flow document](../../../../docs/README-dev-workflow.md) in step with its description, through [Sync-DevWorkflowDocs.ps1](../../../../docs/scripts/Sync-DevWorkflowDocs.md). The function reads the model only: it needs no runtime object and starts nothing.
+
 ## The build in use
 
 The engine never writes `quiet ...`. It calls the command that the runtime object carries, so whoever bootstraps decides which build runs, and a test injects a double in the same place.

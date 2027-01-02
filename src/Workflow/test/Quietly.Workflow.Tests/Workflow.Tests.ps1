@@ -1472,5 +1472,76 @@ Flow Asking -Remote origin {
         Assert-QuietWorkflowEqual $refused 'WorkflowConsoleUnavailable: this terminal takes no keys; take the Host or the Plain console.' 'a terminal that takes no keys'
     }
 
+    $cases['a flow renders as a document: its tasks, a diagram of each line and its routes, the same text each time'] = {
+        $definition = New-QuietWorkflowTestDefinition -RootDirectory $RootDirectory
+        $flow = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text (Get-QuietWorkflowTestDescription)) @definition
+        $expected = @(
+            '# Demo flow'
+            ''
+            '## Tasks'
+            ''
+            '| Task | What it does | Runs when | Needs | Parameters | Steps |'
+            '| --- | --- | --- | --- | --- | --- |'
+            '| `build` | Build it. | `$Fact.A` | authorization `Push`; typing `$Name` in full; the main checkout | `-Name` (mandatory), `-Note` | `Run Do-Thing.ps1` in x<br>`Sh echo` in y<br>`Exec tool` |'
+            '| `clean` |  | always |  |  | `Run Do-Thing.ps1` |'
+            ''
+            '## Lines'
+            ''
+            '### main'
+            ''
+            '```mermaid'
+            'flowchart LR'
+            '    build(["build<br>Push"])'
+            '    clean["clean"]'
+            '    build --> clean'
+            '```'
+            ''
+            '### short'
+            ''
+            '```mermaid'
+            'flowchart LR'
+            '    clean["clean"]'
+            '```'
+            ''
+            '## Routes'
+            ''
+            'The first route whose condition holds is taken.'
+            ''
+            '| Route | Line | Owner | Sets |'
+            '| --- | --- | --- | --- |'
+            '| first | `main` |  | `Mode = a` |'
+            '| pick y | `short` |  | `Variant = y` |'
+            '| route 3 |  | `Someone` |  |'
+        )
+        $lines = @(ConvertTo-QuietWorkflowDocument -Flow $flow)
+        Assert-QuietWorkflowEqual $lines.Count $expected.Count 'number of lines'
+        for ($index = 0; $index -lt $expected.Count; $index++) { Assert-QuietWorkflowEqual $lines[$index] $expected[$index] ('line ' + ($index + 1)) }
+        Assert-QuietWorkflowEqual ((ConvertTo-QuietWorkflowDocument -Flow $flow) -join "`n") ($expected -join "`n") 'a second rendering'
+
+        # A title and an introduction take the place of the default heading; the rest is the same.
+        $titled = @(ConvertTo-QuietWorkflowDocument -Flow $flow -Title 'T' -Introduction 'one', '', 'two')
+        Assert-QuietWorkflowEqual ($titled[0..5] -join '/') '# T//one//two/' 'title and introduction'
+        Assert-QuietWorkflowEqual ($titled[6..($titled.Count - 1)] -join "`n") ($expected[2..($expected.Count - 1)] -join "`n") 'the body under an introduction'
+        Assert-QuietWorkflowEqual (@(ConvertTo-QuietWorkflowDocument -Flow $flow -Introduction @())[1..2] -join '/') '/## Tasks' 'an empty introduction'
+
+        # A cell is one line: a line break becomes a space, a pipe is escaped, a backquote cannot end the code.
+        $oddText = @(
+            'Set-StrictMode -Version Latest'
+            'Flow Odd {'
+            '    Task t -When { $Fact.A -and'
+            '        ($Fact.B -ceq "a|`b") } -Help "one | two'
+            'three" { Exec tool }'
+            '    Line l t'
+            '    Route -When { $true } -Line l -Set @{ Mode = ''''; Keep = ''k'', ''m''; Also = ''z'' }'
+            '}'
+        ) -join "`n"
+        $odd = Import-QuietWorkflow @definition -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text $oddText)
+        $oddLines = @(ConvertTo-QuietWorkflowDocument -Flow $odd)
+        Assert-QuietWorkflowEqual $oddLines[0] '# Odd flow' 'the default title'
+        Assert-QuietWorkflowEqual $oddLines[6] '| `t` | one \| two three | `$Fact.A -and ($Fact.B -ceq "a\|''b")` |  |  | `Exec tool` |' 'a task whose texts hold a pipe, a line break and a backquote'
+        Assert-QuietWorkflowEqual $oddLines[($oddLines.Count - 1)] '| route 1 | `l` |  | `Also = z`, `Keep = k, m` |' 'a route: its values in name order, an empty one left out'
+        Assert-QuietWorkflowEqual @($oddLines | Where-Object { $_ -cmatch '-->' }).Count 0 'a line of one task draws no arrow'
+    }
+
     $cases
 }

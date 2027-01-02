@@ -22,6 +22,8 @@ pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 ```
 
+The same steps as tasks, per kind of branch: [development flow](../docs/README-dev-workflow.md). These rules stay the authority.
+
 ## Branch
 
 - Follow [the branch approval rule](../AGENTS.md#always). On `develop`, wait for approval to switch to a work branch before editing.

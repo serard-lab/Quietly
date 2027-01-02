@@ -45,6 +45,7 @@ pwsh -NoProfile -File scripts/Invoke-DevWorkflow.ps1 next -WhatIf # what the nex
 ```
 
 `-Authorize` states a permission that a person gave; it never replaces one: see [conduct](conduct.md).
+The tasks, lines and routes of the flow: [generated document](../docs/README-dev-workflow.md). After a change of the description, run `scripts/Sync-DevWorkflowDocs.ps1 -Apply`.
 
 ## Local runs
 

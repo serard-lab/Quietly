@@ -21,5 +21,6 @@ Run the suite from the Quietly checkout with `./scripts/Invoke-WorkspaceCi.ps1 -
 | a missing authorization is asked once the plan is checked; only yes or the typed target runs it; a refusal, a preview and a broken plan start nothing | tables, with a counting double in place of `quiet` |
 | a console with a `Watch` block surrounds the run once and hears every step and line; a block that skips or repeats the steps is refused | a recording console of the test's own |
 | the `Spectre` console answers each kind of request from pressed keys, shows text and never markup, and redraws its panel while lines arrive | the assembly that Core ships, on a console written to a buffer whose keys come from a queue |
+| a flow renders as a document: the exact lines of its tasks, lines and routes; title and introduction; a pipe, a line break and a backquote in a cell; an empty route value | two descriptions, compared line by line |
 
 The cases write their descriptions under the run directory. No mutation campaign covers this module yet.

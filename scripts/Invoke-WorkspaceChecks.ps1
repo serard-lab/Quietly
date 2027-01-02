@@ -36,6 +36,7 @@ $registry=@(
     @{Name='Resources';Script='Test-Resources.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}},
     @{Name='ScriptContracts';Script='Test-ScriptContracts.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}},
     @{Name='AgentInstructions';Script='Test-AgentInstructions.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}},
+    @{Name='DevWorkflowDocs';Script='Sync-DevWorkflowDocs.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}},
     @{Name='DocsCredits';Script='Sync-DocsCredits.ps1';Arguments=@{DocsPath=([IO.Path]::Combine($WorkspaceRoot,'docs'));RootPath=$WorkspaceRoot;CreditsPath=([IO.Path]::Combine($WorkspaceRoot,'CREDITS.md'))}},
     @{Name='Credits';Script='Sync-Credits.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot;CreditsPath=([IO.Path]::Combine($WorkspaceRoot,'CREDITS.md'))}}
 )

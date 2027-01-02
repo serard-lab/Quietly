@@ -146,7 +146,8 @@
     "scripts/lib/ScriptsTestWorkers.psm1",
     "scripts/lib/AgentTokens.psm1",
     "scripts/lib/NextVersion.psm1",
-    "scripts/lib/DevWorkflow.psm1"
+    "scripts/lib/DevWorkflow.psm1",
+    "scripts/lib/DevWorkflowDocs.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
@@ -593,6 +594,9 @@
     ],
     "scripts/lib/DevWorkflow.psm1": [
       "test/scripts/unit/lib/DevWorkflow.Tests.ps1"
+    ],
+    "scripts/lib/DevWorkflowDocs.psm1": [
+      "test/scripts/unit/lib/DevWorkflowDocs.Tests.ps1"
     ]
   },
   "operators": [
@@ -720,6 +724,11 @@
     "scripts/lib/WorkflowDocumentation.psm1": [
       "src/Core/src/Quietly/resources/dependencies.lock.json",
       "src/Core/src/Quietly/resources/yaml/YamlDotNet.dll"
+    ],
+    "scripts/lib/DevWorkflowDocs.psm1": [
+      "docs/README-dev-workflow.md",
+      "src/DevWorkflow/src/Quietly.DevWorkflow/**",
+      "src/Workflow/src/Quietly.Workflow/**"
     ]
   },
   "_windows": [

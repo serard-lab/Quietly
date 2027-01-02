@@ -59,6 +59,7 @@ function Invoke-QuietWorkflowTests {
         'a missing authorization is asked at the console once the plan is checked, and a refusal starts nothing' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'a console with a Watch block surrounds the run of the steps, once, and hears every step and every line' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'the Spectre console answers from the keys a person presses and draws the steps while they run, on the assembly that Core ships' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'EngineState')}
+        'a flow renders as a document: its tasks, a diagram of each line and its routes, the same text each time' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'loads the companion and Core from the selected checkout' =@{TestKind='Integration'; Dependencies=@('FileSystem', 'EngineState')}
     }
     $passed = 0
