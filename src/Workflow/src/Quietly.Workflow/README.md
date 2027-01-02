@@ -13,7 +13,8 @@ It teaches Core no native tool and registers no handler.
 | runtime object, `New-QuietWorkflowRuntime`, and the single native call, `Invoke-QuietWorkflowNative` | available |
 | route, task states and next task, `Get-QuietWorkflowState` | available |
 | a task resolved into its steps without running them, `Resolve-QuietWorkflowTask` | available |
-| step runner, console board | not yet |
+| the steps of a resolved task run one process each, `Invoke-QuietWorkflowPlan` | available |
+| console board: `Ask`, `Show`, live output | not yet |
 
 ## A description
 
@@ -107,7 +108,7 @@ $state.Tasks                                      # Name, State, Reason, Authori
 
 $route = Resolve-QuietWorkflowRoute -Flow $flow -Fact $fact
 $plan = Resolve-QuietWorkflowTask -Flow $flow -Task build -Fact $fact -Route $route -Parameter @{ Name = 'n1' } -Variant fast
-$plan.Steps                                       # Keyword (Run or Exec), Target, Arguments
+$plan.Steps                                       # Keyword (Run or Exec), Target, Arguments, Parameters (Name, HasValue, Value)
 ```
 
 | State | Meaning |
@@ -131,7 +132,35 @@ The first route whose condition holds is taken. Without one, the state has no ro
 - `-Typed { }` is evaluated into the text to type; an empty one stops with `WorkflowTypedTargetMissing`.
 - `-FlowData` adds values to `$Flow`, beside the settings of the description.
 
+- `-UnobservedFact`: no step is built on a fact that was not observed. A task whose body, in any variant, or whose typed target reads one stops with `WorkflowFactNotObserved: task <name> reads <names>`. What an `Ask` reads is only offered to the person: an unobserved default gives nothing.
+
 A block that fails stops with `WorkflowBlockFailed: <what>: <message>`. Other refusals: `WorkflowTaskUnknown`, `WorkflowParameterUnknown`, `WorkflowVariantUnknown`.
+
+## Running a plan
+
+```powershell
+$run = Invoke-QuietWorkflowPlan -Runtime $runtime -Plan $plan -WorkingDirectory $root -ScriptRoot "$root/scripts" `
+    -LogDirectory "$root/.tmp/run" -Authorize Push -Typed 42
+$run.State                                        # Succeeded, Failed, Planned (-WhatIf) or Declined (-Confirm)
+$run.Steps                                        # Index, Keyword, Target, State, Outcome, ErrorCodes, LogFile, TotalLines, Tail
+```
+
+Everything is checked before the first step starts: the authorization, the typed target, every script and every argument. The steps then run in order, each in a process of its own started through the `quiet` of the runtime object, in `-WorkingDirectory`. The first step that fails stops the plan: the steps after it are `NotRun`. A failed step does not throw: read `State`, which is `Succeeded` only when every step succeeded by quiet's verdict.
+
+- **Authorization.** A plan with `Authorize` runs only when `-Authorize` lists that action, by its exact name. A plan with `Typed` runs only when `-Typed` is that text in full, case included. The engine asks nobody: the caller obtains both from a person.
+- **Preview.** With `-WhatIf` nothing starts, nothing is written and no authorization is needed. Every step is `Planned` and carries the `FilePath` and `ArgumentList` it would start.
+- **`Run`.** A fresh `pwsh -NoProfile -Command` that sets its output to UTF-8, calls the script, and exits as `pwsh -File` would: with the exit code of the script, with 1 when it stops on an error, with 0 otherwise. The encoding is set because quiet decodes strictly and a process started without a window otherwise writes in the code page of the machine. Each value is written as a literal that nothing expands: text single-quoted, `$true`, `$false`, numbers, and lists of them.
+- **`Exec`.** The native command with its arguments, as they are.
+- **Logs.** With `-LogDirectory`, each step writes everything to `<nn>-<target>.log`; the directory is created when the first step runs. `Tail` keeps the last `-TailLines` lines (20).
+- **Progress.** `-OnStep { param($step) }` is called when a step starts and when it ends; `-OnLine { param($stream, $text) }` for each line.
+
+| Refusal | When |
+| --- | --- |
+| `WorkflowAuthorizationRequired` | the plan needs an action that `-Authorize` does not list |
+| `WorkflowTypedMismatch` | `-Typed` is not the typed target in full |
+| `WorkflowScriptRootMissing`, `WorkflowScriptMissing` | a `Run` step without a script directory, or naming a file that is not a script of it |
+| `WorkflowStepArgumentUnsupported` | a value that is not text, a boolean, a number or a flat list of them; a malformed parameter name |
+| `WorkflowPlanEmpty`, `WorkflowStepInvalid`, `WorkflowWorkingDirectoryMissing` | a plan without a step, an unknown step keyword, an absent working directory |
 
 ## The build in use
 

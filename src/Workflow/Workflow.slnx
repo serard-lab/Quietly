@@ -3,6 +3,7 @@
   <Folder Name="/src/Quietly.Workflow/">
     <File Path="src/Quietly.Workflow/LICENSE_CREDITS.md" />
     <File Path="src/Quietly.Workflow/Quietly.Workflow.Dsl.psm1" />
+    <File Path="src/Quietly.Workflow/Quietly.Workflow.Run.psm1" />
     <File Path="src/Quietly.Workflow/Quietly.Workflow.Runtime.psm1" />
     <File Path="src/Quietly.Workflow/Quietly.Workflow.State.psm1" />
     <File Path="src/Quietly.Workflow/Quietly.Workflow.Validation.psm1" />

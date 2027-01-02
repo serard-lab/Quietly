@@ -252,7 +252,10 @@ function Get-QuietDevWorkflowFact {
     if ($where.Count -ne 3 -or @($where | Where-Object { !$_ }).Count) { throw 'DevWorkflowGitFailed: git rev-parse: the repository paths could not be read.' }
     $gitDirectory = [IO.Path]::GetFullPath($where[0])
     $topLevel = [IO.Path]::GetFullPath($where[2])
-    $inWorktree = $gitDirectory -cne [IO.Path]::GetFullPath($where[1])
+    $commonDirectory = [IO.Path]::GetFullPath($where[1])
+    $inWorktree = $gitDirectory -cne $commonDirectory
+    # The main checkout holds the common git directory; a bare repository has no main checkout.
+    $mainRoot = if (!$inWorktree) { $topLevel } elseif ([IO.Path]::GetFileName($commonDirectory) -ceq '.git') { [IO.Path]::GetDirectoryName($commonDirectory) } else { $null }
     $status = ConvertFrom-QuietDevWorkflowGitStatus -Line (Invoke-QuietDevWorkflowGit @query -ArgumentList 'status', '--porcelain=v2', '--branch').Lines
     $unobserved = [Collections.Generic.List[string]]::new()
 
@@ -310,6 +313,7 @@ function Get-QuietDevWorkflowFact {
         Pending = [pscustomobject]@{ Changed = $status.Changed; Unmerged = $status.Unmerged; Untracked = $status.Untracked }
         Upstream = $status.Upstream
         WorkspaceRoot = $topLevel
+        MainRoot = $mainRoot
     }
 }
 
@@ -347,9 +351,13 @@ function Get-QuietDevWorkflowStatus {
     $flow = Get-QuietDevWorkflow -WorkspaceRoot $WorkspaceRoot
     $data = Get-QuietDevWorkflowFlowData -Flow $flow
     $observation = Get-QuietDevWorkflowFact -Runtime $Runtime -WorkspaceRoot $WorkspaceRoot -Remote $flow.Settings['Remote'] -Delivery $flow.Settings['Delivery']
-    $state = Get-QuietWorkflowState -Flow $flow -Fact $observation.Fact -Place $observation.Place -FlowData $data -UnobservedFact $observation.Unobserved
+    # A task bound to the main checkout is run there, with the facts of the worktree observed: it is
+    # blocked only when no main checkout can be reached.
+    $reach = if ($observation.MainRoot) { 'main' } else { $observation.Place }
+    $state = Get-QuietWorkflowState -Flow $flow -Fact $observation.Fact -Place $reach -FlowData $data -UnobservedFact $observation.Unobserved
     [pscustomobject]@{
         WorkspaceRoot = $observation.WorkspaceRoot
+        MainRoot = $observation.MainRoot
         Build = [pscustomobject]@{
             Source = [string](Get-QuietDevWorkflowBootstrapMember -Runtime $Runtime -Name Source)
             Modules = @(Get-QuietDevWorkflowBootstrapMember -Runtime $Runtime -Name Modules | Where-Object { $null -ne $_ })
@@ -359,6 +367,113 @@ function Get-QuietDevWorkflowStatus {
         Place = $observation.Place
         Pending = $observation.Pending
         State = $state
+        Flow = $flow
+        FlowData = $data
+    }
+}
+
+function Invoke-QuietDevWorkflow {
+    <#
+    .SYNOPSIS
+    Runs one task of the Quietly flow where the repository stands, or reports its status.
+    .DESCRIPTION
+    "status" observes and runs nothing. "next" runs the first task that is ready as is; a task that needs
+    an authorization is never chosen that way. Any other name runs that task, which must be on the line of
+    the current branch, applicable and not bound to another place.
+    The task is resolved into its steps from the facts, then run one fresh process per step through the
+    quiet of the runtime, with a log per step under .tmp/dev/ in the repository. A task that needs an
+    authorization runs only when -Authorize names it; one with a typed target, only when -Typed is that
+    target in full. With -WhatIf nothing runs and no authorization is needed: the steps are reported Planned.
+    Returns Task, Status, Plan and Run; Run.State is Succeeded only when every step succeeded.
+    .PARAMETER Runtime
+    Runtime object carrying Bootstrap.Quiet, and the workspace when none is given.
+    .PARAMETER Task
+    status, next, or a task of the flow.
+    .PARAMETER Parameter
+    Values for the parameters of the task.
+    .PARAMETER Workspace
+    Where a task with workspace variants works: checkout or worktree.
+    .PARAMETER Authorize
+    Actions that a person authorized for this call.
+    .PARAMETER Typed
+    What the person typed for a task with a typed target.
+    .PARAMETER WorkspaceRoot
+    Repository to work in. Defaults to Bootstrap.WorkspaceRoot.
+    .PARAMETER OnStep
+    Block called with each step report as it changes state.
+    .PARAMETER OnLine
+    Block called with the stream name and the text of each line as it arrives.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)][object]$Runtime,
+        [Parameter(Position = 0)][ValidateNotNullOrEmpty()][string]$Task = 'status',
+        [Collections.IDictionary]$Parameter = @{},
+        [string]$Workspace,
+        [AllowEmptyCollection()][string[]]$Authorize = @(),
+        [string]$Typed,
+        [string]$WorkspaceRoot,
+        [scriptblock]$OnStep,
+        [scriptblock]$OnLine
+    )
+    $status = Get-QuietDevWorkflowStatus -Runtime $Runtime -WorkspaceRoot $WorkspaceRoot
+    if ($Task -ceq 'status') { return [pscustomobject]@{ Task = 'status'; Status = $status; Plan = $null; Run = $null } }
+    $state = $status.State
+    $where = if ($state.OwnedBy) { '{0}, owned by {1}' -f $state.Route, $state.OwnedBy } elseif ($state.Route) { 'line {0} ({1})' -f $state.Line, $state.Route } else { 'no line of the flow' }
+    $name = $Task
+    if ($Task -ceq 'next') {
+        if (!$state.Next) { throw ('DevWorkflowNothingNext: nothing runs as is on {0}.' -f $where) }
+        $name = $state.Next
+    }
+    $entry = @($state.Tasks | Where-Object { $_.Name -ceq $name })
+    if (!$entry.Count) {
+        if (!$status.Flow.Tasks.Contains($name) -or @($status.Flow.Tasks.Keys) -cnotcontains $name) { throw ('WorkflowTaskUnknown: ' + $name) }
+        throw ('DevWorkflowTaskNotOnLine: {0} is not a task of {1}.' -f $name, $where)
+    }
+    if ($entry[0].State -ceq 'NotApplicable') { throw ('DevWorkflowTaskNotApplicable: {0}: {1}' -f $name, $entry[0].Reason) }
+    if ($entry[0].State -ceq 'Blocked') { throw ('DevWorkflowTaskBlocked: {0} {1}, and no main checkout was found.' -f $name, $entry[0].Reason) }
+    $resolution = @{ Flow = $status.Flow; Fact = $status.Fact; FlowData = $status.FlowData; UnobservedFact = $status.Unobserved }
+    $route = Resolve-QuietWorkflowRoute @resolution
+    $plan = Resolve-QuietWorkflowTask @resolution -Task $name -Route $route -Parameter $Parameter -Variant $Workspace
+    # A task bound to the main checkout runs there, its scripts included, whichever worktree was observed.
+    $root = if ($status.Flow.Tasks[$name].From -ceq 'main') { $status.MainRoot } else { $status.WorkspaceRoot }
+    $scripts = [IO.Path]::Combine($root, 'scripts')
+    $run = @{
+        Runtime = $Runtime; Plan = $plan; WorkingDirectory = $root; Authorize = $Authorize; Typed = $Typed
+        LogDirectory = [IO.Path]::Combine($root, '.tmp', 'dev',('{0:yyyyMMdd-HHmmss}-{1}-{2}' -f [datetime]::UtcNow, $name, [guid]::NewGuid().ToString('N').Substring(0, 6)))
+    }
+    if ([IO.Directory]::Exists($scripts)) { $run['ScriptRoot'] = $scripts }
+    if ($OnStep) { $run['OnStep'] = $OnStep }
+    if ($OnLine) { $run['OnLine'] = $OnLine }
+    # The preference does not cross into another module by itself: the preview is passed on.
+    $result = Invoke-QuietWorkflowPlan @run -WhatIf:$WhatIfPreference
+    [pscustomobject]@{ Task = $name; Status = $status; Plan = $plan; Run = $result }
+}
+
+function Format-QuietDevWorkflowRun {
+    <#
+    .SYNOPSIS
+    Renders the result of a task as plain lines: each step, its state, and the end of what a failed step wrote.
+    .PARAMETER Result
+    Result of Invoke-QuietDevWorkflow for a task.
+    .PARAMETER TailLines
+    Number of last lines shown for a step that failed.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Result, [ValidateRange(0, 200)][int]$TailLines = 10)
+    if ($null -eq $Result.Run) { return }
+    $labels = @{ Planned = 'planned'; Succeeded = 'succeeded'; Failed = 'failed'; NotRun = 'not run'; Declined = 'declined'; Running = 'running' }
+    'task {0}: {1}' -f $Result.Task, $labels[$Result.Run.State]
+    if ($Result.Run.State -ceq 'Planned') {
+        if ($Result.Plan.Authorize) { '  needs authorization: ' + $Result.Plan.Authorize }
+        if ($Result.Plan.Typed) { '  needs typing in full: ' + $Result.Plan.Typed }
+    }
+    foreach ($step in $Result.Run.Steps) {
+        ('  {0} {1,-9} {2} {3}' -f $step.Index, $labels[$step.State], $step.Target, (@($step.Arguments | ForEach-Object { [string]$_ }) -join ' ')).TrimEnd()
+        if ($step.State -cne 'Failed') { continue }
+        '      outcome: ' + (@($step.Outcome) + @($step.ErrorCodes) -join ' ')
+        foreach ($line in @($step.Tail | Select-Object -Last $TailLines)) { '      | ' + $line }
+        if ($step.LogFile) { '      log: ' + $step.LogFile }
     }
 }
 
@@ -400,4 +515,4 @@ function Format-QuietDevWorkflowStatus {
     if ($core.Count) { 'build: {0} {1} ({2})' -f $core[0].Name, $core[0].Version, $Status.Build.Source }
 }
 
-Export-ModuleMember -Function 'Get-QuietDevWorkflowDefinition','Get-QuietDevWorkflow','Get-QuietDevWorkflowFlowData','ConvertFrom-QuietDevWorkflowGitStatus','Get-QuietDevWorkflowFact','Get-QuietDevWorkflowStatus','Format-QuietDevWorkflowStatus' -Alias @() -Cmdlet @() -Variable @()
+Export-ModuleMember -Function 'Get-QuietDevWorkflowDefinition','Get-QuietDevWorkflow','Get-QuietDevWorkflowFlowData','ConvertFrom-QuietDevWorkflowGitStatus','Get-QuietDevWorkflowFact','Get-QuietDevWorkflowStatus','Format-QuietDevWorkflowStatus','Invoke-QuietDevWorkflow','Format-QuietDevWorkflowRun' -Alias @() -Cmdlet @() -Variable @()

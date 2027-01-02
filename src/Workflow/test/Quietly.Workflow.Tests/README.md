@@ -11,6 +11,9 @@ Run the suite from the Quietly checkout with `./scripts/Invoke-WorkspaceCi.ps1 -
 | damaged descriptions yield coded violations or a coded refusal only | fuzz, 300 descriptions, fixed seed |
 | route, task states and next task; unobserved facts give `Unknown` tasks and refuse a route that reads one; a task resolved into its steps, with defaults, variants and dropped values | examples |
 | a resolved `Run` step holds exactly the given parameters, in order | property, 200 parameter sets, fixed seed |
+| a plan is refused before its first step without its authorization, its typed target, its scripts or supported arguments; a preview starts nothing; every value becomes a literal, and the command parses as one call without any expansion | tables, with a counting double in place of `quiet` |
+| steps run in order, stop at the first failure, and report outcome, bounded tail, log and events | table of outcome sequences, with a double |
+| a `Run` step in a real process: quotes, dashes, `$`, non-ASCII text and lists arrive intact; exit code, error stop, a surviving inner failure, the script's own `-WhatIf` | examples through the session's `quiet` |
 | runtime object, refusals, the native call and its verdict | examples with a double in place of `quiet`, then one real call |
 
 The cases write their descriptions under the run directory. No mutation campaign covers this module yet.

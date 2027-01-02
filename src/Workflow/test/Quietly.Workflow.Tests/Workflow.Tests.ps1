@@ -472,6 +472,25 @@ function Get-QuietWorkflowCases {
         $refused = $null
         try { $null = Resolve-QuietWorkflowRoute -Flow $deep -Fact ([pscustomobject]@{ P = 1; Q = $true }) -UnobservedFact Q } catch { $refused = $_.Exception.Message }
         Assert-QuietWorkflowEqual $refused 'WorkflowFactNotObserved: route route 1 reads Q' 'route resolution alone'
+        # No step is built on an unobserved fact, in any variant and in the typed target; what an Ask reads is
+        # only an offer to the person, so an unobserved default gives nothing and the task still resolves.
+        $text = "Flow Steps {`nTask body { Run Do-Thing.ps1 -Name `$Fact.P }`nTask typed -Authorize Push -Typed { `$Fact.P } { Show V }`n" +
+            "Task asked { param([string]`$Name)`nAsk Name -Text 'n' -Default { `$Fact.P }`nRun Do-Thing.ps1 -Name `$Name -Fast }`nTask other { Run Do-Thing.ps1 -Name `$Fact.Q }`nLine l body, typed, asked, other`nRoute -When { `$true } -Line l`n}`n"
+        $stepFlow = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text $text) @wider
+        $stepFact = [pscustomobject]@{ P = $null; Q = 'q' }
+        $stepRoute = Resolve-QuietWorkflowRoute -Flow $stepFlow -Fact $stepFact -UnobservedFact P
+        foreach ($entry in @{ Task = 'body'; Expected = 'WorkflowFactNotObserved: task body reads P' }, @{ Task = 'typed'; Expected = 'WorkflowFactNotObserved: task typed reads P' }, @{ Task = 'asked'; Expected = $null }, @{ Task = 'other'; Expected = $null }) {
+            $refused = $null
+            $resolved = $null
+            try { $resolved = Resolve-QuietWorkflowTask -Flow $stepFlow -Task $entry.Task -Fact $stepFact -Route $stepRoute -UnobservedFact P, Other } catch { $refused = $_.Exception.Message }
+            Assert-QuietWorkflowEqual $refused $entry.Expected ('resolution of task ' + $entry.Task + ' without fact P')
+        }
+        $resolved = Resolve-QuietWorkflowTask -Flow $stepFlow -Task asked -Fact $stepFact -Route $stepRoute -UnobservedFact P
+        Assert-QuietWorkflowEqual @($resolved.Steps[0].Arguments) @('-Fast') 'an unobserved default gives no value'
+        Assert-QuietWorkflowEqual @((Resolve-QuietWorkflowTask -Flow $stepFlow -Task body -Fact ([pscustomobject]@{ P = 'p'; Q = 'q' }) -Route $stepRoute).Steps[0].Arguments) @('-Name', 'p') 'an observed fact reaches the step'
+        $refused = $null
+        try { $null = Resolve-QuietWorkflowTask -Flow $flow -Task build -Fact ([pscustomobject]@{ A = $true; B = $null }) -Route (Resolve-QuietWorkflowRoute -Flow $flow -Fact ([pscustomobject]@{ A = $true; B = $null })) -Parameter @{ Name = 'n' } -Variant x -UnobservedFact B } catch { $refused = $_.Exception.Message }
+        Assert-QuietWorkflowEqual $refused 'WorkflowFactNotObserved: task build reads B' 'a fact read by another variant of the task'
     }
 
     $cases['a task resolves into its steps with evaluated arguments, and what is not given is dropped'] = {
@@ -679,6 +698,220 @@ Flow Inputs -Remote origin {
         Assert-QuietWorkflowEqual @($result.Lines | ForEach-Object { $_.Stream + '>' + $_.Text }) @('stdout>first', 'stdout>second') 'lines'
         $failed = Invoke-QuietWorkflowNative -Runtime $runtime -FilePath $pwsh -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', 'exit 3') -WorkingDirectory $RootDirectory
         if ($failed.Succeeded -or $failed.Outcome -ceq 'Success') { throw 'A non-zero exit code is not a success.' }
+    }
+
+    $cases['a plan is checked in full before its first step: authorization, typed target, scripts and arguments'] = {
+        $definition = New-QuietWorkflowTestDefinition -RootDirectory $RootDirectory
+        $flow = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text (Get-QuietWorkflowTestDescription)) @definition
+        $fact = [pscustomobject]@{ A = $true; B = 'b' }
+        $route = Resolve-QuietWorkflowRoute -Flow $flow -Fact $fact
+        $plan = Resolve-QuietWorkflowTask -Flow $flow -Task build -Fact $fact -Route $route -Parameter @{ Name = '-n 1'; Note = 'later' } -Variant x
+        Assert-QuietWorkflowEqual @($plan.Steps[0].Parameters | ForEach-Object { [string]$_.Name + '=' + $_.HasValue + '=' + $_.Value }) @('Name=True=-n 1', 'Fast=False=') 'parameters kept by the resolved Run step'
+        Assert-QuietWorkflowEqual @($plan.Steps[1].Parameters).Count 0 'parameters of an Exec step'
+        $calls = @{ Count = 0 }
+        $runtime = New-QuietWorkflowRuntime -Quiet { $calls.Count++; [pscustomobject]@{ Outcome = 'Success'; Completeness = @{ Source = $true; Analysis = $true }; Error = @() } }.GetNewClosure()
+        $logs = [IO.Path]::Combine($RootDirectory, 'plan-logs-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $common = @{ Runtime = $runtime; WorkingDirectory = $RootDirectory; ScriptRoot = $definition['ScriptRoot']; LogDirectory = $logs }
+        $step = { param($keyword, $target, $parameters, $arguments) [pscustomobject]@{ Keyword = $keyword; Target = $target; Arguments = @($arguments); Parameters = @($parameters) } }
+        $named = { param($name, $value) [pscustomobject]@{ Name = $name; HasValue = $true; Value = $value } }
+        $handMade = { param($steps) [pscustomobject]@{ Task = 'hand'; Authorize = $null; Typed = $null; Steps = @($steps) } }
+        $good = & $step 'Run' 'Do-Thing.ps1' @() @()
+        $table = @(
+            @{ Plan = $plan; Extra = @{}; Expected = 'WorkflowAuthorizationRequired: build needs Push' }
+            @{ Plan = $plan; Extra = @{ Authorize = 'push'; Typed = '-n 1' }; Expected = 'WorkflowAuthorizationRequired: build needs Push' }
+            @{ Plan = $plan; Extra = @{ Authorize = 'Merge', 'Tag'; Typed = '-n 1' }; Expected = 'WorkflowAuthorizationRequired: build needs Push' }
+            @{ Plan = $plan; Extra = @{ Authorize = 'Push' }; Expected = 'WorkflowTypedMismatch: build runs once <-n 1> is typed in full.' }
+            @{ Plan = $plan; Extra = @{ Authorize = 'Push'; Typed = '-n' }; Expected = 'WorkflowTypedMismatch: build runs once <-n 1> is typed in full.' }
+            @{ Plan = $plan; Extra = @{ Authorize = 'Push'; Typed = '-N 1' }; Expected = 'WorkflowTypedMismatch: build runs once <-n 1> is typed in full.' }
+            @{ Plan = $plan; Extra = @{ Authorize = 'Push'; Typed = '-n 1 ' }; Expected = 'WorkflowTypedMismatch: build runs once <-n 1> is typed in full.' }
+            @{ Plan = (& $handMade @()); Extra = @{}; Expected = 'WorkflowPlanEmpty: hand' }
+            @{ Plan = (& $handMade @($good, (& $step 'Run' 'Absent.ps1' @() @()))); Extra = @{}; Expected = 'WorkflowScriptMissing: Absent.ps1' }
+            @{ Plan = (& $handMade @($good, (& $step 'Run' '../flow-scripts/Do-Thing.ps1' @() @()))); Extra = @{}; Expected = 'WorkflowScriptMissing: ../flow-scripts/Do-Thing.ps1' }
+            @{ Plan = (& $handMade @($good, (& $step 'Run' 'Do-Thing.txt' @() @()))); Extra = @{}; Expected = 'WorkflowScriptMissing: Do-Thing.txt' }
+            @{ Plan = (& $handMade @($good)); Extra = @{ ScriptRoot = '' }; Expected = 'WorkflowScriptRootMissing: Do-Thing.ps1' }
+            @{ Plan = (& $handMade @($good)); Extra = @{ WorkingDirectory = [IO.Path]::Combine($RootDirectory, 'absent-directory') }; Expected = 'WorkflowWorkingDirectoryMissing: <' + [IO.Path]::Combine($RootDirectory, 'absent-directory') + '>' }
+            @{ Plan = (& $handMade @($good, (& $step 'Run' 'Do-Thing.ps1' @((& $named 'Name' @('a', @('b')))) @()))); Extra = @{}; Expected = 'WorkflowStepArgumentUnsupported: Do-Thing.ps1 -Name is a Object[].' }
+            @{ Plan = (& $handMade @($good, (& $step 'Run' 'Do-Thing.ps1' @((& $named 'Name' @('a', { 'b' }))) @()))); Extra = @{}; Expected = 'WorkflowStepArgumentUnsupported: Do-Thing.ps1 -Name is a Object[].' }
+            @{ Plan = (& $handMade @($good, (& $step 'Run' 'Do-Thing.ps1' @((& $named 'Name' @{ a = 1 })) @()))); Extra = @{}; Expected = 'WorkflowStepArgumentUnsupported: Do-Thing.ps1 -Name is a Hashtable.' }
+            @{ Plan = (& $handMade @($good, (& $step 'Run' 'Do-Thing.ps1' @((& $named $null { 'b' })) @()))); Extra = @{}; Expected = 'WorkflowStepArgumentUnsupported: Do-Thing.ps1 a value is a ScriptBlock.' }
+            @{ Plan = (& $handMade @($good, (& $step 'Run' 'Do-Thing.ps1' @([pscustomobject]@{ Name = 'Fast; exit'; HasValue = $false; Value = $null }) @()))); Extra = @{}; Expected = 'WorkflowStepArgumentUnsupported: Do-Thing.ps1 takes no parameter named <Fast; exit>.' }
+            @{ Plan = (& $handMade @($good, (& $step 'Run' 'Do-Thing.ps1' @((& $named 'Name:x' 'v')) @()))); Extra = @{}; Expected = 'WorkflowStepArgumentUnsupported: Do-Thing.ps1 takes no parameter named <Name:x>.' }
+            @{ Plan = (& $handMade @($good, (& $step 'Exec' 'tool' @() @('a', @{ b = 1 })))); Extra = @{}; Expected = 'WorkflowStepArgumentUnsupported: tool takes an argument that is a Hashtable.' }
+            @{ Plan = (& $handMade @($good, (& $step 'Show' 'V' @() @()))); Extra = @{}; Expected = 'WorkflowStepInvalid: Show' }
+        )
+        $row = 0
+        foreach ($entry in $table) {
+            $call = $common.Clone()
+            foreach ($key in $entry.Extra.Keys) { $call[$key] = $entry.Extra[$key] }
+            $refused = $null
+            try { $null = Invoke-QuietWorkflowPlan -Plan $entry.Plan @call } catch { $refused = $_.Exception.Message }
+            Assert-QuietWorkflowEqual $refused $entry.Expected "refusal of row $row"
+            $row++
+        }
+        Assert-QuietWorkflowEqual $calls.Count 0 'steps started by a refused plan'
+        if ([IO.Directory]::Exists($logs)) { throw 'A refused plan writes no log.' }
+        $refused = $null
+        try { $null = Invoke-QuietWorkflowPlan -Plan $plan -Runtime ([pscustomobject]@{ Bootstrap = $null }) -WorkingDirectory $RootDirectory -ScriptRoot $definition['ScriptRoot'] -Authorize Push -Typed '-n 1' } catch { $refused = $_.Exception.Message }
+        if ($refused -cnotlike 'WorkflowRuntimeInvalid: *') { throw ('A plan needs a runtime that carries quiet, got ' + $refused) }
+
+        # A preview needs no authorization, starts nothing, writes nothing, and shows each call in full.
+        $preview = Invoke-QuietWorkflowPlan -Plan $plan @common -WhatIf
+        Assert-QuietWorkflowEqual ($preview.Task + '|' + $preview.State + '|' + $calls.Count + '|' + [IO.Directory]::Exists($logs)) 'build|Planned|0|False' 'preview'
+        Assert-QuietWorkflowEqual @($preview.Steps | ForEach-Object { $_.Index.ToString() + ':' + $_.Keyword + ':' + $_.Target + ':' + $_.State }) @('1:Run:Do-Thing.ps1:Planned', '2:Exec:tool:Planned') 'previewed steps'
+        $script = [IO.Path]::Combine([IO.Path]::GetFullPath($definition['ScriptRoot']), 'Do-Thing.ps1')
+        # A Run step sets UTF-8 output, calls the script with literal values, and exits as the script did.
+        $before = '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding; & '
+        $after = '; if (!$?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }; exit 0'
+        Assert-QuietWorkflowEqual $preview.Steps[0].ArgumentList @('-NoProfile', '-Command', ($before + "'" + $script + "' -Name:'-n 1' -Fast" + $after)) 'arguments of the Run step'
+        if ([IO.Path]::GetFileNameWithoutExtension($preview.Steps[0].FilePath) -cne 'pwsh') { throw ('A Run step starts pwsh: ' + $preview.Steps[0].FilePath) }
+        Assert-QuietWorkflowEqual ($preview.Steps[1].FilePath + '|' + ($preview.Steps[1].ArgumentList -join '|')) 'tool|--flag|later' 'the Exec step'
+        Assert-QuietWorkflowEqual @($preview.Steps | ForEach-Object { [IO.Path]::GetFileName($_.LogFile) }) @('01-Do-Thing.ps1.log', '02-tool.log') 'log file of each step'
+        Assert-QuietWorkflowEqual $preview.LogDirectory $logs 'log directory'
+        # Every value is written as a literal that nothing can expand or run; a switch is its name.
+        $curly = [string][char]0x2019
+        $table = @(
+            @{ Parameter = (& $named 'Name' 'two words'); Expected = "-Name:'two words'" }
+            @{ Parameter = (& $named 'Name' '-Fast'); Expected = "-Name:'-Fast'" }
+            @{ Parameter = (& $named 'Name' "it's"); Expected = "-Name:'it''s'" }
+            @{ Parameter = (& $named 'Name' ('it' + $curly + 's')); Expected = "-Name:'it" + $curly + $curly + "s'" }
+            @{ Parameter = (& $named 'Name' '$(exit 9) `n "q" ; exit 9'); Expected = '-Name:''$(exit 9) `n "q" ; exit 9''' }
+            @{ Parameter = (& $named 'Name' @('only')); Expected = "-Name:@('only')" }
+            @{ Parameter = (& $named 'Name' @('a', 'b c', 3)); Expected = "-Name:'a','b c',3" }
+            @{ Parameter = (& $named 'Count' 3); Expected = '-Count:3' }
+            @{ Parameter = (& $named 'Count' (-3)); Expected = '-Count:(-3)' }
+            @{ Parameter = (& $named 'Ratio' 1.5); Expected = '-Ratio:1.5' }
+            @{ Parameter = (& $named 'Ratio' ([double]::PositiveInfinity)); Expected = "-Ratio:'Infinity'" }
+            @{ Parameter = (& $named 'Fast' $false); Expected = '-Fast:$false' }
+            @{ Parameter = (& $named 'Fast' $true); Expected = '-Fast:$true' }
+            @{ Parameter = [pscustomobject]@{ Name = 'Fast'; HasValue = $false; Value = $null }; Expected = '-Fast' }
+            @{ Parameter = (& $named $null 'positional'); Expected = "'positional'" }
+            @{ Parameter = (& $named $null '-dash'); Expected = "'-dash'" }
+        )
+        $values = & $handMade @(& $step 'Run' 'Do-Thing.ps1' @($table | ForEach-Object { $_.Parameter }) @())
+        $preview = Invoke-QuietWorkflowPlan -Plan $values -Runtime $runtime -WorkingDirectory $RootDirectory -ScriptRoot $definition['ScriptRoot'] -WhatIf
+        Assert-QuietWorkflowEqual $preview.Steps[0].ArgumentList[2] ($before + "'" + $script + "' " + (($table | ForEach-Object { $_.Expected }) -join ' ') + $after) 'script arguments'
+        # The command that a step would run parses as one call of the script, whatever the values hold.
+        $errors = $null
+        $parsed = [Management.Automation.Language.Parser]::ParseInput($preview.Steps[0].ArgumentList[2], [ref]$null, [ref]$errors)
+        Assert-QuietWorkflowEqual @($errors).Count 0 'parse errors of the command'
+        $commands = @($parsed.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] }, $true))
+        Assert-QuietWorkflowEqual $commands.Count 1 'commands in the command'
+        Assert-QuietWorkflowEqual @($parsed.FindAll({ param($node) $node -is [Management.Automation.Language.SubExpressionAst] -or $node -is [Management.Automation.Language.ExpandableStringExpressionAst] }, $true)).Count 0 'expansions in the command'
+        if ($null -ne $preview.Steps[0].LogFile -or $null -ne $preview.LogDirectory) { throw 'Without a log directory no log file is named.' }
+        Assert-QuietWorkflowEqual $calls.Count 0 'steps started by previews'
+    }
+
+    $cases['the steps of a plan run in order through quiet, stop at the first failure and report what ran'] = {
+        $definition = New-QuietWorkflowTestDefinition -RootDirectory $RootDirectory
+        $step = { param($keyword, $target, $arguments) [pscustomobject]@{ Keyword = $keyword; Target = $target; Arguments = @($arguments); Parameters = @() } }
+        $plan = [pscustomobject]@{ Task = 'three'; Authorize = 'Push'; Typed = 'go'; Steps = @((& $step 'Run' 'Do-Thing.ps1' @()), (& $step 'Exec' 'tool one' @('a b', 2)), (& $step 'Run' 'Plain.ps1' @())) }
+        $script = { param($outcomes)
+            $seen = [Collections.Generic.List[object]]::new()
+            $double = {
+                $all = @($args)
+                $value = { param($name) $index = [array]::IndexOf($all, $name); if ($index -lt 0) { $null } else { $all[$index + 1] } }.GetNewClosure()
+                $native = [pscustomobject]@{ Data = (& $value '-Data') }
+                $number = $seen.Count + 1
+                $seen.Add(@{ FilePath = (& $value '-FilePath'); ArgumentList = @(& $value '-ArgumentList'); WorkingDirectory = (& $value '-WorkingDirectory'); LogFile = (& $value '-LogFile'); LogDirectoryExisted = [IO.Directory]::Exists([IO.Path]::GetDirectoryName((& $value '-LogFile'))) })
+                foreach ($line in 1..25) { & (& $value '-OnOutput') ([pscustomobject]@{ Stream = 'stdout'; Text = "step $number line $line`n" }) $native }
+                $outcome = $outcomes[$number - 1]
+                [pscustomobject]@{ Outcome = $(if ($outcome -ceq 'Incomplete') { 'Success' } else { $outcome }); Completeness = @{ Source = $outcome -cne 'Incomplete'; Analysis = $true }; Error = @() }
+            }.GetNewClosure()
+            @{ Seen = $seen; Runtime = (New-QuietWorkflowRuntime -Quiet $double) }
+        }
+        $run = {
+            param($outcomes, [hashtable]$Extra = @{})
+            $quiet = & $script $outcomes
+            $logs = [IO.Path]::Combine($RootDirectory, 'run-logs-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+            $events = [Collections.Generic.List[string]]::new()
+            $lines = [Collections.Generic.List[string]]::new()
+            $result = Invoke-QuietWorkflowPlan -Plan $plan -Runtime $quiet.Runtime -WorkingDirectory $RootDirectory -ScriptRoot $definition['ScriptRoot'] -LogDirectory $logs -Authorize Tag, Push -Typed go @Extra -OnStep { param($report) $events.Add($report.Index.ToString() + $report.State) }.GetNewClosure() -OnLine { param($stream, $text) $lines.Add($text) }.GetNewClosure()
+            @{ Result = $result; Seen = $quiet.Seen; Events = $events.ToArray(); Lines = $lines; Logs = $logs }
+        }
+        $states = { param($result) $result.State + '>' + (($result.Steps | ForEach-Object { $_.State }) -join ',') }
+
+        $done = & $run @('Success', 'Success', 'Success')
+        Assert-QuietWorkflowEqual (& $states $done.Result) 'Succeeded>Succeeded,Succeeded,Succeeded' 'every step succeeds'
+        Assert-QuietWorkflowEqual $done.Events @('1Running', '1Succeeded', '2Running', '2Succeeded', '3Running', '3Succeeded') 'step events'
+        Assert-QuietWorkflowEqual $done.Seen.Count 3 'processes started'
+        $scripts = [IO.Path]::GetFullPath($definition['ScriptRoot'])
+        Assert-QuietWorkflowEqual @($done.Seen[0].ArgumentList | Select-Object -First 2) @('-NoProfile', '-Command') 'first process'
+        if (!$done.Seen[0].ArgumentList[2].Contains("& '" + [IO.Path]::Combine($scripts, 'Do-Thing.ps1') + "';")) { throw ('The first process calls the first script: ' + $done.Seen[0].ArgumentList[2]) }
+        if ([IO.Path]::GetFileNameWithoutExtension($done.Seen[0].FilePath) -cne 'pwsh') { throw 'A Run step starts pwsh.' }
+        Assert-QuietWorkflowEqual ($done.Seen[1].FilePath + '|' + ($done.Seen[1].ArgumentList -join '|')) 'tool one|a b|2' 'second process'
+        if (!$done.Seen[2].ArgumentList[2].Contains("& '" + [IO.Path]::Combine($scripts, 'Plain.ps1') + "';")) { throw ('The third process calls the third script: ' + $done.Seen[2].ArgumentList[2]) }
+        foreach ($seen in $done.Seen) {
+            Assert-QuietWorkflowEqual $seen.WorkingDirectory $RootDirectory 'working directory of a step'
+            if (!$seen.LogDirectoryExisted) { throw 'The log directory exists before a step writes to it.' }
+        }
+        Assert-QuietWorkflowEqual @($done.Seen | ForEach-Object { $_.LogFile }) @([IO.Path]::Combine($done.Logs, '01-Do-Thing.ps1.log'), [IO.Path]::Combine($done.Logs, '02-tool_one.log'), [IO.Path]::Combine($done.Logs, '03-Plain.ps1.log')) 'log files'
+        Assert-QuietWorkflowEqual ($done.Result.Steps[1].TotalLines.ToString() + '|' + $done.Result.Steps[1].Tail.Count + '|' + $done.Result.Steps[1].Tail[0] + '|' + $done.Result.Steps[1].Tail[19] + '|' + $done.Result.Steps[1].Outcome) '25|20|step 2 line 6|step 2 line 25|Success' 'bounded tail of a step'
+        Assert-QuietWorkflowEqual $done.Lines.Count 75 'lines heard live'
+        Assert-QuietWorkflowEqual (& $run @('Success', 'Success', 'Success') @{ TailLines = 0 }).Result.Steps[0].Tail.Count 0 'no tail kept'
+
+        # The first failure stops the plan: what follows did not run, and is not reported as anything else.
+        foreach ($entry in @{ Outcomes = @('Success', 'Failed', 'Success'); Expected = 'Failed>Succeeded,Failed,NotRun'; Started = 2 }, @{ Outcomes = @('Failed', 'Success', 'Success'); Expected = 'Failed>Failed,NotRun,NotRun'; Started = 1 },
+            @{ Outcomes = @('Success', 'Success', 'Failed'); Expected = 'Failed>Succeeded,Succeeded,Failed'; Started = 3 }, @{ Outcomes = @('Incomplete', 'Success', 'Success'); Expected = 'Failed>Failed,NotRun,NotRun'; Started = 1 },
+            @{ Outcomes = @('Success', 'Cancelled', 'Success'); Expected = 'Failed>Succeeded,Failed,NotRun'; Started = 2 }) {
+            $stopped = & $run $entry.Outcomes
+            Assert-QuietWorkflowEqual (& $states $stopped.Result) $entry.Expected ('outcomes ' + ($entry.Outcomes -join ','))
+            Assert-QuietWorkflowEqual $stopped.Seen.Count $entry.Started ('processes started for ' + ($entry.Outcomes -join ','))
+            $notRun = @($stopped.Result.Steps | Where-Object { $_.State -ceq 'NotRun' })
+            if (@($notRun | Where-Object { $null -ne $_.Outcome -or $_.TotalLines -or $_.Tail.Count }).Count) { throw 'A step that did not run reports no outcome and no output.' }
+        }
+        $stopped = & $run @('Success', 'Cancelled', 'Success')
+        Assert-QuietWorkflowEqual $stopped.Result.Steps[1].Outcome 'Cancelled' 'outcome of the failed step'
+        Assert-QuietWorkflowEqual $stopped.Events @('1Running', '1Succeeded', '2Running', '2Failed') 'events of a stopped plan'
+    }
+
+    $cases['a Run step reaches its script in a fresh process with every value intact, and its output is logged'] = {
+        $runtime = New-QuietWorkflowRuntime
+        $scripts = [IO.Path]::Combine($RootDirectory, 'real-scripts-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $logs = [IO.Path]::Combine($scripts, 'logs')
+        [void][IO.Directory]::CreateDirectory($scripts)
+        $lines = @(
+            '[CmdletBinding(SupportsShouldProcess)]'
+            'param([string]$Name, [string]$Note, [int]$Count, [switch]$Fast, [switch]$Slow, [string[]]$List)'
+            'if (!$PSCmdlet.ShouldProcess(''echo'', ''Write the parameters'')) { return }'
+            '''NAME='' + $Name; ''NOTE='' + $Note; ''COUNT='' + ($Count + 1); ''FAST='' + $Fast.IsPresent; ''SLOW='' + $Slow.IsPresent; ''LIST='' + @($List).Count + '':'' + ($List -join ''|'')'
+            '''PID='' + $PID; ''CWD='' + (Get-Location).ProviderPath'
+            'if ($Name -ceq ''fail'') { exit 3 }'
+            'if ($Name -ceq ''throw'') { throw ''EchoStopped'' }'
+            'if ($Name -ceq ''inner'') { & ([Environment]::ProcessPath) -NoProfile -Command ''exit 5''; ''INNER='' + $LASTEXITCODE }'
+        )
+        [IO.File]::WriteAllText([IO.Path]::Combine($scripts, 'Echo-Values.ps1'), ($lines -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+        $named = { param($name, $value) [pscustomobject]@{ Name = $name; HasValue = $true; Value = $value } }
+        $step = { param($parameters) [pscustomobject]@{ Keyword = 'Run'; Target = 'Echo-Values.ps1'; Arguments = @(); Parameters = @($parameters) } }
+        $switch = [pscustomobject]@{ Name = 'Fast'; HasValue = $false; Value = $null }
+        foreach ($entry in @{ Name = 'two words'; Note = '-Fast' }, @{ Name = 'it''s "quoted"'; Note = 'a:b;c|d&e' }, @{ Name = '$env:PATH `tick'; Note = '-Note:x' }, @{ Name = 'caf' + [char]0xE9 + ' ' + [char]0x65E5; Note = '--' }, @{ Name = '@splat (paren) {brace}'; Note = 'trailing\' }) {
+            $plan = [pscustomobject]@{ Task = 'echo'; Authorize = $null; Typed = $null; Steps = @(& $step @((& $named 'Name' $entry.Name), (& $named 'Note' $entry.Note), (& $named 'Count' 41), $switch, (& $named 'Slow' $false), (& $named 'List' @($entry.Note, 'b c', $entry.Name)))) }
+            $result = Invoke-QuietWorkflowPlan -Plan $plan -Runtime $runtime -WorkingDirectory $scripts -ScriptRoot $scripts -LogDirectory $logs
+            if ($result.State -cne 'Succeeded') { throw ('The step failed for <{0}>: {1} {2} {3}' -f $entry.Name, $result.Steps[0].Outcome, ($result.Steps[0].ErrorCodes -join ','), ($result.Steps[0].Tail -join ' / ')) }
+            $tail = $result.Steps[0].Tail
+            Assert-QuietWorkflowEqual @($tail | Select-Object -First 6) @(('NAME=' + $entry.Name), ('NOTE=' + $entry.Note), 'COUNT=42', 'FAST=True', 'SLOW=False', ('LIST=3:' + $entry.Note + '|b c|' + $entry.Name)) ('values received for <' + $entry.Name + '>')
+            $child = @($tail | Where-Object { $_ -clike 'PID=*' })[0].Substring(4)
+            if ($child -ceq [string]$PID) { throw 'A step runs in a process of its own.' }
+            $where = @($tail | Where-Object { $_ -clike 'CWD=*' })[0].Substring(4)
+            if (![string]::Equals([IO.Path]::GetFullPath($where), [IO.Path]::GetFullPath($scripts), $(if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }))) { throw ('A step runs in the working directory: ' + $where) }
+            $logged = [IO.File]::ReadAllText($result.Steps[0].LogFile)
+            if (!$logged.Contains('COUNT=42')) { throw 'The log of a step holds what it wrote.' }
+        }
+        # A script that exits with a failure stops the plan; the step after it does not start.
+        $plan = [pscustomobject]@{ Task = 'echo'; Authorize = $null; Typed = $null; Steps = @((& $step @((& $named 'Name' 'fail'))), (& $step @((& $named 'Name' 'after')))) }
+        $result = Invoke-QuietWorkflowPlan -Plan $plan -Runtime $runtime -WorkingDirectory $scripts -ScriptRoot $scripts -LogDirectory $logs
+        Assert-QuietWorkflowEqual ($result.State + '>' + (($result.Steps | ForEach-Object { $_.State }) -join ',')) 'Failed>Failed,NotRun' 'a failing script'
+        if (@($result.Steps[0].Tail | Where-Object { $_ -ceq 'NAME=fail' }).Count -ne 1) { throw 'The failing step still reports what it wrote.' }
+        if ([IO.File]::Exists($result.Steps[1].LogFile)) { throw 'A step that did not run has no log.' }
+        # A script that stops on an error fails its step; one that survives a failing command of its own does not.
+        $plan = [pscustomobject]@{ Task = 'echo'; Authorize = $null; Typed = $null; Steps = @((& $step @((& $named 'Name' 'inner'))), (& $step @((& $named 'Name' 'throw'))), (& $step @((& $named 'Name' 'after')))) }
+        $result = Invoke-QuietWorkflowPlan -Plan $plan -Runtime $runtime -WorkingDirectory $scripts -ScriptRoot $scripts -LogDirectory $logs
+        Assert-QuietWorkflowEqual ($result.State + '>' + (($result.Steps | ForEach-Object { $_.State }) -join ',')) 'Failed>Succeeded,Failed,NotRun' 'an inner failure, then a script that stops'
+        if (@($result.Steps[0].Tail | Where-Object { $_ -ceq 'INNER=5' }).Count -ne 1) { throw 'The surviving script saw the failure of its own command.' }
+        # The script's own preview: a step given -WhatIf changes nothing and says so.
+        $plan = [pscustomobject]@{ Task = 'echo'; Authorize = $null; Typed = $null; Steps = @(& $step @((& $named 'Name' 'quiet'), [pscustomobject]@{ Name = 'WhatIf'; HasValue = $false; Value = $null })) }
+        $result = Invoke-QuietWorkflowPlan -Plan $plan -Runtime $runtime -WorkingDirectory $scripts -ScriptRoot $scripts
+        Assert-QuietWorkflowEqual $result.State 'Succeeded' 'a script run with its own -WhatIf'
+        if (@($result.Steps[0].Tail | Where-Object { $_ -clike 'NAME=*' }).Count) { throw 'A script previewed with -WhatIf wrote its values.' }
     }
 
     $cases

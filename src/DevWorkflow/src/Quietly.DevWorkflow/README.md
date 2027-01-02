@@ -12,7 +12,8 @@ It teaches Core no native tool and registers no handler. It requires `Quietly`, 
 | states and resolved steps for facts that the caller gives | available, through `Quietly.Workflow` |
 | local facts read from the repository, `Get-QuietDevWorkflowStatus` | available, read-only |
 | facts that need the network or the release tooling: `PullRequest`, `Checks`, `RunId`, `Modules`, `NextVersion` | not yet: reported as not observed |
-| running a task, the console board, `scripts/Invoke-DevWorkflow.ps1` | not yet |
+| running a task, `next`, a preview with `-WhatIf`: `Invoke-QuietDevWorkflow` | available |
+| the console board (`Ask`, `Show`, live output), `scripts/Invoke-DevWorkflow.ps1` | not yet |
 
 Until then the flow is run by hand with the scripts that the description names: [development loop](../../../../.agents/how-to-develop.md).
 
@@ -75,6 +76,34 @@ A fact that could not be observed is `$null` and is listed in `Unobserved`, so i
 | `DevWorkflowGitFailed` | a query failed, or answered something else than expected |
 | `DevWorkflowGitTruncated` | a query wrote more than is kept: a partial answer is not an answer |
 | `DevWorkflowStatusInvalid` | a status line of an unknown shape, so that a change of format is never read as a clean tree |
+
+## Running a task
+
+```powershell
+./scripts/Invoke-Quiet.ps1 -Companion Git, Workflow, DevWorkflow -Code {
+    param($runtime)
+    $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task next -WhatIf          # preview: nothing starts
+    $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task commit -Parameter @{ Message = 'Read duplicate keys' }
+    $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task push -Authorize Push
+    Format-QuietDevWorkflowRun -Result $result                                      # plain lines
+    $result.Run.State                                                               # Succeeded only when every step succeeded
+}
+```
+
+- `status` observes and runs nothing. `next` runs the first task that is ready as is: a task that needs an authorization, or whose condition could not be judged, is never chosen that way.
+- A named task must be on the line of the current branch and applicable. A task whose state is unknown can be named: it is the person's call, and it still stops if one of its steps reads a fact that was not observed.
+- A task that needs an authorization runs only with `-Authorize <action>`; `merge`, `release` and `tag` also need `-Typed <target>` in full. Nothing here asks: the caller passes what a person decided. With `-WhatIf` neither is needed and nothing starts.
+- `-Workspace checkout|worktree` chooses where `start` works; by default, what the `Ref` of the kind says.
+- The steps run in the repository observed, with its own `scripts/`, one process each, through the `quiet` of the runtime. `merge` and `finish` are bound to the main checkout: observed from a worktree, they take their facts there and run in the main checkout.
+- Each step logs to `.tmp/dev/<time>-<task>-<id>/<nn>-<target>.log` in the repository where it runs.
+
+| Refusal | When |
+| --- | --- |
+| `DevWorkflowNothingNext` | `next`, and no task is ready as is |
+| `DevWorkflowTaskNotOnLine` | the task is not on the line of this branch, or the branch has no line |
+| `DevWorkflowTaskNotApplicable` | the condition of the task does not hold |
+| `DevWorkflowTaskBlocked` | the task is bound to the main checkout and none was found (a bare repository) |
+| `Workflow*` | what the engine refuses: a missing or unknown parameter, an unobserved fact, an authorization, a typed target |
 
 ## The flow
 

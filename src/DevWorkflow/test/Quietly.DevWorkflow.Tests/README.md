@@ -12,6 +12,7 @@ Run the suite from the Quietly checkout with `./scripts/Invoke-WorkspaceCi.ps1 -
 | a git status reads into the branch, its head and what is pending; an unknown line is refused | tables, then a property over 200 generated statuses and as many damaged ones, fixed seed |
 | facts from git answers: upstream or delivery counts, unfetched delivery branch, unrelated histories, first commit, tags, linked worktree, operations, `Prepared`; failed, incomplete and truncated queries are refused; only known read queries are asked | examples with a scripted git in place of `quiet` |
 | status of a real repository: delivery branch, dirty and committed work branch, linked worktree, module tag, unknown kind, release branch, stopped merge | one fixture repository, cloned from a seed, through the session's `quiet` |
+| tasks run end to end in a fixture repository: preview, `next`, a failing step, parameters, authorizations, typed targets, refusals; `start` and `finish` add and remove a real worktree, and a worktree with uncommitted work is kept | one fixture repository whose `scripts/` are recording stand-ins with the names and parameters of the real scripts |
 | a well-formed `Ref` becomes one route, a malformed one is refused with `DevWorkflowRefInvalid` | table, then a fuzz of 150 word sequences, fixed seed |
 
 The cases write their descriptions under the run directory and change nothing in the repository. No mutation campaign covers this module yet.

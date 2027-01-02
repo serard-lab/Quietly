@@ -4,4 +4,5 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'Quietly.Workflow.Runtime.psm1')
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Quietly.Workflow.Validation.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Quietly.Workflow.Dsl.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Quietly.Workflow.State.psm1')) -DisableNameChecking -ErrorAction Stop
-Export-ModuleMember -Function 'New-QuietWorkflowRuntime','Invoke-QuietWorkflowNative','Test-QuietWorkflow','Import-QuietWorkflow','Resolve-QuietWorkflowRoute','Get-QuietWorkflowState','Get-QuietWorkflowTaskInput','Resolve-QuietWorkflowTask' -Alias @() -Cmdlet @() -Variable @()
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'Quietly.Workflow.Run.psm1')) -DisableNameChecking -ErrorAction Stop
+Export-ModuleMember -Function 'New-QuietWorkflowRuntime','Invoke-QuietWorkflowNative','Test-QuietWorkflow','Import-QuietWorkflow','Resolve-QuietWorkflowRoute','Get-QuietWorkflowState','Get-QuietWorkflowTaskInput','Resolve-QuietWorkflowTask','Invoke-QuietWorkflowPlan' -Alias @() -Cmdlet @() -Variable @()

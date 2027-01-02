@@ -464,7 +464,13 @@ function Get-QuietDevWorkflowCases {
 
         # A linked worktree: its git directory is not the common one.
         $run = & $observe @{ $where = @((& $slashes $gitLinked), (& $slashes $gitMain), (& $slashes $linked)); $statusQuery = @("# branch.oid $oid", '# branch.head feature/x'); $verify = @{ Fail = '' } } -Root $linked
-        Assert-QuietDevWorkflowEqual @($run.Result.Fact.InWorktree, $run.Result.Fact.WorktreeRoot, $run.Result.Place, $run.Result.WorkspaceRoot) @($true, $linked, 'worktree', $linked) 'linked worktree'
+        Assert-QuietDevWorkflowEqual @($run.Result.Fact.InWorktree, $run.Result.Fact.WorktreeRoot, $run.Result.Place, $run.Result.WorkspaceRoot, $run.Result.MainRoot) @($true, $linked, 'worktree', $linked, $main) 'linked worktree'
+        # The main checkout is its own main root; a worktree of a bare repository has none.
+        Assert-QuietDevWorkflowEqual (& $observe @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head fix/a'); $verify = @{ Fail = '' } }).Result.MainRoot $main 'main root of the main checkout'
+        $bare = [IO.Path]::Combine($repository, 'store.git')
+        $run = & $observe @{ $where = @((& $slashes ([IO.Path]::Combine($bare, 'worktrees', 'linked'))), (& $slashes $bare), (& $slashes $linked)); $statusQuery = @("# branch.oid $oid", '# branch.head feature/x'); $verify = @{ Fail = '' } } -Root $linked
+        Assert-QuietDevWorkflowEqual @($run.Result.Fact.InWorktree, $run.Result.MainRoot, $run.Result.Place) @($true, $null, 'worktree') 'worktree of a bare repository'
+        if ($null -ne $run.Result.MainRoot) { throw 'A bare repository has no main checkout.' }
 
         # An operation in progress is read from the git directory of the worktree observed.
         $quiet = @{ $where = $inMain; $statusQuery = @("# branch.oid $oid", '# branch.head fix/a'); $verify = @{ Fail = '' } }
@@ -597,10 +603,11 @@ function Get-QuietDevWorkflowCases {
         $second = $status.Fact.Head
         Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowStatus -Status $status)[1] 'tree: clean; 1 ahead, 0 behind' 'tree line of a clean branch'
 
-        # A linked worktree on a feature branch: tasks bound to the main checkout are blocked there.
+        # A linked worktree on a feature branch: a task bound to the main checkout can be reached from there.
         & $git $work @('worktree', 'add', '--quiet', '--no-track', '-b', 'feature/panel', $tree, 'origin/develop')
         $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $tree
-        Assert-QuietDevWorkflowEqual (& $describe $status) 'kind feature,companion>work>start=NeedsAuthorization,prepare=Ready,check=Ready,commit=NotApplicable,plan=NotApplicable,push=NotApplicable,open=Unknown,watch=Unknown,merge=Unknown,finish=Blocked>prepare' 'state in a linked worktree'
+        Assert-QuietDevWorkflowEqual (& $describe $status) 'kind feature,companion>work>start=NeedsAuthorization,prepare=Ready,check=Ready,commit=NotApplicable,plan=NotApplicable,push=NotApplicable,open=Unknown,watch=Unknown,merge=Unknown,finish=NeedsAuthorization>prepare' 'state in a linked worktree'
+        if (!(& $same $status.MainRoot $work)) { throw ('The main root of a linked worktree is the main checkout: ' + $status.MainRoot) }
         Assert-QuietDevWorkflowEqual @($status.Fact.Branch, $status.Fact.InWorktree, $status.Place, $status.Fact.Head, $status.Fact.Ahead) @('feature/panel', $true, 'worktree', $first, 0) 'facts in a linked worktree'
         if (!(& $same $status.Fact.WorktreeRoot $tree)) { throw ('The worktree root is the linked folder: ' + $status.Fact.WorktreeRoot) }
         Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowStatus -Status $status)[0] ('Quietly flow on branch feature/panel at ' + $first.Substring(0, 8) + ', worktree checkout') 'first line in a linked worktree'
@@ -640,6 +647,163 @@ function Get-QuietDevWorkflowCases {
         Assert-QuietDevWorkflowEqual @($status.Fact.Dirty, $status.Fact.Conflicted, $status.Fact.Operation, $status.Pending.Unmerged) @($true, $true, 'merge', 1) 'facts of a stopped merge'
         Assert-QuietDevWorkflowEqual @($status.State.Tasks | Where-Object { $_.Name -ceq 'commit' } | ForEach-Object { $_.State }) @('NotApplicable') 'commit during a conflict'
         Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowStatus -Status $status)[1] 'tree: 1 unmerged; merge in progress; 1 ahead, 0 behind' 'tree line of a stopped merge'
+    }
+
+    $cases['a task runs where the repository stands, with its authorization, and a preview runs nothing'] = {
+        $runtime = New-QuietWorkflowRuntime
+        $root = [IO.Path]::Combine($RootDirectory, 'run-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $seed = [IO.Path]::Combine($root, 'seed')
+        $work = [IO.Path]::Combine($root, 'work')
+        $calls = [IO.Path]::Combine($root, 'calls.log')
+        $standIns = [IO.Path]::Combine($seed, 'scripts')
+        [void][IO.Directory]::CreateDirectory($standIns)
+        $utf8 = [Text.UTF8Encoding]::new($false)
+        # Stand-ins for the scripts that the flow runs: the same names and parameters, and a body that only
+        # records the call beside the repositories, and fails when a marker asks for it.
+        $flow = Get-QuietDevWorkflow -WorkspaceRoot $WorkspaceRoot
+        $common = [Management.Automation.PSCmdlet]::CommonParameters + [Management.Automation.PSCmdlet]::OptionalCommonParameters
+        $targets = @($flow.Tasks.Values | ForEach-Object { $_.Steps } | Where-Object { $_.Keyword -ceq 'Run' } | ForEach-Object { $_.Target } | Select-Object -Unique)
+        if ($targets.Count -lt 10) { throw 'The scripts that the flow runs could not be listed.' }
+        foreach ($target in $targets) {
+            $real = Get-Command -Name ([IO.Path]::Combine($WorkspaceRoot, 'scripts', $target)) -ErrorAction Stop
+            $parameters = @($real.Parameters.Values | Where-Object { $_.Name -cnotin $common } | ForEach-Object { $(if ($_.SwitchParameter) { '[switch]' } else { '[object]' }) + '$' + $_.Name })
+            $lines = @(
+                '[CmdletBinding(SupportsShouldProcess)]'
+                'param(' + ($parameters -join ', ') + ')'
+                'if (!$PSCmdlet.ShouldProcess(''stand-in'', ''Record the call'')) { return }'
+                '$standIn = [IO.Path]::GetFileName($PSCommandPath)'
+                '$standInRoot = ''' + $root.Replace("'", "''") + ''''
+                '$standInCall = $standIn + '' in '' + [IO.Path]::GetFileName((Get-Location).ProviderPath) + '': '' + (($PSBoundParameters.GetEnumerator() | Sort-Object Key | ForEach-Object { $_.Key + ''='' + ($_.Value -join '','') }) -join ''; '')'
+                '[IO.File]::AppendAllText([IO.Path]::Combine($standInRoot, ''calls.log''), $standInCall + "`n")'
+                '''ran '' + $standInCall'
+                'if ([IO.File]::Exists([IO.Path]::Combine($standInRoot, ''fail-'' + $standIn))) { ''stopping as asked''; exit 4 }'
+            )
+            [IO.File]::WriteAllText([IO.Path]::Combine($standIns, $target), ($lines -join "`n") + "`n", $utf8)
+        }
+        [IO.File]::WriteAllText([IO.Path]::Combine($seed, '.gitignore'), ".tmp/`n", $utf8)
+        $git = {
+            param([string]$Directory, [string[]]$Arguments)
+            $fixed = @('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false')
+            $native = Invoke-QuietWorkflowNative -Runtime $runtime -FilePath git -ArgumentList ($fixed + $Arguments) -WorkingDirectory $Directory
+            if (!$native.Succeeded) { throw ('Fixture git {0} failed: {1}' -f ($Arguments -join ' '), (($native.Lines | Select-Object -Last 3 | ForEach-Object { $_.Text }) -join ' / ')) }
+        }
+        $recorded = { if ([IO.File]::Exists($calls)) { @([IO.File]::ReadAllLines($calls)) } else { @() } }
+        $refusal = { param([hashtable]$Call) try { $null = Invoke-QuietDevWorkflow -Runtime $runtime @Call; $null } catch { $_.Exception.Message } }
+        $steps = { param($result) $result.Run.State + '>' + (($result.Run.Steps | ForEach-Object { $_.Target + '=' + $_.State }) -join ',') }
+        & $git $seed @('init', '--quiet')
+        & $git $seed @('symbolic-ref', 'HEAD', 'refs/heads/develop')
+        & $git $seed @('add', '--all')
+        & $git $seed @('commit', '--quiet', '-m', 'seed')
+        & $git $root @('clone', '--quiet', $seed, $work)
+        & $git $work @('checkout', '--quiet', '-b', 'fix/keys')
+
+        # status runs nothing; a preview of the next task names its steps, needs nothing and starts nothing.
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual ($result.Task + '|' + $result.Status.State.Next + '|' + ($null -eq $result.Run) + '|' + ($null -eq $result.Plan)) 'status|prepare|True|True' 'status'
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowRun -Result $result).Count 0 'run lines of a status'
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task next -WorkspaceRoot $work -WhatIf
+        Assert-QuietDevWorkflowEqual ($result.Task + '|' + (& $steps $result)) 'prepare|Planned>Initialize-Workspace.ps1=Planned,Initialize-TestTools.ps1=Planned,Build-Workspace.ps1=Planned' 'preview of the next task'
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowRun -Result $result) @('task prepare: planned', '  1 planned   Initialize-Workspace.ps1 -Restore', '  2 planned   Initialize-TestTools.ps1', '  3 planned   Build-Workspace.ps1') 'lines of a preview'
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task start -Parameter @{ Kind = 'fix'; Name = 'other' } -WorkspaceRoot $work -WhatIf
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowRun -Result $result) @('task start: planned', '  needs authorization: SwitchBranch', '  1 planned   Start-QuietWorkBranch.ps1 -Kind fix -Name other') 'lines of a preview that needs an authorization'
+        Assert-QuietDevWorkflowEqual @(& $recorded).Count 0 'calls made by previews'
+        if ([IO.Directory]::Exists([IO.Path]::Combine($work, '.tmp'))) { throw 'A preview writes no log.' }
+
+        # next runs the first ready task: one process per step, in order, in the repository, each with its log.
+        $heard = [Collections.Generic.List[string]]::new()
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task next -WorkspaceRoot $work -OnStep { param($report) $heard.Add($report.Target + '=' + $report.State) }.GetNewClosure()
+        Assert-QuietDevWorkflowEqual ($result.Task + '|' + (& $steps $result)) 'prepare|Succeeded>Initialize-Workspace.ps1=Succeeded,Initialize-TestTools.ps1=Succeeded,Build-Workspace.ps1=Succeeded' 'the next task'
+        Assert-QuietDevWorkflowEqual (& $recorded) @('Initialize-Workspace.ps1 in work: Restore=True', 'Initialize-TestTools.ps1 in work: ', 'Build-Workspace.ps1 in work: ') 'calls of prepare'
+        Assert-QuietDevWorkflowEqual $heard.Count 6 'step events'
+        foreach ($step in $result.Run.Steps) {
+            if (!$step.LogFile.StartsWith([IO.Path]::Combine($result.Status.WorkspaceRoot, '.tmp', 'dev') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::Ordinal)) { throw ('The log of a step is under .tmp/dev of the repository: ' + $step.LogFile) }
+            if (![IO.File]::ReadAllText($step.LogFile).Contains('ran ' + $step.Target)) { throw ('The log of a step holds what it wrote: ' + $step.LogFile) }
+        }
+        Assert-QuietDevWorkflowEqual (Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work).Fact.Dirty $false 'the logs leave the tree clean'
+        Assert-QuietDevWorkflowEqual @(Format-QuietDevWorkflowRun -Result $result)[0] 'task prepare: succeeded' 'first line of a run'
+
+        # A step that fails stops the task; the report shows its end and its log, and the next step did not start.
+        [IO.File]::Delete($calls)
+        [IO.File]::WriteAllText([IO.Path]::Combine($root, 'fail-Initialize-TestTools.ps1'), '')
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task prepare -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual (& $steps $result) 'Failed>Initialize-Workspace.ps1=Succeeded,Initialize-TestTools.ps1=Failed,Build-Workspace.ps1=NotRun' 'a failing step'
+        Assert-QuietDevWorkflowEqual @(& $recorded).Count 2 'calls until the failure'
+        $lines = @(Format-QuietDevWorkflowRun -Result $result)
+        Assert-QuietDevWorkflowEqual @($lines[0], $lines[1], $lines[2], $lines[-1]) @('task prepare: failed', '  1 succeeded Initialize-Workspace.ps1 -Restore', '  2 failed    Initialize-TestTools.ps1', '  3 not run   Build-Workspace.ps1') 'lines of a failed run'
+        if (@($lines | Where-Object { $_ -ceq '      | stopping as asked' }).Count -ne 1 -or @($lines | Where-Object { $_ -ceq ('      log: ' + $result.Run.Steps[1].LogFile) }).Count -ne 1) { throw ('A failed step shows its end and its log: ' + ($lines -join ' / ')) }
+        [IO.File]::Delete([IO.Path]::Combine($root, 'fail-Initialize-TestTools.ps1'))
+        [IO.File]::Delete($calls)
+
+        # What a task needs is asked for by name, and a value reaches the script as it was given.
+        [IO.File]::WriteAllText([IO.Path]::Combine($work, 'keys.txt'), "keys`n", $utf8)
+        Assert-QuietDevWorkflowEqual (& $refusal @{ Task = 'commit'; WorkspaceRoot = $work }) 'WorkflowParameterMissing: commit needs Message' 'commit without a message'
+        Assert-QuietDevWorkflowEqual (& $refusal @{ Task = 'commit'; WorkspaceRoot = $work; Parameter = @{ Mesage = 'm' } }) 'WorkflowParameterUnknown: commit has no parameter Mesage' 'commit with an unknown parameter'
+        $message = 'Read -keys "now"; it''s $HOME'
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task commit -Parameter @{ Message = $message } -WorkspaceRoot $work
+        Assert-QuietDevWorkflowEqual (& $steps $result) 'Succeeded>Commit-Workspace.ps1=Succeeded' 'commit'
+        Assert-QuietDevWorkflowEqual (& $recorded) @('Commit-Workspace.ps1 in work: Message=' + $message) 'call of commit'
+        [IO.File]::Delete($calls)
+
+        # A task that needs an authorization runs only when it is given, by its exact name.
+        & $git $work @('add', '--all')
+        & $git $work @('commit', '--quiet', '-m', 'keys')
+        foreach ($given in @(), @('push'), @('Merge', 'Tag')) {
+            Assert-QuietDevWorkflowEqual (& $refusal @{ Task = 'push'; WorkspaceRoot = $work; Authorize = $given }) 'WorkflowAuthorizationRequired: push needs Push' ('push authorized by <' + ($given -join ',') + '>')
+        }
+        Assert-QuietDevWorkflowEqual @(& $recorded).Count 0 'calls of an unauthorized push'
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task push -WorkspaceRoot $work -Authorize Push
+        Assert-QuietDevWorkflowEqual (& $recorded) @('Push-Workspace.ps1 in work: Branch=fix/keys') 'call of an authorized push'
+        [IO.File]::Delete($calls)
+
+        # Tasks that cannot run here say why, and start nothing.
+        foreach ($entry in @{ Task = 'merge'; Expected = 'WorkflowFactNotObserved: task merge reads PullRequest' }, @{ Task = 'release'; Expected = 'DevWorkflowTaskNotOnLine: release is not a task of line work (kind fix,chore,doc).' },
+            @{ Task = 'finish'; Expected = 'DevWorkflowTaskNotApplicable: finish: its condition does not hold: $Fact.InWorktree' }, @{ Task = 'nope'; Expected = 'WorkflowTaskUnknown: nope' }, @{ Task = 'Push'; Expected = 'WorkflowTaskUnknown: Push' }, @{ Task = 'Status'; Expected = 'WorkflowTaskUnknown: Status' }) {
+            Assert-QuietDevWorkflowEqual (& $refusal @{ Task = $entry.Task; WorkspaceRoot = $work; Authorize = 'Push', 'Merge', 'DeleteWorktree', 'Release' }) $entry.Expected ('refusal of ' + $entry.Task)
+            Assert-QuietDevWorkflowEqual (& $refusal @{ Task = $entry.Task; WorkspaceRoot = $work; WhatIf = $true }) $entry.Expected ('refusal of a preview of ' + $entry.Task)
+        }
+
+        # On the delivery branch nothing runs as is; a typed task runs once its target is typed in full.
+        & $git $work @('checkout', '--quiet', 'develop')
+        Assert-QuietDevWorkflowEqual (& $refusal @{ Task = 'next'; WorkspaceRoot = $work }) 'DevWorkflowNothingNext: nothing runs as is on line delivery (branch develop).' 'next on the delivery branch'
+        Assert-QuietDevWorkflowEqual (& $refusal @{ Task = 'push'; WorkspaceRoot = $work; Authorize = 'Push' }) 'DevWorkflowTaskNotOnLine: push is not a task of line delivery (branch develop).' 'push on the delivery branch'
+        foreach ($typed in '', '0.9.0', '0.9.0-preview2', '0.9.0-PREVIEW1') {
+            Assert-QuietDevWorkflowEqual (& $refusal @{ Task = 'tag'; WorkspaceRoot = $work; Parameter = @{ Version = '0.9.0-preview1' }; Authorize = 'Tag'; Typed = $typed }) 'WorkflowTypedMismatch: tag runs once <0.9.0-preview1> is typed in full.' ('tag typed as <' + $typed + '>')
+        }
+        Assert-QuietDevWorkflowEqual (& $refusal @{ Task = 'tag'; WorkspaceRoot = $work; Parameter = @{ Version = '0.9.0-preview1' }; Typed = '0.9.0-preview1' }) 'WorkflowAuthorizationRequired: tag needs Tag' 'tag typed but not authorized'
+        Assert-QuietDevWorkflowEqual @(& $recorded).Count 0 'calls of refused tasks'
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task tag -Parameter @{ Version = '0.9.0-preview1' } -WorkspaceRoot $work -Authorize Tag -Typed '0.9.0-preview1'
+        Assert-QuietDevWorkflowEqual (& $recorded) @('New-QuietPreviewTag.ps1 in work: Version=0.9.0-preview1') 'call of tag'
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task release -Parameter @{ Module = 'Quietly.Git', 'Quietly'; Version = '0.9.0' } -WorkspaceRoot $work -Authorize Release -Typed '0.9.0'
+        Assert-QuietDevWorkflowEqual @(& $recorded)[1] 'Invoke-QuietRelease.ps1 in work: Merge=True; Module=Quietly.Git,Quietly; NextPreview=True; Version=0.9.0' 'call of release with two modules'
+        [IO.File]::Delete($calls)
+
+        # start in a worktree is real git: it fetches the delivery branch and adds the worktree beside the checkout.
+        Assert-QuietDevWorkflowEqual (& $refusal @{ Task = 'start'; WorkspaceRoot = $work; Parameter = @{ Kind = 'feature' }; Authorize = 'SwitchBranch' }) 'WorkflowParameterMissing: start needs Name' 'start without a name'
+        Assert-QuietDevWorkflowEqual (& $refusal @{ Task = 'start'; WorkspaceRoot = $work; Parameter = @{ Kind = 'feature'; Name = 'panel' }; Workspace = 'attic'; Authorize = 'SwitchBranch' }) 'WorkflowVariantUnknown: attic' 'start in an unknown workspace'
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task start -Parameter @{ Kind = 'feature'; Name = 'panel' } -WorkspaceRoot $work -Authorize SwitchBranch
+        Assert-QuietDevWorkflowEqual ($result.Plan.Variant + '|' + (& $steps $result)) 'worktree|Succeeded>git=Succeeded,git=Succeeded' 'start of a feature, in a worktree by default'
+        $panel = [IO.Path]::Combine($root, 'QuietCli.PoSh.worktrees', 'panel')
+        if (![IO.File]::Exists([IO.Path]::Combine($panel, 'scripts', 'Build-Workspace.ps1'))) { throw 'The worktree was added beside the checkout.' }
+        $status = Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $panel
+        Assert-QuietDevWorkflowEqual @($status.Fact.Branch, $status.Fact.InWorktree, $status.Place, $status.Fact.Ahead, $status.State.Next) @('feature/panel', $true, 'worktree', 0, 'prepare') 'status of the new worktree'
+        Assert-QuietDevWorkflowEqual (Get-QuietDevWorkflowStatus -Runtime $runtime -WorkspaceRoot $work).Fact.Branch 'develop' 'the checkout stays on its branch'
+
+        # A task of the worktree runs in the worktree; one bound to the main checkout runs there, on the worktree's facts.
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task check -WorkspaceRoot $panel
+        Assert-QuietDevWorkflowEqual (& $recorded) @('Invoke-WorkspaceChecks.ps1 in panel: ') 'a task of the worktree runs in it'
+        Assert-QuietDevWorkflowEqual (& $refusal @{ Task = 'finish'; WorkspaceRoot = $panel }) 'WorkflowAuthorizationRequired: finish needs DeleteWorktree' 'finish without its authorization'
+        if (![IO.Directory]::Exists($panel)) { throw 'An unauthorized finish removes nothing.' }
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task finish -WorkspaceRoot $panel -Authorize DeleteWorktree
+        Assert-QuietDevWorkflowEqual (& $steps $result) 'Succeeded>git=Succeeded' 'finish'
+        if ([IO.Directory]::Exists([IO.Path]::Combine($panel, 'scripts'))) { throw 'finish removes the worktree.' }
+        if (!$result.Run.LogDirectory.StartsWith([IO.Path]::Combine($result.Status.MainRoot, '.tmp', 'dev'), [StringComparison]::Ordinal)) { throw ('A task bound to the main checkout logs there: ' + $result.Run.LogDirectory) }
+        # A worktree with uncommitted work is not removed: git refuses, and the task reports the failure.
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task start -Parameter @{ Kind = 'feature'; Name = 'board' } -WorkspaceRoot $work -Authorize SwitchBranch
+        $board = [IO.Path]::Combine($root, 'QuietCli.PoSh.worktrees', 'board')
+        [IO.File]::WriteAllText([IO.Path]::Combine($board, 'draft.txt'), "draft`n", $utf8)
+        $result = Invoke-QuietDevWorkflow -Runtime $runtime -Task finish -WorkspaceRoot $board -Authorize DeleteWorktree
+        Assert-QuietDevWorkflowEqual (& $steps $result) 'Failed>git=Failed' 'finish of a worktree with uncommitted work'
+        if (![IO.File]::Exists([IO.Path]::Combine($board, 'draft.txt'))) { throw 'Uncommitted work survives a refused finish.' }
     }
 
     $cases['the Git keyword expands to a git call'] = {

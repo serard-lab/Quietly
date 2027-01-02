@@ -77,12 +77,22 @@ function Get-QuietWorkflowBlockFact {
     Lists the facts that a block reads, on its syntax tree.
     .PARAMETER Block
     Condition, default or text block.
+    .PARAMETER StepsOnly
+    Leaves out what the Ask declarations of a task body read.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][scriptblock]$Block)
+    param([Parameter(Mandatory)][scriptblock]$Block, [switch]$StepsOnly)
     $names = [Collections.Generic.List[string]]::new()
     foreach ($variable in $Block.Ast.FindAll({ param($node) $node -is [Management.Automation.Language.VariableExpressionAst] }, $true)) {
         if ($variable.VariablePath.UserPath -ne 'Fact') { continue }
+        if ($StepsOnly) {
+            # What an Ask reads is a choice or a default offered to the person, not an argument of a step.
+            $asked = $false
+            for ($node = $variable.Parent; $null -ne $node -and $node -ne $Block.Ast; $node = $node.Parent) {
+                if ($node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Ask') { $asked = $true; break }
+            }
+            if ($asked) { continue }
+        }
         $member = $variable.Parent
         if ($member -is [Management.Automation.Language.MemberExpressionAst] -and $member.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
             !$names.Contains($member.Member.Value)) { $names.Add($member.Member.Value) }
@@ -308,20 +318,31 @@ function ConvertTo-QuietWorkflowStep {
     $kept = [Collections.Generic.List[object]]::new()
     if ($Keyword -ceq 'Exec') {
         for ($index = 1; $index -lt $Argument.Count; $index++) { if (!(Test-QuietWorkflowEmpty $Argument[$index])) { $kept.Add($Argument[$index]) } }
-        return [pscustomobject]@{ Keyword = 'Exec'; Target = [string]$Argument[0]; Arguments = $kept.ToArray() }
+        return [pscustomobject]@{ Keyword = 'Exec'; Target = [string]$Argument[0]; Arguments = $kept.ToArray(); Parameters = @() }
     }
     # A parameter name arrives as text that PowerShell marked as such; quoted text that starts with a dash is a value.
     $isName = { param($item) $item -is [string] -and $null -ne ([psobject]$item).PSObject.Properties['<CommandParameterName>'] }
+    # Parameters keeps what Arguments flattens: which text is a name, and which value it carries.
+    $parameters = [Collections.Generic.List[object]]::new()
     for ($index = 1; $index -lt $Argument.Count; $index++) {
         $item = $Argument[$index]
-        if (!(& $isName $item)) { if (!(Test-QuietWorkflowEmpty $item)) { $kept.Add($item) }; continue }
-        if ($index + 1 -ge $Argument.Count -or (& $isName $Argument[$index + 1])) { $kept.Add([string]$item); continue }
+        if (!(& $isName $item)) {
+            if (!(Test-QuietWorkflowEmpty $item)) { $kept.Add($item); $parameters.Add([pscustomobject]@{ Name = $null; HasValue = $true; Value = $item }) }
+            continue
+        }
+        $name = ([string]$item).Substring(1)
+        if ($index + 1 -ge $Argument.Count -or (& $isName $Argument[$index + 1])) {
+            $kept.Add([string]$item)
+            $parameters.Add([pscustomobject]@{ Name = $name; HasValue = $false; Value = $null })
+            continue
+        }
         $index++
         if (Test-QuietWorkflowEmpty $Argument[$index]) { continue }
         $kept.Add([string]$item)
         $kept.Add($Argument[$index])
+        $parameters.Add([pscustomobject]@{ Name = $name; HasValue = $true; Value = $Argument[$index] })
     }
-    [pscustomobject]@{ Keyword = 'Run'; Target = [string]$Argument[0]; Arguments = $kept.ToArray() }
+    [pscustomobject]@{ Keyword = 'Run'; Target = [string]$Argument[0]; Arguments = $kept.ToArray(); Parameters = $parameters.ToArray() }
 }
 
 function Resolve-QuietWorkflowTask {
@@ -346,6 +367,9 @@ function Resolve-QuietWorkflowTask {
     Variant to run; otherwise the one that the task's default gives.
     .PARAMETER FlowData
     Values that the consumer adds to the settings of the flow.
+    .PARAMETER UnobservedFact
+    Facts that could not be observed. A task whose body or typed target reads one is refused with
+    WorkflowFactNotObserved. A default that reads one gives nothing, so its parameter is asked.
     #>
     [CmdletBinding()]
     param(
@@ -355,11 +379,17 @@ function Resolve-QuietWorkflowTask {
         [AllowNull()][object]$Route,
         [Collections.IDictionary]$Parameter = @{},
         [string]$Variant,
-        [Collections.IDictionary]$FlowData = @{}
+        [Collections.IDictionary]$FlowData = @{},
+        [string[]]$UnobservedFact = @()
     )
-    $taskInput = Get-QuietWorkflowTaskInput @PSBoundParameters
+    $given = @{}
+    foreach ($key in $PSBoundParameters.Keys) { if ($key -ne 'UnobservedFact') { $given[$key] = $PSBoundParameters[$key] } }
+    $taskInput = Get-QuietWorkflowTaskInput @given
     if ($taskInput.Missing.Count) { throw ('WorkflowParameterMissing: {0} needs {1}' -f $Task, ($taskInput.Missing -join ', ')) }
     $declaration = $Flow.Tasks[$Task]
+    # Steps are never built on a fact that was not observed: its empty value would silently drop an argument.
+    $unobserved = @(@($declaration.Body, $declaration.Typed) | Where-Object { $_ } | ForEach-Object { Get-QuietWorkflowBlockFact -Block $_ -StepsOnly } | Where-Object { $_ -cin $UnobservedFact } | Select-Object -Unique)
+    if ($unobserved.Count) { throw ('WorkflowFactNotObserved: task {0} reads {1}' -f $Task, ($unobserved -join ', ')) }
     $scope = Get-QuietWorkflowScope -Flow $Flow -Fact $Fact -Route $Route -FlowData $FlowData
     $recorder = @{ Items = [Collections.Generic.List[object]]::new(); Variant = $taskInput.Variant }
     $functions = [Collections.Generic.Dictionary[string, scriptblock]]::new([StringComparer]::OrdinalIgnoreCase)
