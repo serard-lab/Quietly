@@ -11,7 +11,8 @@ It teaches Core no native tool and registers no handler.
 | description keywords, model, `Import-QuietWorkflow` | available |
 | static validation, `Test-QuietWorkflow` | available |
 | runtime object, `New-QuietWorkflowRuntime`, and the single native call, `Invoke-QuietWorkflowNative` | available |
-| task states, `status` and `next` | not yet |
+| route, task states and next task, `Get-QuietWorkflowState` | available |
+| a task resolved into its steps without running them, `Resolve-QuietWorkflowTask` | available |
 | step runner, console board | not yet |
 
 ## A description
@@ -94,6 +95,40 @@ A dialect keyword expands into an engine keyword. At `Level='Flow'` its `Expand`
 The parameters of a script that declares `dynamicparam` cannot be judged statically and are accepted.
 
 A fault that only evaluation can see keeps its own code (`WorkflowFlowInvalid`, a dialect's code) or is reported as `WorkflowEvaluationFailed`.
+
+## States and resolved steps
+
+Nothing here starts a process. The facts are an object that the consumer observes and passes in.
+
+```powershell
+$state = Get-QuietWorkflowState -Flow $flow -Fact $fact -Place main
+$state.Route; $state.Line; $state.Next            # the route taken, its line, the first Ready task
+$state.Tasks                                      # Name, State, Reason, Authorize, Help
+
+$route = Resolve-QuietWorkflowRoute -Flow $flow -Fact $fact
+$plan = Resolve-QuietWorkflowTask -Flow $flow -Task build -Fact $fact -Route $route -Parameter @{ Name = 'n1' } -Variant fast
+$plan.Steps                                       # Keyword (Run or Exec), Target, Arguments
+```
+
+| State | Meaning |
+| --- | --- |
+| `NotApplicable` | the `-When` condition does not hold |
+| `Blocked` | the task runs `-From` another place than `-Place` |
+| `NeedsAuthorization` | ready, but a person authorizes it first; never the next task |
+| `Ready` | can run |
+
+The first route whose condition holds is taken. Without one, the state has no route, no task and no next task. A route with `-OwnedBy` has no task either, and names the owner.
+
+`Resolve-QuietWorkflowTask` evaluates the task body with recording keywords:
+
+- A parameter is what is given, else the `-Default { }` of its `Ask`. A default that reads a parameter still missing waits for it.
+- A mandatory parameter, or the variant of a task that has `In` blocks, that is neither given nor defaulted stops with `WorkflowParameterMissing` before the body is evaluated. `Get-QuietWorkflowTaskInput` returns the same as data: `Values`, `Variant`, `Asks`, `Missing`.
+- `Run`: a parameter whose value is not given is dropped with its name, so an optional parameter needs no condition. Text that starts with a dash stays a value.
+- `Exec`: an argument that is not given is dropped. Not given means `$null`, empty text or an empty list.
+- `-Typed { }` is evaluated into the text to type; an empty one stops with `WorkflowTypedTargetMissing`.
+- `-FlowData` adds values to `$Flow`, beside the settings of the description.
+
+A block that fails stops with `WorkflowBlockFailed: <what>: <message>`. Other refusals: `WorkflowTaskUnknown`, `WorkflowParameterUnknown`, `WorkflowVariantUnknown`.
 
 ## The build in use
 

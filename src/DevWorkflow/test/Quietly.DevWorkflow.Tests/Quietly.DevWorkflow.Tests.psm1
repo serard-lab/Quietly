@@ -41,6 +41,7 @@ function Invoke-QuietDevWorkflowTests {
         'the flow declares its tasks, lines and authorizations' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'each branch kind reaches one line and one workspace, release is owned, anything else reaches none' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'a malformed Ref is refused by its code, and a well-formed one becomes one route' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'the tasks of the flow resolve into the expected script and git calls' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'the Git keyword expands to a git call' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'loads the companion and Core from the selected checkout' = @{TestKind='Integration'; Dependencies=@('FileSystem', 'EngineState')}
     }

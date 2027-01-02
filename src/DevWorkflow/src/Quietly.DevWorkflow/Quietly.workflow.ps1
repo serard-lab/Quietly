@@ -9,7 +9,7 @@ Flow Quietly -Remote origin -Delivery develop -WorktreeRoot '../QuietCli.PoSh.wo
         param([Parameter(Mandatory)][string]$Kind, [Parameter(Mandatory)][string]$Name, [string]$Root)
         Ask Kind -Choose { $Flow.Kinds } -Title 'Kind of work'
         Ask Name -Text 'Branch name, after the kind' -Example 'dotenv-duplicates'
-        Ask Workspace -Choose { 'checkout', 'worktree' } -Default { $Route.Workspace }
+        Ask Workspace -Choose { 'checkout', 'worktree' } -Default { $Flow.Workspaces[$Kind] }
         In checkout { Run Start-QuietWorkBranch.ps1 -Kind $Kind -Name $Name }
         In worktree {
             Ask Root -Text 'Worktree folder' -Default { "$($Flow.WorktreeRoot)/$Name" }

@@ -405,6 +405,142 @@ function Get-QuietWorkflowCases {
         if (!$outcomes.Invalid -or !$outcomes.Valid) { throw ('The fuzz must reach both verdicts: ' + ($outcomes | ConvertTo-Json -Compress)) }
     }
 
+    $cases['a flow resolves its route, the state of each task and the next task from the facts'] = {
+        $definition = New-QuietWorkflowTestDefinition -RootDirectory $RootDirectory
+        $flow = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text (Get-QuietWorkflowTestDescription)) @definition
+        $describe = { param($state) $state.Route + '>' + $state.Line + '>' + $state.OwnedBy + '>' + (($state.Tasks | ForEach-Object { $_.Name + '=' + $_.State }) -join ',') + '>' + $state.Next }
+        $table = @(
+            @{ Fact = @{ A = $true; B = '' }; Place = 'main'; Expected = 'first>main>>build=NeedsAuthorization,clean=Ready>clean' }
+            @{ Fact = @{ A = $true; B = 'y' }; Place = 'main'; Expected = 'first>main>>build=NeedsAuthorization,clean=Ready>clean' }
+            @{ Fact = @{ A = $true; B = '' }; Place = ''; Expected = 'first>main>>build=Blocked,clean=Ready>clean' }
+            @{ Fact = @{ A = $true; B = '' }; Place = 'Main'; Expected = 'first>main>>build=Blocked,clean=Ready>clean' }
+            @{ Fact = @{ A = $false; B = 'y' }; Place = 'main'; Expected = 'pick y>short>>clean=Ready>clean' }
+            @{ Fact = @{ A = $false; B = 'n' }; Place = 'main'; Expected = 'route 3>>Someone>>' }
+        )
+        foreach ($entry in $table) {
+            $state = Get-QuietWorkflowState -Flow $flow -Fact ([pscustomobject]$entry.Fact) -Place $entry.Place
+            Assert-QuietWorkflowEqual (& $describe $state) $entry.Expected ('state for ' + ($entry.Fact | ConvertTo-Json -Compress) + ' from <' + $entry.Place + '>')
+        }
+        $state = Get-QuietWorkflowState -Flow $flow -Fact ([pscustomobject]@{ A = $true; B = '' }) -Place 'main'
+        Assert-QuietWorkflowEqual ($state.Tasks[0].Reason + '|' + $state.Tasks[0].Authorize + '|' + $state.Tasks[0].Help) 'Push|Push|Build it.' 'why build waits'
+        Assert-QuietWorkflowEqual (Get-QuietWorkflowState -Flow $flow -Fact ([pscustomobject]@{ A = $true; B = '' })).Tasks[0].Reason 'runs from main' 'why build is blocked'
+        Assert-QuietWorkflowEqual (Resolve-QuietWorkflowRoute -Flow $flow -Fact ([pscustomobject]@{ A = $false; B = 'y' })).Name 'pick y' 'route alone'
+        # A condition that does not hold comes before the place and the authorization; a ready task with an authorization is never next.
+        $text = "Flow Order {`nTask a -When { `$Fact.A } -From main -Authorize Push { Show V }`nTask b -Authorize Push { Show V }`nTask c -When { `$Fact.B } { Show V }`nLine l a, b, c`nRoute -When { `$Flow.Gate -ceq 'open' } -Line l`n}`n"
+        $order = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text $text) @definition
+        $state = Get-QuietWorkflowState -Flow $order -Fact ([pscustomobject]@{ A = $false; B = $false }) -FlowData @{ Gate = 'open' }
+        Assert-QuietWorkflowEqual (& $describe $state) 'route 1>l>>a=NotApplicable,b=NeedsAuthorization,c=NotApplicable>' 'no ready task'
+        if ($state.Tasks[0].Reason -cnotlike 'its condition does not hold: *$Fact.A*') { throw ('The reason names the condition: ' + $state.Tasks[0].Reason) }
+        $state = Get-QuietWorkflowState -Flow $order -Fact ([pscustomobject]@{ A = $true; B = $true }) -FlowData @{ Gate = 'open' }
+        Assert-QuietWorkflowEqual (& $describe $state) 'route 1>l>>a=Blocked,b=NeedsAuthorization,c=Ready>c' 'third task is next'
+        # No route claims the situation: the state says so, with no task and no next task.
+        $state = Get-QuietWorkflowState -Flow $order -Fact ([pscustomobject]@{ A = $true; B = $true }) -FlowData @{ Gate = 'shut' }
+        Assert-QuietWorkflowEqual (& $describe $state) '>>>>' 'no route'
+        if ($null -ne $state.Route -or $null -ne $state.Next -or $state.Tasks.Count) { throw 'Without a route nothing is reported as present.' }
+        $refused = $null
+        try { $null = Get-QuietWorkflowState -Flow $flow -Fact ([pscustomobject]@{ B = 'y' }) } catch { $refused = $_.Exception.Message }
+        if ($refused -cnotlike 'WorkflowBlockFailed: route first: *') { throw ('A fact that is not observed stops the evaluation under a code, got ' + $refused) }
+    }
+
+    $cases['a task resolves into its steps with evaluated arguments, and what is not given is dropped'] = {
+        $definition = New-QuietWorkflowTestDefinition -RootDirectory $RootDirectory
+        $flow = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text (Get-QuietWorkflowTestDescription)) @definition
+        $fact = [pscustomobject]@{ A = $true; B = 'bee' }
+        $route = Resolve-QuietWorkflowRoute -Flow $flow -Fact $fact
+        $steps = { param($plan) @($plan.Steps | ForEach-Object { $_.Keyword + ' ' + $_.Target + ' [' + (($_.Arguments | ForEach-Object { [string]$_ }) -join '|') + ']' }) }
+        $plan = Resolve-QuietWorkflowTask -Flow $flow -Task build -Fact $fact -Route $route -Parameter @{ Name = 'n1' } -Variant x
+        Assert-QuietWorkflowEqual (& $steps $plan) @('Run Do-Thing.ps1 [-Name|n1|-Fast]', 'Exec tool [--flag]') 'steps of variant x'
+        Assert-QuietWorkflowEqual ($plan.Task + '|' + $plan.Variant + '|' + $plan.Authorize + '|' + $plan.Typed + '|' + ($plan.Shows -join ',')) 'build|x|Push|n1|V' 'plan of variant x'
+        Assert-QuietWorkflowEqual @($plan.Parameters.Keys) @('Name') 'given parameters'
+        $plan = Resolve-QuietWorkflowTask -Flow $flow -Task build -Fact $fact -Route $route -Parameter @{ name = 'n 1'; Note = 'memo' } -Variant y
+        Assert-QuietWorkflowEqual (& $steps $plan) @('Exec sh [echo|n 1|bee]', 'Exec tool [--flag|memo]') 'steps of variant y'
+        Assert-QuietWorkflowEqual @($plan.Parameters.Keys) @('Name', 'Note') 'parameter names as declared'
+        # The default of a parameter fills it; text that starts with a dash stays a value.
+        $plan = Resolve-QuietWorkflowTask -Flow $flow -Task build -Fact $fact -Route $route -Variant x
+        Assert-QuietWorkflowEqual (& $steps $plan)[0] 'Run Do-Thing.ps1 [-Name|origin|-Fast]' 'defaulted parameter'
+        Assert-QuietWorkflowEqual $plan.Typed 'origin' 'typed target from the default'
+        $plan = Resolve-QuietWorkflowTask -Flow $flow -Task build -Fact $fact -Route $route -Parameter @{ Name = '-Fast' } -Variant x
+        Assert-QuietWorkflowEqual (& $steps $plan)[0] 'Run Do-Thing.ps1 [-Name|-Fast|-Fast]' 'a value that looks like a parameter'
+        $plan = Resolve-QuietWorkflowTask -Flow $flow -Task clean -Fact $fact -Route $route
+        Assert-QuietWorkflowEqual (& $steps $plan) @('Run Do-Thing.ps1 [-WhatIf]') 'a task without parameter or variant'
+        if ($null -ne $plan.Variant -or $null -ne $plan.Typed -or $null -ne $plan.Authorize -or $plan.Shows.Count) { throw 'What a task does not declare is absent from its plan.' }
+        foreach ($entry in @(
+                @{ Code = 'WorkflowParameterMissing: build needs Where'; Arguments = @{ Task = 'build'; Parameter = @{ Name = 'n1' } } }
+                @{ Code = 'WorkflowParameterUnknown: build has no parameter Nope'; Arguments = @{ Task = 'build'; Parameter = @{ Nope = 1 }; Variant = 'x' } }
+                @{ Code = 'WorkflowTaskUnknown: nope'; Arguments = @{ Task = 'nope' } }
+                @{ Code = 'WorkflowVariantUnknown: z'; Arguments = @{ Task = 'build'; Variant = 'z' } }
+                @{ Code = 'WorkflowVariantUnknown: X'; Arguments = @{ Task = 'build'; Variant = 'X' } }
+            )) {
+            $refused = $null
+            $arguments = $entry.Arguments
+            try { $null = Resolve-QuietWorkflowTask -Flow $flow -Fact $fact -Route $route @arguments } catch { $refused = $_.Exception.Message }
+            Assert-QuietWorkflowEqual $refused $entry.Code 'refusal'
+        }
+        $taskInput = Get-QuietWorkflowTaskInput -Flow $flow -Task build -Fact $fact -Route $route
+        Assert-QuietWorkflowEqual ($taskInput.Missing -join ',') 'Where' 'what is still to ask'
+        Assert-QuietWorkflowEqual @($taskInput.Asks | ForEach-Object { $_.Parameter + ':' + $_.Kind + ':' + $_.Optional }) @('Name:Text:False', 'Where:Choose:False') 'how to ask'
+        # Defaults read the route, the flow data and earlier answers; a variant chosen by default selects its own declarations.
+        $text = @'
+Flow Inputs -Remote origin {
+    Task t -Typed { $Target } {
+        param([Parameter(Mandatory)][string]$Target, [string]$Folder, [string[]]$List, [string]$Unset)
+        Ask Where -Choose { 'x', 'y' } -Default { $Route.Variant }
+        Ask Target -Text 'Target' -Default { $Flow.Extra }
+        In y {
+            Ask Folder -Text 'Folder' -Default { "$($Flow.Remote)/$Target" }
+            Exec mk $Folder
+        }
+        In x { Exec never }
+        Run Plain.ps1 -Name $Unset
+        Run Do-Thing.ps1 -Name $List -Fast
+        Exec tool $Unset $Fact.A last
+    }
+    Line l t
+    Route -When { $true } -Line l -Set @{ Variant = 'y' }
+}
+'@
+        $inputs = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text $text) @definition
+        $taken = Resolve-QuietWorkflowRoute -Flow $inputs -Fact $fact
+        $plan = Resolve-QuietWorkflowTask -Flow $inputs -Task t -Fact $fact -Route $taken -FlowData @{ Extra = 'tgt' } -Parameter @{ List = @('a', 'b c') }
+        Assert-QuietWorkflowEqual (& $steps $plan) @('Exec mk [origin/tgt]', 'Run Plain.ps1 []', 'Run Do-Thing.ps1 [-Name|a b c|-Fast]', 'Exec tool [True|last]') 'defaults, variant and dropped values'
+        Assert-QuietWorkflowEqual @($plan.Steps[2].Arguments[1]).Count 2 'a list stays one argument of two items'
+        Assert-QuietWorkflowEqual ($plan.Variant + '|' + $plan.Typed) 'y|tgt' 'variant and typed target from defaults'
+        $refused = $null
+        try { $null = Resolve-QuietWorkflowTask -Flow $inputs -Task t -Fact $fact -Route $taken -FlowData @{ Extra = '' } } catch { $refused = $_.Exception.Message }
+        Assert-QuietWorkflowEqual $refused 'WorkflowParameterMissing: t needs Target' 'a default that gives nothing leaves the parameter missing'
+        $refused = $null
+        try { $null = Resolve-QuietWorkflowTask -Flow $inputs -Task t -Fact $fact -Route $taken } catch { $refused = $_.Exception.Message }
+        if ($refused -cnotlike 'WorkflowBlockFailed: default of Target in task t: *') { throw ('A default that reads a value nobody gave fails under a code, got ' + $refused) }
+        $plan = Resolve-QuietWorkflowTask -Flow $inputs -Task t -Fact $fact -Route $taken -Parameter @{ Target = 'given'; Folder = 'mine' } -Variant x
+        Assert-QuietWorkflowEqual (& $steps $plan)[0] 'Exec never []' 'a given variant wins over the default'
+    }
+
+    $cases['a resolved Run step holds exactly the given parameters, in order (seeded property)'] = {
+        $definition = New-QuietWorkflowTestDefinition -RootDirectory $RootDirectory
+        $definition.Remove('ScriptRoot')
+        $names = @('Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon')
+        $text = "Flow Prop {`nTask t {`nparam(" + (($names | ForEach-Object { '$' + $_ }) -join ', ') + ")`nRun Any.ps1 " + (($names | ForEach-Object { '-' + $_ + ' $' + $_ }) -join ' ') + " -Always`n}`n}`n"
+        $flow = Import-QuietWorkflow -Path (New-QuietWorkflowTestFile -RootDirectory $RootDirectory -Text $text) @definition
+        $pool = @('plain', 'with space', '-dash', '--double', '-Always', '-Alpha', '0', 'é', '"quoted"', "it's", '$dollar', '`tick')
+        $seed = 20270106
+        $random = [Random]::new($seed)
+        for ($iteration = 0; $iteration -lt 200; $iteration++) {
+            $given = [ordered]@{}
+            $expected = [Collections.Generic.List[string]]::new()
+            foreach ($name in $names) {
+                switch ($random.Next(0, 4)) {
+                    0 { }
+                    1 { $given[$name] = '' }
+                    2 { $given[$name] = $pool[$random.Next(0, $pool.Count)]; $expected.Add('-' + $name); $expected.Add($given[$name]) }
+                    3 { $given[$name] = $random.Next(0, 1000); $expected.Add('-' + $name); $expected.Add([string]$given[$name]) }
+                }
+            }
+            $expected.Add('-Always')
+            $plan = Resolve-QuietWorkflowTask -Flow $flow -Task t -Fact ([pscustomobject]@{ A = 1; B = 2 }) -Route $null -Parameter $given
+            Assert-QuietWorkflowEqual @($plan.Steps[0].Arguments | ForEach-Object { [string]$_ }) $expected.ToArray() ("seed $seed iteration ${iteration}: " + ($given | ConvertTo-Json -Compress))
+        }
+    }
+
     $cases['a runtime without a quiet command is refused before anything runs'] = {
         foreach ($bad in 'text', 42, @{ }) {
             $refused = $null

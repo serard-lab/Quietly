@@ -9,6 +9,7 @@ It teaches Core no native tool and registers no handler. It requires `Quietly`, 
 | Part | State |
 | --- | --- |
 | the description, its dialect (`Git`, `Ref`), `Get-QuietDevWorkflow` | available |
+| states and resolved steps for facts that the caller gives | available, through `Quietly.Workflow` |
 | facts read from the repository, `status`, `next` | not yet |
 | running a task, the console board, `scripts/Invoke-DevWorkflow.ps1` | not yet |
 
@@ -23,6 +24,8 @@ Until then the flow is run by hand with the scripts that the description names: 
     $flow.Tasks.Values | Where-Object Authorize | ForEach-Object { $_.Name + ': ' + $_.Authorize }
 }
 ```
+
+`Get-QuietDevWorkflowFlowData -Flow $flow` returns what the blocks read as `$Flow.Kinds` and `$Flow.Workspaces`, derived from the `Ref` declarations: pass it as `-FlowData` to `Get-QuietWorkflowState` and `Resolve-QuietWorkflowTask`. `start` defaults its workspace from the kind being started, not from the current branch.
 
 `Get-QuietDevWorkflowDefinition` returns what the flow declares to the engine, ready to splat onto `Test-QuietWorkflow`. In a checkout it names `scripts/`, so every `Run` target and each parameter passed to it is checked against the real script.
 

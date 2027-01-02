@@ -88,6 +88,31 @@ function Get-QuietDevWorkflowDefinition {
     $definition
 }
 
+function Get-QuietDevWorkflowFlowData {
+    <#
+    .SYNOPSIS
+    Returns what the flow's blocks read as $Flow.Kinds and $Flow.Workspaces, derived from its Ref declarations.
+    .DESCRIPTION
+    Kinds lists the branch kinds that a Ref gives a line to, in declaration order. Workspaces maps each of
+    them to the workspace of its Ref. A kind that is owned, such as release, is in neither.
+    .PARAMETER Flow
+    Flow loaded by Get-QuietDevWorkflow.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Flow)
+    $kinds = [Collections.Generic.List[string]]::new()
+    $workspaces = @{}
+    foreach ($route in $Flow.Routes) {
+        if (!$route.Line) { continue }
+        foreach ($kind in @($route.Set['Kinds'])) {
+            if (!$kind -or $workspaces.ContainsKey($kind)) { continue }
+            $kinds.Add($kind)
+            $workspaces[$kind] = $route.Set['Workspace']
+        }
+    }
+    @{ Kinds = $kinds.ToArray(); Workspaces = $workspaces }
+}
+
 function Get-QuietDevWorkflow {
     <#
     .SYNOPSIS
@@ -101,4 +126,4 @@ function Get-QuietDevWorkflow {
     Import-QuietWorkflow @definition
 }
 
-Export-ModuleMember -Function 'Get-QuietDevWorkflowDefinition','Get-QuietDevWorkflow' -Alias @() -Cmdlet @() -Variable @()
+Export-ModuleMember -Function 'Get-QuietDevWorkflowDefinition','Get-QuietDevWorkflow','Get-QuietDevWorkflowFlowData' -Alias @() -Cmdlet @() -Variable @()

@@ -43,6 +43,9 @@ function Invoke-QuietWorkflowTests {
         'an invalid description is refused before any of it is evaluated, and a load leaves no keyword behind' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'generated valid descriptions load exactly what they declare (seeded property)' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'damaged descriptions yield coded violations or a coded refusal, never anything else (seeded fuzz)' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'a flow resolves its route, the state of each task and the next task from the facts' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'a task resolves into its steps with evaluated arguments, and what is not given is dropped' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
+        'a resolved Run step holds exactly the given parameters, in order (seeded property)' = @{TestKind='Integration'; Dependencies=@('FileSystem')}
         'a runtime without a quiet command is refused before anything runs' = @{TestKind='Unit'; Dependencies=@()}
         'a native call reaches quiet only through the runtime object and keeps a bounded tail' = @{TestKind='Unit'; Dependencies=@()}
         'the verdict of a native call needs success, a complete source and analysis, and no error' = @{TestKind='Unit'; Dependencies=@()}

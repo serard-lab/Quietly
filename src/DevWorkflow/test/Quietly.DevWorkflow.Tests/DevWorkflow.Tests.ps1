@@ -201,6 +201,63 @@ function Get-QuietDevWorkflowCases {
         if (!$outcomes.Loaded -or !$outcomes.Refused) { throw ('The fuzz must reach both outcomes: ' + ($outcomes | ConvertTo-Json -Compress)) }
     }
 
+    $cases['the tasks of the flow resolve into the expected script and git calls'] = {
+        $flow = Get-QuietDevWorkflow -WorkspaceRoot $WorkspaceRoot
+        $data = Get-QuietDevWorkflowFlowData -Flow $flow
+        Assert-QuietDevWorkflowEqual $data.Kinds @('feature', 'companion', 'fix', 'chore', 'doc') 'kinds that have a line'
+        Assert-QuietDevWorkflowEqual @($data.Kinds | ForEach-Object { $data.Workspaces[$_] }) @('worktree', 'worktree', 'checkout', 'checkout', 'checkout') 'workspace of each kind'
+        $fact = [pscustomobject]@{
+            Branch = 'fix/dotenv'; Kind = 'fix'; Name = 'dotenv'; Detached = $false; Tag = $null; Head = ('a' * 40); Base = ('b' * 40); Dirty = $true; Conflicted = $false
+            Operation = $null; Ahead = 2; Behind = 0; InWorktree = $true; WorktreeRoot = 'C:/work/dotenv'; Prepared = $true
+            PullRequest = [pscustomobject]@{ Number = 42; State = 'OPEN'; Head = ('a' * 40) }; Checks = 'Green'; RunId = '777'; Modules = @('Quietly', 'Quietly.Git'); NextVersion = '0.3.0'
+        }
+        $route = Resolve-QuietWorkflowRoute -Flow $flow -Fact $fact -FlowData $data
+        Assert-QuietDevWorkflowEqual $route.Name 'kind fix,chore,doc' 'route of the sample branch'
+        $table = @(
+            @{ Task = 'start'; Parameter = @{ Kind = 'fix'; Name = 'dotenv' }; Variant = 'checkout'; Steps = @('Run Start-QuietWorkBranch.ps1 [-Kind|fix|-Name|dotenv]') }
+            @{ Task = 'start'; Parameter = @{ Kind = 'feature'; Name = 'dev-flow' }; Variant = 'worktree'; Steps = @('Exec git [fetch|--no-tags|origin|develop]', 'Exec git [worktree|add|--no-track|-b|feature/dev-flow|../QuietCli.PoSh.worktrees/dev-flow|origin/develop]') }
+            @{ Task = 'start'; Parameter = @{ Kind = 'companion'; Name = 'jq'; Root = 'D:/w/jq' }; Variant = 'worktree'; Steps = @('Exec git [fetch|--no-tags|origin|develop]', 'Exec git [worktree|add|--no-track|-b|companion/jq|D:/w/jq|origin/develop]') }
+            @{ Task = 'prepare'; Steps = @('Run Initialize-Workspace.ps1 [-Restore]', 'Run Initialize-TestTools.ps1 []', 'Run Build-Workspace.ps1 []') }
+            @{ Task = 'check'; Steps = @('Run Invoke-WorkspaceChecks.ps1 []') }
+            @{ Task = 'commit'; Parameter = @{ Message = 'Read duplicate keys' }; Steps = @('Run Commit-Workspace.ps1 [-Message|Read duplicate keys]'); Shows = 'Pending' }
+            @{ Task = 'commit'; Parameter = @{ Message = 'm'; CoAuthoredBy = 'Someone <s@example.invalid>' }; Steps = @('Run Commit-Workspace.ps1 [-Message|m|-CoAuthoredBy|Someone <s@example.invalid>]'); Shows = 'Pending' }
+            @{ Task = 'plan'; Steps = @('Run New-CiImpactPlan.ps1 [-Base|' + ('b' * 40) + '|-Revision|' + ('a' * 40) + ']') }
+            @{ Task = 'push'; Steps = @('Run Push-Workspace.ps1 [-Branch|fix/dotenv]'); Shows = 'Commits'; Authorize = 'Push' }
+            @{ Task = 'push'; Parameter = @{ CommentFile = 'artifacts/note.md' }; Steps = @('Run Push-Workspace.ps1 [-Branch|fix/dotenv|-PrCommentBodyFile|artifacts/note.md]'); Shows = 'Commits'; Authorize = 'Push' }
+            @{ Task = 'open'; Parameter = @{ Title = 'Read duplicate keys'; BodyFile = 'artifacts/pr.md' }; Steps = @('Run New-PullRequest.ps1 [-Title|Read duplicate keys|-BodyFile|artifacts/pr.md]'); Authorize = 'OpenPullRequest' }
+            @{ Task = 'watch'; Steps = @('Run Watch-GitHubRun.ps1 [-RunId|777]'); Authorize = 'FollowCi' }
+            @{ Task = 'watch'; Parameter = @{ RunId = '9' }; Steps = @('Run Watch-GitHubRun.ps1 [-RunId|9]'); Authorize = 'FollowCi' }
+            @{ Task = 'merge'; Steps = @('Run Merge-PullRequest.ps1 [-PullRequest|42|-ExpectedHead|' + ('a' * 40) + ']'); Shows = 'Checks'; Authorize = 'Merge'; Typed = '42' }
+            @{ Task = 'finish'; Steps = @('Exec git [worktree|remove|C:/work/dotenv]'); Authorize = 'DeleteWorktree' }
+            @{ Task = 'release'; Parameter = @{ Module = @('Quietly.Git') }; Steps = @('Run Invoke-QuietRelease.ps1 [-Module|Quietly.Git|-Version|0.3.0|-NextPreview|-Merge]'); Shows = 'ReleasePlan'; Authorize = 'Release'; Typed = '0.3.0' }
+            @{ Task = 'tag'; Parameter = @{ Version = '0.3.0-preview2' }; Steps = @('Run New-QuietPreviewTag.ps1 [-Version|0.3.0-preview2]'); Authorize = 'Tag'; Typed = '0.3.0-preview2' }
+        )
+        $resolved = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($entry in $table) {
+            $given = if ($entry['Parameter']) { $entry['Parameter'] } else { @{} }
+            $plan = Resolve-QuietWorkflowTask -Flow $flow -Task $entry.Task -Fact $fact -Route $route -FlowData $data -Parameter $given
+            $label = $entry.Task + ' ' + ($given | ConvertTo-Json -Compress)
+            Assert-QuietDevWorkflowEqual @($plan.Steps | ForEach-Object { $_.Keyword + ' ' + $_.Target + ' [' + (($_.Arguments | ForEach-Object { [string]$_ }) -join '|') + ']' }) $entry.Steps ('steps of ' + $label)
+            Assert-QuietDevWorkflowEqual $plan.Variant $entry['Variant'] ('variant of ' + $label)
+            Assert-QuietDevWorkflowEqual ($plan.Shows -join ',') ([string]$entry['Shows']) ('views of ' + $label)
+            Assert-QuietDevWorkflowEqual $plan.Typed $entry['Typed'] ('typed target of ' + $label)
+            if ($entry.ContainsKey('Authorize')) { Assert-QuietDevWorkflowEqual $plan.Authorize $entry['Authorize'] ('authorization of ' + $label) }
+            $null = $resolved.Add($entry.Task)
+        }
+        Assert-QuietDevWorkflowEqual @($flow.Tasks.Keys | Where-Object { !$resolved.Contains($_) }) @() 'tasks that the table does not resolve'
+        # What a task cannot work out is asked, never guessed.
+        foreach ($entry in @{ Task = 'start'; Missing = 'Kind, Name, Workspace' }, @{ Task = 'start'; Parameter = @{ Kind = 'release'; Name = 'x' }; Missing = 'Workspace' }, @{ Task = 'commit'; Missing = 'Message' },
+            @{ Task = 'open'; Missing = 'Title, BodyFile' }, @{ Task = 'release'; Missing = 'Module' }, @{ Task = 'tag'; Missing = 'Version' }) {
+            $given = if ($entry['Parameter']) { $entry['Parameter'] } else { @{} }
+            $refused = $null
+            try { $null = Resolve-QuietWorkflowTask -Flow $flow -Task $entry.Task -Fact $fact -Route $route -FlowData $data -Parameter $given } catch { $refused = $_.Exception.Message }
+            Assert-QuietDevWorkflowEqual $refused ('WorkflowParameterMissing: {0} needs {1}' -f $entry.Task, $entry.Missing) ('missing input of ' + $entry.Task)
+        }
+        $state = Get-QuietWorkflowState -Flow $flow -Fact $fact -Place 'worktree' -FlowData $data
+        Assert-QuietDevWorkflowEqual @($state.Tasks | ForEach-Object { $_.Name + '=' + $_.State }) @('start=NeedsAuthorization', 'prepare=NotApplicable', 'check=Ready', 'commit=Ready', 'plan=Ready', 'push=NeedsAuthorization', 'open=NotApplicable', 'watch=NotApplicable', 'merge=Blocked', 'finish=Blocked') 'states of the sample branch'
+        Assert-QuietDevWorkflowEqual $state.Next 'check' 'next task of the sample branch'
+    }
+
     $cases['the Git keyword expands to a git call'] = {
         $definition = Get-QuietDevWorkflowDefinition -WorkspaceRoot $WorkspaceRoot
         Assert-QuietDevWorkflowEqual @($definition.Dialect.Keys | Sort-Object) @('Git', 'Ref') 'dialect keywords'

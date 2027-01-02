@@ -44,7 +44,7 @@
     {
       "Path": "src/DevWorkflow/src/Quietly.DevWorkflow/Quietly.workflow.ps1",
       "Reason": "Declarative workflow description, not an entry point: one Flow declaration that Test-QuietWorkflow checks on its syntax tree; it calls no command, starts no process and writes nothing, and its keywords exist only while Import-QuietWorkflow loads it.",
-      "SHA256": "7A2D35558EABCD4E9567C101C29CA1B70858C73797D1478B2726C71AEF6FC033"
+      "SHA256": "1C076564A27BAF4E136B6961156955C3A978409C43C19B8D2B2FA604BD0EEF88"
     }
   ],
   "LegacyPaths": [
